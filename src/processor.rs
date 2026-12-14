@@ -1,3 +1,5 @@
+mod reports;
+
 use crate::pipeline::Pipeline;
 use crossbeam_channel::{bounded, tick, Receiver, Sender};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -180,9 +182,7 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
         Duration::from_secs(pipeline.max_seconds_to_reach_end),
         pipeline.required_services_mask(),
     );
-    // Borrow names from the pipeline and reuse this buffer across a burst
-    // of losses. Only incomplete, reportable events need a service scan.
-    let mut missing = Vec::with_capacity(pipeline.services.len());
+    let mut reports = reports::Reports::new(&pipeline, std::io::stdout());
     let ticker = tick(Duration::from_secs(1));
     loop {
         let batch = select! {
@@ -194,22 +194,8 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
         };
         // Check deadlines before applying the next batch, even between ticks.
         let now = start.elapsed();
-        tracker.expire(now, |id, seen| {
-            missing.clear();
-            missing.extend(
-                pipeline
-                    .services
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, service)| service.required && seen & (1 << index) == 0)
-                    .map(|(_, service)| service.name.as_str()),
-            );
-            info!(
-                "event id {} did not complete pipeline {:?} : {:#034b} missing {:?}",
-                id, pipeline.name, seen, missing
-            );
-        });
-
+        tracker.expire(now, |id, seen| reports.line(id, seen));
+        reports.flush();
         if let Some(batch) = batch {
             if let Some(limit) = pipeline.max_tracked_events {
                 let accepted = tracker.fits(&batch.events, limit.get());
@@ -224,11 +210,10 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
                 info!("event ids {:?} meta {:?}", batch.events, batch.meta);
             }
             tracker.observe_batch(now, batch.events, batch.service_mask, |id, seen| {
-                info!(
-                    "event id {} completed pipeline {:?} : {:#034b}",
-                    id, pipeline.name, seen
-                );
+                reports.line(id, seen)
             });
+            // Flush even a single completion before waiting for the next request.
+            reports.flush();
         } else {
             tracker.trim();
             let c = std::mem::take(&mut tracker.counts);
