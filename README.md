@@ -60,13 +60,25 @@ python3 scripts/measure.py ./before ./after --complete --events 100000 --batch 2
 python3 scripts/measure.py ./after --cycles 8 --trials 1 --window 2
 ```
 
-The probe reports idle, peak and post-expiry resident memory in KiB, server
-CPU time through expiry and p95 request latency in milliseconds. CPU time
-has the granularity of the system clock tick. HTTP latency ends when the
-response body arrives. Logs are written to temporary files, so allow disk
-space for every completion and post-warmup loss. RSS includes memory held
-by the allocator for reuse. Use the same CPU affinity, build profile,
-window, batch size and log destination when comparing binaries.
+Read the per-trial rows and the median for each binary. A check-in is one
+ID sent to one service. With `--complete`, each ID generates two check-ins.
+The probe counts the final partial batch at its actual size.
+
+| Fields | What the probe measures |
+| --- | --- |
+| `accepted_checkins_per_s` | Single-client throughput through the final HTTP response in each burst. Excludes deliberate waits between bursts. |
+| `http_p50_ms`, `http_p95_ms`, `http_p99_ms` | Nearest-rank request latencies ending when the response body arrives. |
+| `cpu_ms`, `cpu_ns_per_checkin` | CPU time across all server threads through expiry, both total and per check-in, measured with the process CPU clock. |
+| `write_syscalls` | Increase in the server's Linux `/proc/PID/io` counter `syscw` through expiry. This includes other writes alongside reports. |
+| `idle_KiB`, `peak_KiB`, `drained_KiB` | Resident memory before traffic, at the high-water mark and after expiry. RSS includes memory held by the allocator for reuse. |
+
+An HTTP acknowledgement can arrive before the processor finishes. Compare
+throughput alongside CPU cost and the verified completion and expiry counts.
+Logs go to temporary files, so allow disk space for every completion and
+post-warmup loss. Use the same CPU affinity, build profile, window, batch
+size and log destination when comparing binaries.
+
+Run the measurement checks with `python3 -B -m unittest discover -s scripts`.
 
 ## Historical Windows run
 
