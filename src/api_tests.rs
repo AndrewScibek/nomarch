@@ -113,3 +113,30 @@ async fn overloaded_and_closed_queues_return_service_unavailable() {
     let closed = test::call_service(&app, request()).await;
     assert_eq!(closed.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
+
+#[actix_web::test]
+async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
+    let pipeline: pipeline::Pipeline = serde_json::from_value(json!({
+        "name":"demo","max_seconds_to_reach_end":60,"max_tracked_events":2,
+        "services":[{"name":"start","children":[],"required":true}]
+    }))
+    .unwrap();
+    let route = Route::new(&pipeline, processor::start(pipeline.clone()));
+    let routes = web::Data::new(Routes::from([(pipeline.name, route)]));
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let b = Uuid::from_u128(2).to_string();
+    let c = Uuid::from_u128(3).to_string();
+    for (ids, status) in [
+        (json!([ID, ID, ID]), StatusCode::OK),
+        (json!([ID, b, c]), StatusCode::SERVICE_UNAVAILABLE),
+        (json!([c, c]), StatusCode::OK),
+        (json!([c, ID]), StatusCode::OK),
+        (json!([b]), StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        let request = post_events()
+            .set_json(json!({"pipeline":"demo","service":"start","events":ids}))
+            .to_request();
+        let response = test::call_service(&app, request).await;
+        assert_eq!(response.status(), status);
+    }
+}

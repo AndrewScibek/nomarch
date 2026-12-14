@@ -36,6 +36,7 @@ struct EventRequest {
 }
 
 struct Route {
+    limited: bool,
     services: HashMap<String, u32>,
     sender: Sender<EventBatch>,
 }
@@ -48,7 +49,11 @@ impl Route {
             .enumerate()
             .map(|(index, service)| (service.name.clone(), 1 << index))
             .collect();
-        Self { services, sender }
+        Self {
+            services,
+            sender,
+            limited: pipeline.max_tracked_events.is_some(),
+        }
     }
 }
 
@@ -67,12 +72,35 @@ async fn event_handler(req: web::Json<EventRequest>, routes: web::Data<Routes>) 
     }
 
     let req = req.into_inner();
+    let (admission, decision) = if route.limited {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        (Some(tx), Some(rx))
+    } else {
+        (None, None)
+    };
     match route.sender.try_send(EventBatch {
+        admission,
         service_mask,
         events: req.events,
         meta: req.meta,
     }) {
-        Ok(()) => HttpResponse::Ok().json(json!({})),
+        Ok(()) => {
+            if let Some(decision) = decision {
+                match decision.await {
+                    Ok(true) => (),
+                    Ok(false) => {
+                        return HttpResponse::ServiceUnavailable()
+                            .insert_header(("Retry-After", "1"))
+                            .json(json!({"error": "pipeline event limit reached"}))
+                    }
+                    Err(_) => {
+                        return HttpResponse::ServiceUnavailable()
+                            .json(json!({"error": "pipeline unavailable"}))
+                    }
+                }
+            }
+            HttpResponse::Ok().json(json!({}))
+        }
         Err(TrySendError::Full(_)) => HttpResponse::ServiceUnavailable()
             .insert_header(("Retry-After", "1"))
             .json(json!({"error": "pipeline queue full"})),

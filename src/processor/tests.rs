@@ -91,6 +91,7 @@ fn processor_exits_cleanly_when_senders_drop() {
         Pipeline {
             name: "demo".into(),
             max_seconds_to_reach_end: 1,
+            max_tracked_events: None,
             services: vec![],
         },
         recv,
@@ -132,4 +133,14 @@ fn mixed_batches_only_schedule_new_ids() {
     assert_eq!(tracker.ids.len(), 2);
     assert!(expired(&mut tracker, seconds(2)).is_empty());
     assert_eq!(expired(&mut tracker, seconds(3)), vec![(2, 2)]);
+}
+
+#[test]
+fn capacity_returns_at_expiry() {
+    let mut tracker = Tracker::new(seconds(1), 1);
+    tracker.observe(seconds(0), 1, 1);
+    let next = [Uuid::from_u128(2)];
+    assert!(!tracker.fits(&next, 1));
+    assert!(expired(&mut tracker, seconds(1)).is_empty());
+    assert!(tracker.fits(&next, 1));
 }

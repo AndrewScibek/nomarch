@@ -4,6 +4,7 @@ use serde::Deserialize;
 pub struct Pipeline {
     pub name: String,
     pub max_seconds_to_reach_end: u64,
+    pub max_tracked_events: Option<std::num::NonZeroUsize>,
     pub services: Vec<Service>,
 }
 

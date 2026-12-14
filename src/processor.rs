@@ -1,6 +1,6 @@
 use crate::pipeline::Pipeline;
 use crossbeam_channel::{bounded, tick, Receiver, Sender};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::thread;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -10,6 +10,7 @@ const MAX_CHANNEL_BUFFER: usize = 64;
 const WARMUP_COMPLETIONS: usize = 3;
 
 pub struct EventBatch {
+    pub admission: Option<tokio::sync::oneshot::Sender<bool>>,
     pub service_mask: u32,
     pub events: Vec<Uuid>,
     pub meta: HashMap<String, Vec<String>>,
@@ -54,6 +55,22 @@ impl Tracker {
             warmup_remaining: WARMUP_COMPLETIONS,
             counts: Counts::default(),
         }
+    }
+
+    // The consumer owns the table, so checking and applying a batch cannot
+    // race another producer. Only count distinct new IDs near the limit.
+    fn fits(&self, ids: &[Uuid], limit: usize) -> bool {
+        let available = limit.saturating_sub(self.seen.len());
+        if ids.len() <= available {
+            return true;
+        }
+        let mut new = HashSet::new();
+        for id in ids {
+            if !self.seen.contains_key(id) && new.insert(id) && new.len() > available {
+                return false;
+            }
+        }
+        true
     }
 
     // Store new IDs contiguously on the consumer. Holding request vectors here
@@ -144,6 +161,7 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
         Duration::from_secs(pipeline.max_seconds_to_reach_end),
         pipeline.required_services_mask(),
     );
+    let mut missing = Vec::with_capacity(pipeline.services.len());
     let ticker = tick(Duration::from_secs(1));
     loop {
         let batch = select! {
@@ -156,13 +174,15 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
         // Check deadlines before applying the next batch, even between ticks.
         let now = start.elapsed();
         tracker.expire(now, |id, seen| {
-            let missing: Vec<_> = pipeline
-                .services
-                .iter()
-                .enumerate()
-                .filter(|(index, service)| service.required && seen & (1 << index) == 0)
-                .map(|(_, service)| service.name.as_str())
-                .collect();
+            missing.clear();
+            missing.extend(
+                pipeline
+                    .services
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, service)| service.required && seen & (1 << index) == 0)
+                    .map(|(_, service)| service.name.as_str()),
+            );
             info!(
                 "event id {} did not complete pipeline {:?} : {:#034b} missing {:?}",
                 id, pipeline.name, seen, missing
@@ -170,6 +190,15 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
         });
 
         if let Some(batch) = batch {
+            if let Some(limit) = pipeline.max_tracked_events {
+                let accepted = tracker.fits(&batch.events, limit.get());
+                if let Some(reply) = batch.admission {
+                    let _ = reply.send(accepted);
+                }
+                if !accepted {
+                    continue;
+                }
+            }
             if !batch.meta.is_empty() {
                 info!("event ids {:?} meta {:?}", batch.events, batch.meta);
             }
