@@ -21,9 +21,13 @@ pub struct EventBatch {
     pub meta: HashMap<String, Vec<String>>,
 }
 
+// A one-ID request needs its own expiry record. Keeping seconds and the
+// nanosecond remainder separately removes Duration's trailing padding and
+// lets the count and warmup flag share it (16 bytes per record on 64-bit).
 struct Expiry {
-    count: usize,
-    first_seen: Duration,
+    seconds: u64,
+    nanos: u32,
+    count: u16,
     warming_up: bool,
 }
 
@@ -97,6 +101,8 @@ impl Tracker {
     ) {
         let warming_up = now < self.window && self.warmup_remaining > 0;
         let before = self.ids.len();
+        let observations = ids.len();
+        let mut completed = 0;
         for id in ids {
             // Each validated service sets one nonzero bit. Zero therefore
             // marks a fresh entry without a separate contains_key lookup.
@@ -104,9 +110,7 @@ impl Tracker {
             let new = *seen == 0;
             if new {
                 self.ids.push_back(id);
-                self.counts.added += 1;
             } else {
-                self.counts.updated += 1;
                 // Keep the completed mask until expiry. Removing it now would
                 // let a retry schedule the same ID again and report a false loss.
                 if *seen & self.required == self.required {
@@ -115,33 +119,53 @@ impl Tracker {
             }
             *seen |= service;
             if *seen & self.required == self.required {
-                self.warmup_remaining = self.warmup_remaining.saturating_sub(1);
-                self.counts.completed += 1;
+                completed += 1;
                 report_complete(id, *seen);
             }
         }
         // One timestamp and warmup flag cover all new IDs in this batch.
         // Update-only batches consume no additional expiry storage.
+        // Every observation is either a first sighting or an update. The
+        // deque growth already counts distinct additions, including duplicates
+        // within this batch. Merge counts once and preserve the warmup snapshot.
         let count = self.ids.len() - before;
-        if count > 0 {
+        self.counts.added += count;
+        self.counts.updated += observations - count;
+        self.counts.completed += completed;
+        self.warmup_remaining = self.warmup_remaining.saturating_sub(completed);
+        // Every valid HTTP batch fits in one u16 (512 KiB, at least 32
+        // hex digits per UUID). Split larger internal batches without
+        // truncating their length or changing their observation time.
+        let mut remaining = count;
+        while remaining > 0 {
+            let chunk = remaining.min(u16::MAX as usize);
             self.expiry.push_back(Expiry {
-                first_seen: now,
+                seconds: now.as_secs(),
+                nanos: now.subsec_nanos(),
                 warming_up,
-                count,
+                count: chunk as u16,
             });
+            remaining -= chunk;
         }
     }
 
     fn expire(&mut self, now: Duration, mut report_missing: impl FnMut(Uuid, u32)) {
+        // Compute the latest eligible observation once for the whole drain.
+        // Subtraction also handles windows too large to add to an instant.
+        let Some(cutoff) = now.checked_sub(self.window) else {
+            return;
+        };
+        let cutoff = (cutoff.as_secs(), cutoff.subsec_nanos());
         while let Some(batch) = self.expiry.front() {
-            if now - batch.first_seen < self.window {
+            if (batch.seconds, batch.nanos) > cutoff {
                 break;
             }
             let batch = self.expiry.pop_front().unwrap();
-            self.counts.expired += batch.count;
+            let count = usize::from(batch.count);
+            self.counts.expired += count;
             // Draining a deque prefix advances its head without copying the
             // survivors. Each ID pays for one removal over its entire window.
-            for id in self.ids.drain(..batch.count) {
+            for id in self.ids.drain(..count) {
                 let seen = self.seen.remove(&id).unwrap();
                 if seen & self.required != self.required {
                     if batch.warming_up {

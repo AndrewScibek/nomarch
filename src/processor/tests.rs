@@ -145,3 +145,38 @@ fn capacity_returns_at_expiry() {
     assert!(expired(&mut tracker, seconds(1)).is_empty());
     assert!(tracker.fits(&next, 1));
 }
+
+#[test]
+fn compact_expiry_preserves_nanoseconds_and_large_internal_batches() {
+    assert!(std::mem::size_of::<Expiry>() <= 16);
+    let mut tracker = Tracker::new(seconds(1), 3);
+    let n = usize::from(u16::MAX) + 2;
+    let ids = (0..n).map(|i| Uuid::from_u128(i as u128)).collect();
+    let first = seconds(1) + Duration::from_nanos(999_999_999);
+    tracker.observe_batch(first, ids, 1, |_, _| panic!());
+    assert_eq!(tracker.expiry.len(), 2);
+    assert_eq!(tracker.counts.added, n);
+    assert_eq!(tracker.counts.updated, 0);
+    let deadline = first + seconds(1);
+    assert!(expired(&mut tracker, deadline - Duration::from_nanos(1)).is_empty());
+    let losses = expired(&mut tracker, deadline);
+    assert_eq!(losses.len(), n);
+    assert!(losses.into_iter().eq((0..n).map(|i| (i as u128, 1))));
+    assert_eq!(tracker.counts.expired, n);
+    assert!(tracker.ids.is_empty() && tracker.seen.is_empty());
+}
+
+#[test]
+fn batch_counts_include_retries_and_preserve_startup_classification() {
+    let mut tracker = Tracker::new(seconds(2), 1);
+    let ids = [1, 2, 1, 3, 4, 2].map(Uuid::from_u128);
+    let mut hits = Vec::new();
+    tracker.observe_batch(seconds(0), ids.to_vec(), 1, |id, _| hits.push(id.as_u128()));
+    assert_eq!(hits, [1, 2, 3, 4]);
+    assert_eq!(tracker.warmup_remaining, 0);
+    assert_eq!(tracker.counts.added, 4);
+    assert_eq!(tracker.counts.updated, 2);
+    assert_eq!(tracker.counts.completed, 4);
+    tracker.observe(seconds(1), 5, 2);
+    assert_eq!(expired(&mut tracker, seconds(3)), vec![(5, 2)]);
+}
