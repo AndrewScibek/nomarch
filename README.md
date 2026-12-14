@@ -1,6 +1,77 @@
-# Current Stats #
+# Nomarch Bench
 
-All local on windows.
+Run the Goose workload against a disposable Nomarch instance with the sample
+`pipeline1` and `pipeline2` configuration. Use a local test server because
+each run creates real check-ins and intentionally incomplete events.
+
+```sh
+cargo build --release --locked
+NOMARCH_BATCH_SIZE=64 target/release/nomarch-bench \
+  --host http://127.0.0.1:8080 --users 2 --increase-rate 20 --iterations 10
+```
+
+The default is four users and one ID per batch. Set `NOMARCH_BATCH_SIZE` to
+1–13,000. Supply `--iterations` for a fixed workload or `--run-time 30s` for
+a timed run. With neither option Goose runs until stopped. For timed tests,
+use `--no-reset-metrics` to include ramp-up. Keep request and transaction
+metrics enabled for the exit status and final JSON summary.
+
+## Interpret the counts
+
+Each user iteration runs all four transactions. Each transaction generates
+a fresh batch of UUIDs and reuses those IDs across its services.
+
+| Transaction | Services | Requests |
+| --- | --- | ---: |
+| Pipeline 1 Complete | step1, step2 | 2 |
+| Pipeline 1 Missing | step2 | 1 |
+| Pipeline 2 Complete | step2, step3, step4a, step4b, step5 | 5 |
+| Pipeline 2 Missing | step2 | 1 |
+
+For the example above, expect 80 successful transactions, 180 requests,
+5,120 distinct IDs and 11,520 check-ins. Both Missing transactions are
+successful when Nomarch accepts the partial report. Only 2,560 IDs should
+complete. Check the server logs for the actual processing result.
+
+The client requires HTTP 200 with an empty JSON object. An error body,
+failed request or unreadable response stops that transaction. The process
+returns a nonzero status for recorded failures or missing metrics. The last
+line reports accepted requests and check-ins separately from IDs in fully
+successful transactions. Earlier check-ins from a failed transaction may
+already have reached the server.
+
+## Compare server builds on Linux
+
+`scripts/measure.py` uses Python 3 and Linux `/proc`. It starts each binary
+in a temporary directory with two pipelines, sends prebuilt batches to one
+of them over loopback, waits for expiry and checks the log counts. It sets
+`NOMARCH_BIND` to `127.0.0.1:38981`. For older builds, change the hardcoded
+bind address to that value before compiling. Use an unused port. Both
+binaries must listen at the same address when launched in turn.
+
+```sh
+# Fresh processes, alternating order, 300,000 IDs sent to one service
+python3 scripts/measure.py ./before ./after --trials 5
+
+# After warmup, send the same IDs to both required services
+python3 scripts/measure.py ./before ./after --complete --events 100000 --batch 2500 --window 2
+
+# Repeat bursts in one process to observe retained memory
+python3 scripts/measure.py ./after --cycles 8 --trials 1 --window 2
+```
+
+The probe reports idle, peak and post-expiry resident memory in KiB, server
+CPU time through expiry and p95 request latency in milliseconds. CPU time
+has the granularity of the system clock tick. HTTP latency ends when the
+response body arrives. Logs are written to temporary files, so allow disk
+space for every completion and post-warmup loss. RSS includes memory held
+by the allocator for reuse. Use the same CPU affinity, build profile,
+window, batch size and log destination when comparing binaries.
+
+## Historical Windows run
+
+The original run below used an older client and server. Its status counts
+predate response-body validation.
 
 ```yaml
  === PER TASK METRICS ===
