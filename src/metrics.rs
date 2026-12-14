@@ -103,6 +103,26 @@ impl PipelineMetrics {
     }
 }
 
+// The Linux process collector in prometheus 0.14 divides integer ticks by
+// ticks per second before exporting. At low load, entire scrape intervals
+// then appear idle. Replace just this sample on the scrape path, leaving the
+// standard series name, labels and other process statistics intact.
+#[cfg(target_os = "linux")]
+fn precise_cpu(samples: &mut [prometheus::proto::MetricFamily]) {
+    use rustix::time::{clock_gettime, ClockId};
+    if let Some(family) = samples
+        .iter_mut()
+        .find(|family| family.name() == "process_cpu_seconds_total")
+    {
+        let cpu = clock_gettime(ClockId::ProcessCPUTime);
+        let mut counter = prometheus::proto::Counter::default();
+        counter.set_value(cpu.tv_sec as f64 + cpu.tv_nsec as f64 * 1e-9);
+        if let Some(sample) = family.mut_metric().first_mut() {
+            sample.set_counter(counter);
+        }
+    }
+}
+
 #[get("/metrics")]
 async fn scrape(routes: web::Data<Routes>, registry: web::Data<Registry>) -> HttpResponse {
     for route in routes.values() {
@@ -110,10 +130,38 @@ async fn scrape(routes: web::Data<Routes>, registry: web::Data<Registry>) -> Htt
     }
     let encoder = TextEncoder::new();
     let mut body = Vec::new();
-    if encoder.encode(&registry.gather(), &mut body).is_err() {
+    let samples = registry.gather();
+    #[cfg(target_os = "linux")]
+    let samples = {
+        let mut samples = samples;
+        precise_cpu(&mut samples);
+        samples
+    };
+    if encoder.encode(&samples, &mut body).is_err() {
         return HttpResponse::InternalServerError().finish();
     }
     HttpResponse::Ok()
         .content_type(encoder.format_type())
         .body(body)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn cpu_sample_includes_fractional_seconds() {
+    let registry = registry().unwrap();
+    let mut samples = registry.gather();
+    let clock = || {
+        let time = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
+        time.tv_sec as f64 + time.tv_nsec as f64 * 1e-9
+    };
+    let before = clock();
+    precise_cpu(&mut samples);
+    let after = clock();
+    let family = samples
+        .iter()
+        .find(|f| f.name() == "process_cpu_seconds_total")
+        .unwrap();
+    assert_eq!(family.get_metric().len(), 1);
+    let value = family.get_metric()[0].get_counter().get_value();
+    assert!((before..=after).contains(&value));
 }
