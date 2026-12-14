@@ -113,7 +113,11 @@ async fn event_handler(req: web::Json<EventRequest>, routes: web::Data<Routes>) 
                     }
                 }
             }
-            HttpResponse::Ok().json(json!({}))
+            // Every accepted batch returns the same JSON. Reuse the static
+            // bytes instead of building and serializing an empty object.
+            HttpResponse::Ok()
+                .content_type("application/json")
+                .body("{}")
         }
         Err(TrySendError::Full(_)) => {
             route.metrics.queue_full.inc();
@@ -144,9 +148,9 @@ fn api(cfg: &mut web::ServiceConfig) {
                 actix_web::error::InternalError::from_response(err, response).into()
             }),
     )
-    .service(metrics::scrape)
+    .service(event_handler)
     .service(health_handler)
-    .service(event_handler);
+    .service(metrics::scrape);
 }
 
 #[actix_web::main]

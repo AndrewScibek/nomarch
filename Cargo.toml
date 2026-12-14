@@ -20,3 +20,9 @@ prometheus = { version = "0.14", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 prometheus = { version = "0.14", default-features = false, features = ["process"] }
+
+# Optimize across the HTTP, JSON and tracking code in production builds.
+# Keep the default development profile for fast edit/test cycles.
+[profile.release]
+lto = "thin"
+codegen-units = 1
