@@ -85,7 +85,7 @@ struct SharedState {
     senders: HashMap<String, Sender<EventBatch>>,
 }
 
-#[actix_rt::main]
+#[actix_web::main]
 async fn main() -> std::io::Result<()> {
     setup_logger();
     info!("starting nomarch");
@@ -102,10 +102,10 @@ async fn main() -> std::io::Result<()> {
     info!("server started on port 8080");
     HttpServer::new(move || {
         App::new()
-            .data(SharedState {
+            .app_data(web::Data::new(SharedState {
                 config: config.clone(),
                 senders: senders.clone(),
-            })
+            }))
             .service(health_handler)
             .service(event_handler)
             .app_data(
