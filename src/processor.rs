@@ -55,6 +55,8 @@ struct Tracker {
     // entry and updates never extend its deadline, so only the front can be due.
     expiry: VecDeque<Expiry>,
     ids: VecDeque<Uuid>,
+    // IDs still waiting for required services, including warmup IDs.
+    pending: usize,
     warmup_remaining: usize,
     counts: Counts,
 }
@@ -67,6 +69,7 @@ impl Tracker {
             seen: HashMap::new(),
             expiry: VecDeque::new(),
             ids: VecDeque::new(),
+            pending: 0,
             warmup_remaining: WARMUP_COMPLETIONS,
             counts: Counts::default(),
         }
@@ -80,6 +83,10 @@ impl Tracker {
         // this skips both a second pass over the batch and a temporary set.
         if ids.len() <= available {
             return true;
+        }
+        if available == 0 {
+            // At capacity the first unknown ID is enough to reject the batch.
+            return ids.iter().all(|id| self.seen.contains_key(id));
         }
         let mut new = HashSet::new();
         for id in ids {
@@ -107,15 +114,12 @@ impl Tracker {
             // Each validated service sets one nonzero bit. Zero therefore
             // marks a fresh entry without a separate contains_key lookup.
             let seen = self.seen.entry(id).or_default();
-            let new = *seen == 0;
-            if new {
+            if *seen == 0 {
                 self.ids.push_back(id);
-            } else {
+            } else if *seen & self.required == self.required {
                 // Keep the completed mask until expiry. Removing it now would
                 // let a retry schedule the same ID again and report a false loss.
-                if *seen & self.required == self.required {
-                    continue;
-                }
+                continue;
             }
             *seen |= service;
             if *seen & self.required == self.required {
@@ -123,15 +127,15 @@ impl Tracker {
                 report_complete(id, *seen);
             }
         }
-        // One timestamp and warmup flag cover all new IDs in this batch.
-        // Update-only batches consume no additional expiry storage.
-        // Every observation is either a first sighting or an update. The
-        // deque growth already counts distinct additions, including duplicates
-        // within this batch. Merge counts once and preserve the warmup snapshot.
+        // Deque growth counts only new IDs. Every other check-in, including
+        // a repeat inside this batch, is an update. Apply totals once after
+        // the loop so every new ID shares the batch's warmup snapshot.
         let count = self.ids.len() - before;
         self.counts.added += count;
         self.counts.updated += observations - count;
         self.counts.completed += completed;
+        self.pending += count;
+        self.pending -= completed;
         self.warmup_remaining = self.warmup_remaining.saturating_sub(completed);
         // Every valid HTTP batch fits in one u16 (512 KiB, at least 32
         // hex digits per UUID). Split larger internal batches without
@@ -156,6 +160,21 @@ impl Tracker {
             return;
         };
         let cutoff = (cutoff.as_secs(), cutoff.subsec_nanos());
+        // When a completed burst ages out in full, there are no loss reports
+        // to emit and no younger IDs to preserve. Clear the table in one pass
+        // instead of hashing every UUID again solely to remove it.
+        if self.pending == 0
+            && self
+                .expiry
+                .back()
+                .is_some_and(|last| (last.seconds, last.nanos) <= cutoff)
+        {
+            self.counts.expired += self.ids.len();
+            self.seen.clear();
+            self.ids.clear();
+            self.expiry.clear();
+            return;
+        }
         while let Some(batch) = self.expiry.front() {
             if (batch.seconds, batch.nanos) > cutoff {
                 break;
@@ -168,6 +187,7 @@ impl Tracker {
             for id in self.ids.drain(..count) {
                 let seen = self.seen.remove(&id).unwrap();
                 if seen & self.required != self.required {
+                    self.pending -= 1;
                     if batch.warming_up {
                         self.counts.suppressed += 1;
                     } else {

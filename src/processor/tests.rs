@@ -180,3 +180,40 @@ fn batch_counts_include_retries_and_preserve_startup_classification() {
     tracker.observe(seconds(1), 5, 2);
     assert_eq!(expired(&mut tracker, seconds(3)), vec![(5, 2)]);
 }
+
+#[test]
+fn fully_completed_expiry_respects_younger_ids_and_allows_reuse() {
+    let mut tracker = Tracker::new(seconds(2), 3);
+    for i in 0..3 {
+        tracker.observe(seconds(i), i as u128, 2);
+        tracker.observe(seconds(i), i as u128, 1);
+    }
+    assert_eq!(tracker.pending, 0);
+    assert!(expired(&mut tracker, seconds(2)).is_empty());
+    assert_eq!(tracker.seen.len(), 2);
+    assert_eq!(tracker.counts.expired, 1);
+    assert!(expired(&mut tracker, seconds(4)).is_empty());
+    assert_eq!(tracker.counts.expired, 3);
+    assert!(tracker.ids.is_empty() && tracker.seen.is_empty() && tracker.expiry.is_empty());
+    assert_eq!(tracker.observe(seconds(4), 0, 1), None);
+    assert_eq!(tracker.pending, 1);
+    assert_eq!(expired(&mut tracker, seconds(6)), [(0, 1)]);
+    assert_eq!(tracker.pending, 0);
+}
+
+#[test]
+fn a_full_drain_still_reports_losses_and_suppresses_warmup_ids() {
+    let mut tracker = Tracker::new(seconds(2), 3);
+    tracker.observe(seconds(0), 1, 1);
+    for id in 2..=4 {
+        tracker.observe(seconds(0), id, 1);
+        tracker.observe(seconds(0), id, 2);
+        tracker.observe(seconds(1), id, 1);
+    }
+    tracker.observe(seconds(1), 5, 2);
+    assert_eq!(tracker.pending, 2);
+    assert_eq!(expired(&mut tracker, seconds(3)), [(5, 2)]);
+    assert_eq!(tracker.counts.suppressed, 1);
+    assert_eq!(tracker.counts.expired, 5);
+    assert_eq!(tracker.pending, 0);
+}
