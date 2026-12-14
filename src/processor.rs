@@ -5,7 +5,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-// Capacity counts whole HTTP batches, each up to 512 KiB before decoding.
+// Crossbeam reserves slots for EventBatch values up front, even when idle.
+// Each occupied slot also owns heap buffers for UUIDs and metadata. Limiting
+// slots bounds queued requests separately from IDs in the tracking window.
 const MAX_CHANNEL_BUFFER: usize = 64;
 const WARMUP_COMPLETIONS: usize = 3;
 
@@ -32,6 +34,12 @@ struct Counts {
     suppressed: usize,
 }
 
+/// Each live UUID appears once in the lookup table and once in arrival order.
+/// This second copy buys ordered expiry without a scan of the lookup table.
+/// At batch boundaries, the sum of expiry counts equals ids.len() and seen.len().
+///
+/// For example, [A, B, A] followed by [B, C] stores [A, B, C] with counts
+/// [2, 1]. Only the first two IDs expire when the first group's window closes.
 struct Tracker {
     window: Duration,
     required: u32,
@@ -61,6 +69,8 @@ impl Tracker {
     // race another producer. Only count distinct new IDs near the limit.
     fn fits(&self, ids: &[Uuid], limit: usize) -> bool {
         let available = limit.saturating_sub(self.seen.len());
+        // The raw length is an upper bound on new IDs. In the common case
+        // this skips both a second pass over the batch and a temporary set.
         if ids.len() <= available {
             return true;
         }
@@ -73,7 +83,7 @@ impl Tracker {
         true
     }
 
-    // Store new IDs contiguously on the consumer. Holding request vectors here
+    // Pack new IDs into one deque. Holding entire request vectors here
     // would pin separate allocations from every HTTP worker for the full window.
     fn observe_batch(
         &mut self,
@@ -85,6 +95,8 @@ impl Tracker {
         let warming_up = now < self.window && self.warmup_remaining > 0;
         let before = self.ids.len();
         for id in ids {
+            // Each validated service sets one nonzero bit. Zero therefore
+            // marks a fresh entry without a separate contains_key lookup.
             let seen = self.seen.entry(id).or_default();
             let new = *seen == 0;
             if new {
@@ -92,6 +104,8 @@ impl Tracker {
                 self.counts.added += 1;
             } else {
                 self.counts.updated += 1;
+                // Keep the completed mask until expiry. Removing it now would
+                // let a retry schedule the same ID again and report a false loss.
                 if *seen & self.required == self.required {
                     continue;
                 }
@@ -103,6 +117,8 @@ impl Tracker {
                 report_complete(id, *seen);
             }
         }
+        // One timestamp and warmup flag cover all new IDs in this batch.
+        // Update-only batches consume no additional expiry storage.
         let count = self.ids.len() - before;
         if count > 0 {
             self.expiry.push_back(Expiry {
@@ -120,6 +136,8 @@ impl Tracker {
             }
             let batch = self.expiry.pop_front().unwrap();
             self.counts.expired += batch.count;
+            // Draining a deque prefix advances its head without copying the
+            // survivors. Each ID pays for one removal over its entire window.
             for id in self.ids.drain(..batch.count) {
                 let seen = self.seen.remove(&id).unwrap();
                 if seen & self.required != self.required {
@@ -134,8 +152,9 @@ impl Tracker {
         }
     }
 
-    // Run once per tick, never for every received batch. Leave headroom for
-    // ordinary fluctuations, but release oversized tables after a burst.
+    // Shrinking can rehash live IDs or move the deque, so check once per tick.
+    // Trigger above 4x occupancy and target 2x to avoid resizing on every
+    // small fluctuation. The absolute thresholds spare small collections.
     fn trim(&mut self) {
         if self.seen.capacity() > 4096.max(self.seen.len() * 4) {
             self.seen.shrink_to(self.seen.len() * 2);
@@ -161,6 +180,8 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
         Duration::from_secs(pipeline.max_seconds_to_reach_end),
         pipeline.required_services_mask(),
     );
+    // Borrow names from the pipeline and reuse this buffer across a burst
+    // of losses. Only incomplete, reportable events need a service scan.
     let mut missing = Vec::with_capacity(pipeline.services.len());
     let ticker = tick(Duration::from_secs(1));
     loop {

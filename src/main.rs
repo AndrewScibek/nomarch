@@ -32,6 +32,8 @@ struct EventRequest {
     service: String,
     #[serde(default)]
     meta: HashMap<String, Vec<String>>,
+    // Serde parses directly into the vector we move to the processor. This
+    // avoids allocating a String per ID and a second vector for parsed IDs.
     events: Vec<Uuid>,
 }
 
@@ -72,6 +74,9 @@ async fn event_handler(req: web::Json<EventRequest>, routes: web::Data<Routes>) 
     }
 
     let req = req.into_inner();
+    // Only the processor knows which IDs already occupy slots. Capped routes
+    // await its decision asynchronously. Uncapped routes avoid allocating a
+    // reply channel and can acknowledge as soon as the batch is queued.
     let (admission, decision) = if route.limited {
         let (tx, rx) = tokio::sync::oneshot::channel();
         (Some(tx), Some(rx))
@@ -146,6 +151,9 @@ async fn main() -> std::io::Result<()> {
         let sender = processor::start(pipeline.clone());
         routes.insert(pipeline.name.clone(), Route::new(&pipeline, sender));
     }
+    // Build the immutable route table once outside the worker factory.
+    // Each worker clones a shared handle, keeping configuration copies and
+    // service-name scans out of the request path.
     let routes = web::Data::new(routes);
     info!("listening on {}", listener.local_addr()?);
     HttpServer::new(move || App::new().app_data(routes.clone()).configure(api))
