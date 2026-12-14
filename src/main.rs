@@ -4,6 +4,7 @@ extern crate log;
 extern crate crossbeam_channel;
 
 mod config;
+mod ids;
 mod metrics;
 mod pipeline;
 mod processor;
@@ -36,6 +37,7 @@ struct EventRequest {
     meta: HashMap<String, Vec<String>>,
     // Serde parses directly into the vector we move to the processor. This
     // avoids allocating a String per ID and a second vector for parsed IDs.
+    #[serde(deserialize_with = "ids::deserialize")]
     events: Vec<Uuid>,
 }
 
