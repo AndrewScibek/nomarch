@@ -1,0 +1,142 @@
+use super::*;
+use actix_web::{http::StatusCode, test};
+use crossbeam_channel::{bounded, Receiver, TryRecvError};
+
+const ID: &str = "550e8400-e29b-41d4-a716-446655440000";
+
+fn fixture() -> (web::Data<Routes>, Receiver<EventBatch>) {
+    let (sender, receiver) = bounded(1);
+    let pipeline = serde_json::from_value(json!({
+        "name": "demo", "max_seconds_to_reach_end": 10,
+        "services": [
+            {"name":"start","children":["end"],"required":true},
+            {"name":"end","children":[],"required":true}
+        ]
+    }))
+    .unwrap();
+    let route = Route::new(&pipeline, sender);
+    (
+        web::Data::new(HashMap::from([("demo".to_string(), route)])),
+        receiver,
+    )
+}
+
+fn post_events() -> test::TestRequest {
+    test::TestRequest::post().uri("/events")
+}
+
+#[actix_web::test]
+async fn accepts_batches_with_and_without_metadata() {
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let mut body = json!({"pipeline":"demo","service":"end","events":[ID,Uuid::nil().to_string()]});
+    for _ in 0..2 {
+        let response = test::call_service(&app, post_events().set_json(&body).to_request()).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            test::read_body_json::<serde_json::Value, _>(response).await,
+            json!({})
+        );
+        let batch = receiver.try_recv().unwrap();
+        assert_eq!(batch.service_mask, 2);
+        assert_eq!(
+            batch.events,
+            vec![Uuid::parse_str(ID).unwrap(), Uuid::nil()]
+        );
+        body["meta"] = json!({"source":["example"]});
+    }
+}
+
+#[actix_web::test]
+async fn invalid_batches_never_reach_the_queue() {
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    for (pipeline, service, events, status) in [
+        ("demo", "start", json!([ID, "bad"]), StatusCode::BAD_REQUEST),
+        ("demo", "start", json!([]), StatusCode::BAD_REQUEST),
+        ("unknown", "start", json!([ID]), StatusCode::NOT_FOUND),
+        ("demo", "unknown", json!([ID]), StatusCode::NOT_FOUND),
+    ] {
+        let body = json!({"pipeline":pipeline,"service":service,"events":events});
+        let response = test::call_service(&app, post_events().set_json(body).to_request()).await;
+        assert_eq!(response.status(), status);
+        let error: serde_json::Value = test::read_body_json(response).await;
+        assert!(error["error"].is_string());
+        if events.as_array().unwrap().len() == 2 {
+            assert_eq!(error["line"], 1);
+            assert!(error["column"].as_u64().unwrap() > 0);
+        }
+        assert!(matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
+    }
+}
+
+#[actix_web::test]
+async fn rejects_malformed_and_oversize_json() {
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    for (payload, status) in [
+        ("{".into(), StatusCode::BAD_REQUEST),
+        (
+            "x".repeat(MAX_BODY_BYTES + 1),
+            StatusCode::PAYLOAD_TOO_LARGE,
+        ),
+    ] {
+        let request = post_events()
+            .insert_header(("content-type", "application/json"))
+            .set_payload(payload)
+            .to_request();
+        let response = test::call_service(&app, request).await;
+        assert_eq!(response.status(), status);
+        let error: serde_json::Value = test::read_body_json(response).await;
+        assert!(error["error"].is_string());
+    }
+    assert!(receiver.is_empty());
+}
+
+#[actix_web::test]
+async fn overloaded_and_closed_queues_return_service_unavailable() {
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let request = || {
+        post_events()
+            .set_json(json!({"pipeline":"demo","service":"start","events":[ID]}))
+            .to_request()
+    };
+    assert_eq!(
+        test::call_service(&app, request()).await.status(),
+        StatusCode::OK
+    );
+    let full = test::call_service(&app, request()).await;
+    assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(full.headers().get("retry-after").unwrap(), "1");
+    drop(receiver);
+    let closed = test::call_service(&app, request()).await;
+    assert_eq!(closed.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[actix_web::test]
+async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
+    let pipeline: pipeline::Pipeline = serde_json::from_value(json!({
+        "name":"demo","max_seconds_to_reach_end":60,"max_tracked_events":2,
+        "services":[{"name":"start","children":[],"required":true}]
+    }))
+    .unwrap();
+    let route = Route::new(&pipeline, processor::start(pipeline.clone()));
+    let routes = web::Data::new(Routes::from([(pipeline.name, route)]));
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let b = Uuid::from_u128(2).to_string();
+    let c = Uuid::from_u128(3).to_string();
+    for (ids, status) in [
+        (json!([ID, ID, ID]), StatusCode::OK),
+        (json!([ID, b, c]), StatusCode::SERVICE_UNAVAILABLE),
+        (json!([c, c]), StatusCode::OK),
+        (json!([c, ID]), StatusCode::OK),
+        (json!([b]), StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        let request = post_events()
+            .set_json(json!({"pipeline":"demo","service":"start","events":ids}))
+            .to_request();
+        let response = test::call_service(&app, request).await;
+        assert_eq!(response.status(), status);
+    }
+}

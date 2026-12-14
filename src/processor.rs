@@ -1,154 +1,244 @@
-use crate::grace_period;
 use crate::pipeline::Pipeline;
-use chrono::Utc;
 use crossbeam_channel::{bounded, tick, Receiver, Sender};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-// Trying to add to the channel once it's reached capacity will block.
-// We're using this as an incredibly light form of backpressure.
-// If the channel backs up enough to timeout, then it's under too much load.
-// Since we're doing everything in memory, it'd have to be under crazy stress
-// for that to happen.
-const MAX_CHANNEL_BUFFER: usize = 1000000;
-
-#[derive(Debug, Copy, Clone)]
-pub struct Event {
-    id: u128,
-    timestamp: u32,
-
-    // Used as a bitfield to keep track of which services have seen this event.
-    // This means that there can only be up to 32 services in a pipeline.
-    services: u32,
-}
+// Crossbeam reserves slots for EventBatch values up front, even when idle.
+// Each occupied slot also owns heap buffers for UUIDs and metadata. Limiting
+// slots bounds queued requests separately from IDs in the tracking window.
+const MAX_CHANNEL_BUFFER: usize = 64;
+const WARMUP_COMPLETIONS: usize = 3;
 
 pub struct EventBatch {
+    pub admission: Option<tokio::sync::oneshot::Sender<bool>>,
     pub service_mask: u32,
-    pub events: Vec<u128>,
+    pub events: Vec<Uuid>,
+    pub meta: HashMap<String, Vec<String>>,
+}
+
+struct Expiry {
+    count: usize,
+    first_seen: Duration,
+    warming_up: bool,
+}
+
+#[derive(Default)]
+struct Counts {
+    added: usize,
+    updated: usize,
+    completed: usize,
+    expired: usize,
+    incomplete: usize,
+    suppressed: usize,
+}
+
+/// Each live UUID appears once in the lookup table and once in arrival order.
+/// This second copy buys ordered expiry without a scan of the lookup table.
+/// At batch boundaries, the sum of expiry counts equals ids.len() and seen.len().
+///
+/// For example, [A, B, A] followed by [B, C] stores [A, B, C] with counts
+/// [2, 1]. Only the first two IDs expire when the first group's window closes.
+struct Tracker {
+    window: Duration,
+    required: u32,
+    seen: HashMap<Uuid, u32>,
+    // The single consumer assigns monotonic times. Every ID has exactly one
+    // entry and updates never extend its deadline, so only the front can be due.
+    expiry: VecDeque<Expiry>,
+    ids: VecDeque<Uuid>,
+    warmup_remaining: usize,
+    counts: Counts,
+}
+
+impl Tracker {
+    fn new(window: Duration, required: u32) -> Self {
+        Self {
+            window,
+            required,
+            seen: HashMap::new(),
+            expiry: VecDeque::new(),
+            ids: VecDeque::new(),
+            warmup_remaining: WARMUP_COMPLETIONS,
+            counts: Counts::default(),
+        }
+    }
+
+    // The consumer owns the table, so checking and applying a batch cannot
+    // race another producer. Only count distinct new IDs near the limit.
+    fn fits(&self, ids: &[Uuid], limit: usize) -> bool {
+        let available = limit.saturating_sub(self.seen.len());
+        // The raw length is an upper bound on new IDs. In the common case
+        // this skips both a second pass over the batch and a temporary set.
+        if ids.len() <= available {
+            return true;
+        }
+        let mut new = HashSet::new();
+        for id in ids {
+            if !self.seen.contains_key(id) && new.insert(id) && new.len() > available {
+                return false;
+            }
+        }
+        true
+    }
+
+    // Pack new IDs into one deque. Holding entire request vectors here
+    // would pin separate allocations from every HTTP worker for the full window.
+    fn observe_batch(
+        &mut self,
+        now: Duration,
+        ids: Vec<Uuid>,
+        service: u32,
+        mut report_complete: impl FnMut(Uuid, u32),
+    ) {
+        let warming_up = now < self.window && self.warmup_remaining > 0;
+        let before = self.ids.len();
+        for id in ids {
+            // Each validated service sets one nonzero bit. Zero therefore
+            // marks a fresh entry without a separate contains_key lookup.
+            let seen = self.seen.entry(id).or_default();
+            let new = *seen == 0;
+            if new {
+                self.ids.push_back(id);
+                self.counts.added += 1;
+            } else {
+                self.counts.updated += 1;
+                // Keep the completed mask until expiry. Removing it now would
+                // let a retry schedule the same ID again and report a false loss.
+                if *seen & self.required == self.required {
+                    continue;
+                }
+            }
+            *seen |= service;
+            if *seen & self.required == self.required {
+                self.warmup_remaining = self.warmup_remaining.saturating_sub(1);
+                self.counts.completed += 1;
+                report_complete(id, *seen);
+            }
+        }
+        // One timestamp and warmup flag cover all new IDs in this batch.
+        // Update-only batches consume no additional expiry storage.
+        let count = self.ids.len() - before;
+        if count > 0 {
+            self.expiry.push_back(Expiry {
+                first_seen: now,
+                warming_up,
+                count,
+            });
+        }
+    }
+
+    fn expire(&mut self, now: Duration, mut report_missing: impl FnMut(Uuid, u32)) {
+        while let Some(batch) = self.expiry.front() {
+            if now - batch.first_seen < self.window {
+                break;
+            }
+            let batch = self.expiry.pop_front().unwrap();
+            self.counts.expired += batch.count;
+            // Draining a deque prefix advances its head without copying the
+            // survivors. Each ID pays for one removal over its entire window.
+            for id in self.ids.drain(..batch.count) {
+                let seen = self.seen.remove(&id).unwrap();
+                if seen & self.required != self.required {
+                    if batch.warming_up {
+                        self.counts.suppressed += 1;
+                    } else {
+                        self.counts.incomplete += 1;
+                        report_missing(id, seen);
+                    }
+                }
+            }
+        }
+    }
+
+    // Shrinking can rehash live IDs or move the deque, so check once per tick.
+    // Trigger above 4x occupancy and target 2x to avoid resizing on every
+    // small fluctuation. The absolute thresholds spare small collections.
+    fn trim(&mut self) {
+        if self.seen.capacity() > 4096.max(self.seen.len() * 4) {
+            self.seen.shrink_to(self.seen.len() * 2);
+        }
+        if self.ids.capacity() > 4096.max(self.ids.len() * 4) {
+            self.ids.shrink_to(self.ids.len() * 2);
+        }
+        if self.expiry.capacity() > 1024.max(self.expiry.len() * 4) {
+            self.expiry.shrink_to(self.expiry.len() * 2);
+        }
+    }
 }
 
 pub fn start(pipeline: Pipeline) -> Sender<EventBatch> {
     let (send, recv) = bounded(MAX_CHANNEL_BUFFER);
-    info!(
-        "starting processor thread with channel buffer of {:?} events",
-        MAX_CHANNEL_BUFFER
-    );
     thread::spawn(move || process(pipeline, recv));
     send
 }
 
 fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
-    let mut events: Vec<Event> = vec![];
-
-    let complete = pipeline.completed_services_mask();
-    let required = pipeline.required_services_mask();
-
-    // Used to batch incoming events that will be applied to the full events list on tick.
-    let mut event_set: HashMap<u128, Event> = HashMap::new();
-
-    let mut grace_period =
-        grace_period::Detector::new(Utc::now().timestamp() + pipeline.max_seconds_to_reach_end);
-
+    let start = Instant::now();
+    let mut tracker = Tracker::new(
+        Duration::from_secs(pipeline.max_seconds_to_reach_end),
+        pipeline.required_services_mask(),
+    );
+    // Borrow names from the pipeline and reuse this buffer across a burst
+    // of losses. Only incomplete, reportable events need a service scan.
+    let mut missing = Vec::with_capacity(pipeline.services.len());
     let ticker = tick(Duration::from_secs(1));
     loop {
-        select! {
-            recv(recv) -> msg => {
-                let batch = msg.expect("error trying to recv in process thread");
-
-                // Setting the timestamp via the only consumer guarantees the vec is sorted in
-                // by event timestamp. This makes expiration simple.
-                let timestamp = Utc::now().timestamp() as u32;
-
-                for id in &batch.events {
-                    event_set.entry(*id)
-                        .and_modify(|e| { (*e).services |= batch.service_mask })
-                        .or_insert(Event{id: *id, timestamp, services: batch.service_mask});
-                }
+        let batch = select! {
+            recv(recv) -> msg => match msg {
+                Ok(batch) => Some(batch),
+                Err(_) => break,
             },
-            recv(ticker) -> _ => {
-                let now = Utc::now().timestamp();
+            recv(ticker) -> _ => None,
+        };
+        // Check deadlines before applying the next batch, even between ticks.
+        let now = start.elapsed();
+        tracker.expire(now, |id, seen| {
+            missing.clear();
+            missing.extend(
+                pipeline
+                    .services
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, service)| service.required && seen & (1 << index) == 0)
+                    .map(|(_, service)| service.name.as_str()),
+            );
+            info!(
+                "event id {} did not complete pipeline {:?} : {:#034b} missing {:?}",
+                id, pipeline.name, seen, missing
+            );
+        });
 
-                // Keep track of added and updated events from event_set for logging purposes
-                let mut added = 0;
-                let mut updated = 0;
-
-                // Keep track of incomplete ticks for grace period short circuiting
-                let mut incomplete = 0;
-
-                let mut expire_until_idx: isize = -1;
-                for (i, ev) in events.iter_mut().enumerate() {
-                    let expire_at = ev.timestamp + pipeline.max_seconds_to_reach_end as u32;
-
-                    // Incorporate latest updates from event_set.
-                    // We need to remove from event_set so we can add all remaining (and therefore
-                    // new) events to the main list at the end.
-                    if let Some(event_update) = event_set.remove(&ev.id) {
-                            (*ev).services |= event_update.services;
-                            updated += 1;
-                    }
-
-                    if expire_at < now as u32 {
-                      expire_until_idx = i as isize;
-
-                      let event_complete = ev.services == complete || (ev.services & required) == required;
-                      report_event_status(ev, &*pipeline.name, event_complete, grace_period.within_grace_period(ev.timestamp));
-                      if !event_complete {
-                        incomplete += 1;
-                      }
-                    }
+        if let Some(batch) = batch {
+            if let Some(limit) = pipeline.max_tracked_events {
+                let accepted = tracker.fits(&batch.events, limit.get());
+                if let Some(reply) = batch.admission {
+                    let _ = reply.send(accepted);
                 }
-
-                // Add all brand new events from event_set to the main event list
-                // TODO: There is an `into_values` method in nightly that will be useful here once
-                // stabilized
-                for v in event_set.values() {
-                    events.push(*v);
-                    added += 1;
+                if !accepted {
+                    continue;
                 }
-
-                // Reset event_set
-                event_set = HashMap::new();
-
-                let expired = expire_until_idx+1;
-                if expired > 0 || updated > 0 || added > 0 {
-                  info!("expired {:?} events, added {:?} events, updated {:?} events for pipeline {:?}", expired, added, updated, pipeline.name);
-                }
-
-                if incomplete == 0 && expired > 0 {
-                    grace_period.register_successful_tick();
-                } else {
-                    grace_period.register_unsuccessful_tick();
-                }
-
-                // nothing to expire yet
-                if expire_until_idx < 0 {
-                    continue
-                }
-
-                events = events.split_off(expire_until_idx as usize + 1);
-            },
+            }
+            if !batch.meta.is_empty() {
+                info!("event ids {:?} meta {:?}", batch.events, batch.meta);
+            }
+            tracker.observe_batch(now, batch.events, batch.service_mask, |id, seen| {
+                info!(
+                    "event id {} completed pipeline {:?} : {:#034b}",
+                    id, pipeline.name, seen
+                );
+            });
+        } else {
+            tracker.trim();
+            let c = std::mem::take(&mut tracker.counts);
+            if c.expired + c.added + c.updated > 0 {
+                info!("pipeline {:?}: added {}, updated {}, completed {}, expired {}, incomplete {}, suppressed {}",
+                    pipeline.name, c.added, c.updated, c.completed, c.expired, c.incomplete, c.suppressed);
+            }
         }
     }
 }
 
-fn report_event_status(ev: &Event, pipeline: &str, complete: bool, in_grace_period: bool) {
-    if in_grace_period {
-        return;
-    }
-
-    let uuid = Uuid::from_u128(ev.id);
-
-    if complete {
-        info!(
-            "event id {:?} completed pipeline {:?} : {:#018b}",
-            uuid, pipeline, ev.services
-        );
-    } else {
-        info!(
-            "event id {:?} did not complete pipeline {:?} : {:#018b}",
-            uuid, pipeline, ev.services
-        );
-    }
-}
+#[cfg(test)]
+mod tests;
