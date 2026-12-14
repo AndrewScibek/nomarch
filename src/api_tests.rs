@@ -126,11 +126,8 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
     }))
     .unwrap();
     let metrics = PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap();
-    let route = Route::new(
-        &pipeline,
-        processor::start(pipeline.clone(), metrics.clone()),
-        metrics.clone(),
-    );
+    let (sender, worker) = processor::start(pipeline.clone(), metrics.clone());
+    let route = Route::new(&pipeline, sender, metrics.clone());
     let routes = web::Data::new(Routes::from([(pipeline.name, route)]));
     let app = test::init_service(App::new().app_data(routes).configure(api)).await;
     let b = Uuid::from_u128(2).to_string();
@@ -149,6 +146,8 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
         assert_eq!(response.status(), status);
         assert_eq!(metrics.limit_rejected.get(), rejections);
     }
+    drop(app);
+    worker.join().unwrap();
 }
 
 #[actix_web::test]

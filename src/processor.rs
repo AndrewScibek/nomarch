@@ -215,10 +215,13 @@ impl Tracker {
     }
 }
 
-pub fn start(pipeline: Pipeline, metrics: PipelineMetrics) -> Sender<EventBatch> {
+pub fn start(
+    pipeline: Pipeline,
+    metrics: PipelineMetrics,
+) -> (Sender<EventBatch>, thread::JoinHandle<()>) {
     let (send, recv) = bounded(MAX_CHANNEL_BUFFER);
-    thread::spawn(move || process(pipeline, recv, metrics));
-    send
+    let worker = thread::spawn(move || process(pipeline, recv, metrics));
+    (send, worker)
 }
 
 fn process(pipeline: Pipeline, recv: Receiver<EventBatch>, metrics: PipelineMetrics) {

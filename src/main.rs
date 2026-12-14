@@ -155,8 +155,20 @@ fn api(cfg: &mut web::ServiceConfig) {
     .service(metrics::scrape);
 }
 
-#[actix_web::main]
-async fn main() -> std::io::Result<()> {
+fn main() -> std::io::Result<()> {
+    let mut processors = Vec::new();
+    // Release the HTTP workers and their queue senders first. Each processor
+    // can then finish its accepted batches and drop its tracking window.
+    let mut result = actix_web::rt::System::new().block_on(serve(&mut processors));
+    for worker in processors {
+        if worker.join().is_err() && result.is_ok() {
+            result = Err(std::io::Error::other("pipeline processor panicked"));
+        }
+    }
+    result
+}
+
+async fn serve(processors: &mut Vec<std::thread::JoinHandle<()>>) -> std::io::Result<()> {
     Builder::new()
         .filter(None, LevelFilter::Info)
         .target(Target::Stdout)
@@ -171,7 +183,8 @@ async fn main() -> std::io::Result<()> {
     for pipeline in config.pipelines {
         let metrics =
             PipelineMetrics::new(&registry, &pipeline.name).map_err(std::io::Error::other)?;
-        let sender = processor::start(pipeline.clone(), metrics.clone());
+        let (sender, worker) = processor::start(pipeline.clone(), metrics.clone());
+        processors.push(worker);
         routes.insert(
             pipeline.name.clone(),
             Route::new(&pipeline, sender, metrics),
