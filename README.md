@@ -1,77 +1,104 @@
-Nomarch
-=======
+# Nomarch
 
-Nomarch tracks events through your pipeline
+Nomarch tracks UUIDs through configured pipelines. Each service reports the
+IDs it saw. Nomarch logs completion as soon as every required service has
+checked in, and names missing required services when an incomplete ID expires.
 
-Modern data pipelines are complex with multiple points of failure.
-Nomarch accepts check-ins for each event id from each step in the pipeline.
-It is able to:
-	* Alert you when events go missing, with specifics
-	* Pinpoint exactly where events got lost
-	* Give statistics on how many events reach each part of the pipeline
-        * Optionally save reciepts in an S3 compatible store
+## Run locally
 
-## Simplicity
+Use a recent stable Rust toolchain and run from the directory containing
+[config.json](config.json). The default listener is `0.0.0.0:8080`. For a
+local test, bind to loopback.
 
-Nomarch is designed for simplicity.
-This gives it incredible performance and reliability.
-Massive data pipelines should be able to be handled by a single node.
-
-## Config
-
-We keep the config small, simple, and with minimal footguns.
-There are no optional fields, and therefore no surprising defaults.
-
-Set the following fields explicitly in the config.json:
-
+```sh
+NOMARCH_BIND=127.0.0.1:8080 cargo run --release --locked
 ```
+
+In another terminal, send the same UUID to the two services in `pipeline1`.
+
+```sh
+curl -fsS http://127.0.0.1:8080/
+for step in step1 step2; do
+  curl -fsS http://127.0.0.1:8080/events \
+    -H 'Content-Type: application/json' \
+    -d '{"pipeline":"pipeline1","service":"'"$step"'","events":["550e8400-e29b-41d4-a716-446655440000"]}'
+done
+```
+
+The server logs one completion. It keeps the ID until the original deadline
+so retries and optional check-ins cannot create a second incomplete event.
+
+## Check-in API
+
+`POST /events` accepts JSON up to 512 KiB. Each request covers a single
+service in a single pipeline. The `events` array must contain at least one
+UUID. The optional `meta` object maps strings to arrays of strings. Nomarch
+logs nonempty metadata with the IDs. Keep sensitive values out of it.
+
+```json
 {
-  // Your config's version.
-  // This is just a string used in logging for clarity.
-  "version": "1",
-
-  // The pipeline tracked by this instance of Nomarch
-  "pipeline": {
-    "name": "pipeline_1",
-
-    // Events are considered "lost" if they do not make it through the
-    // pipeline in this number of seconds.
-    //
-    // Event IDs are held in memory for this duration. The smaller the number
-    // the more events an instance can handle.
-    "max_seconds_to_reach_end": 900,
-
-    // Services an event must pass through in a pipeline.
-    "services": [
-        {
-          "name": "step1",
-          "children": [
-            "step2"
-          ],
-          "required": false
-        },
-        {
-          "name": "step2",
-          "children": [],
-          "required": false
-        }
-      ]
-  }
+  "pipeline": "pipeline2",
+  "service": "step2",
+  "events": [
+    "550e8400-e29b-41d4-a716-446655440000",
+    "550e8400-e29b-41d4-a716-446655440001"
+  ],
+  "meta": {"source": ["example"]}
 }
 ```
 
-## Scalability
+| HTTP status | Meaning |
+| --- | --- |
+| 200 | The whole batch was accepted in memory. The response is `{}`. |
+| 400 | Invalid JSON, missing fields, an empty batch or an invalid UUID. Fix the request before retrying. |
+| 404 | The configured pipeline or service was not found. |
+| 413 | Split the payload into smaller requests. |
+| 503 | The queue is full, the event limit would be exceeded or the processor is unavailable. Retry with backoff. |
 
-Nomarch is heavily optimized and a single instance will likely handle your
-pipeline just fine. Benchmark and measure it before scaling it out.
+One invalid UUID rejects the entire batch. Older clients that relied on
+silent filtering or read only the HTTP body should check the response status.
+The server keeps state in memory and writes reports to stdout. A restart
+loses all outstanding IDs. `GET /` reports process health and build version.
 
-If you _do_ need more than one instance of Nomarch, it can be scaled in three
-ways:
-  * Increase the host's memory. The biggest limiting factor is memory to store
-    event ids.
-  * Partition the pipeline across Nomarch instances. This allows a smaller
-    `max_seconds_to_reach_end` config, meaning fewer events are held in memory
-    at a time.
-  * Partition events across Nomarch instances. UUIDv4s, sequential ids, and
-    other common schemes are normally distributed by modulo. This means you
-    can send some ids to one instance and other ids to another.
+## Configure pipelines
+
+The top-level object contains a version string and a nonempty `pipelines`
+array. Pipeline names must be unique. Within each pipeline, define 1–32
+uniquely named services. Each service has a `name`, a `children` array of
+service names in the same pipeline, and a `required` flag. The children
+describe the graph. Reports may arrive in any order. When every service is
+optional, the first report completes the ID.
+
+- `max_seconds_to_reach_end` is a positive integer. The processor starts
+  the window on first observation. An update at or after the deadline
+  starts a new window. Idle processors check expiry once per second.
+- `max_tracked_events` is an optional positive integer per pipeline. If a
+  batch would exceed this many distinct active IDs, the processor rejects
+  it in full. Updates to existing IDs still work at capacity. Completed IDs
+  occupy slots until expiry. Omit the field for time-based retention alone.
+- Each pipeline has a queue of 64 batches. A full queue returns 503 without
+  blocking an HTTP worker. With a configured ID limit, the handler also
+  awaits the processor's admission decision.
+
+During startup, Nomarch suppresses loss reports for IDs first seen before
+one full window has elapsed or three distinct IDs have completed, whichever
+comes first. A batch shares one observation time. Completions are visible
+throughout startup. Per-second summaries include suppressed losses.
+
+## Size and verify a deployment
+
+Estimate the active ID count by multiplying peak distinct IDs per second by
+the window in seconds. For example, 100 new IDs per second over the sample
+18,000-second window can retain 1.8 million IDs. Allow space for queued
+batches, metadata, the ID table and growth during bursts. An ID limit controls
+cardinality, not process bytes. For horizontal scaling, route every check-in
+for the same pipeline and ID to the same instance.
+
+```sh
+cargo test --locked
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+```
+
+Use [Nomarch Bench](https://github.com/AndrewScibek/nomarch-bench) for the
+four sample workloads and a Linux before-and-after memory probe.
