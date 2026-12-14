@@ -32,7 +32,7 @@ struct EventRequest {
     service: String,
     #[serde(default)]
     meta: HashMap<String, Vec<String>>,
-    events: Vec<String>,
+    events: Vec<Uuid>,
 }
 
 struct Route {
@@ -66,27 +66,13 @@ async fn event_handler(req: web::Json<EventRequest>, routes: web::Data<Routes>) 
         return HttpResponse::BadRequest().json(json!({"error": "events cannot be empty"}));
     }
 
-    // Validate the entire batch before handing off any IDs. Clients can fix
-    // the offending entry and retry without guessing which IDs were accepted.
-    let mut events = Vec::with_capacity(req.events.len());
-    for (index, raw) in req.events.iter().enumerate() {
-        let Ok(uuid) = Uuid::parse_str(raw) else {
-            return HttpResponse::BadRequest()
-                .json(json!({"error": "invalid UUID", "index": index}));
-        };
-        events.push(uuid.as_u128());
-    }
-
+    let req = req.into_inner();
     match route.sender.try_send(EventBatch {
         service_mask,
-        events,
+        events: req.events,
+        meta: req.meta,
     }) {
-        Ok(()) => {
-            if !req.meta.is_empty() {
-                info!("event ids {:?} meta {:?}", req.events, req.meta);
-            }
-            HttpResponse::Ok().json(json!({}))
-        }
+        Ok(()) => HttpResponse::Ok().json(json!({})),
         Err(TrySendError::Full(_)) => HttpResponse::ServiceUnavailable()
             .insert_header(("Retry-After", "1"))
             .json(json!({"error": "pipeline queue full"})),
@@ -102,8 +88,13 @@ fn api(cfg: &mut web::ServiceConfig) {
             .limit(MAX_BODY_BYTES)
             .error_handler(|err, _| {
                 let status = actix_web::ResponseError::status_code(&err);
-                let response =
-                    HttpResponse::build(status).json(json!({"error": status.canonical_reason()}));
+                let body = match &err {
+                    actix_web::error::JsonPayloadError::Deserialize(source) => json!({
+                        "error": "invalid request body", "line": source.line(), "column": source.column()
+                    }),
+                    _ => json!({"error": status.canonical_reason()}),
+                };
+                let response = HttpResponse::build(status).json(body);
                 actix_web::error::InternalError::from_response(err, response).into()
             }),
     )

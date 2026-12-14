@@ -5,16 +5,18 @@ use std::thread;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-const MAX_CHANNEL_BUFFER: usize = 1_000_000;
+// Capacity counts whole HTTP batches, each up to 512 KiB before decoding.
+const MAX_CHANNEL_BUFFER: usize = 64;
 const WARMUP_COMPLETIONS: usize = 3;
 
 pub struct EventBatch {
     pub service_mask: u32,
-    pub events: Vec<u128>,
+    pub events: Vec<Uuid>,
+    pub meta: HashMap<String, Vec<String>>,
 }
 
 struct Expiry {
-    id: u128,
+    count: usize,
     first_seen: Duration,
     warming_up: bool,
 }
@@ -32,10 +34,11 @@ struct Counts {
 struct Tracker {
     window: Duration,
     required: u32,
-    seen: HashMap<u128, u32>,
+    seen: HashMap<Uuid, u32>,
     // The single consumer assigns monotonic times. Every ID has exactly one
     // entry and updates never extend its deadline, so only the front can be due.
     expiry: VecDeque<Expiry>,
+    ids: VecDeque<Uuid>,
     warmup_remaining: usize,
     counts: Counts,
 }
@@ -47,57 +50,84 @@ impl Tracker {
             required,
             seen: HashMap::new(),
             expiry: VecDeque::new(),
+            ids: VecDeque::new(),
             warmup_remaining: WARMUP_COMPLETIONS,
             counts: Counts::default(),
         }
     }
 
-    // Returns the observed mask exactly once, on the transition to complete.
-    // Keep completed IDs until expiry so duplicates and optional services
-    // cannot start a second, apparently incomplete event.
-    fn observe(&mut self, now: Duration, id: u128, service: u32) -> Option<u32> {
-        let seen = self.seen.entry(id).or_default();
-        if *seen == 0 {
-            self.expiry.push_back(Expiry {
-                id,
-                first_seen: now,
-                warming_up: now < self.window && self.warmup_remaining > 0,
-            });
-            self.counts.added += 1;
-        } else {
-            self.counts.updated += 1;
-            if *seen & self.required == self.required {
-                return None;
-            }
-        }
-        *seen |= service;
-        if *seen & self.required != self.required {
-            return None;
-        }
-
-        self.warmup_remaining = self.warmup_remaining.saturating_sub(1);
-        self.counts.completed += 1;
-        Some(*seen)
-    }
-
-    fn expire(&mut self, now: Duration, mut report_missing: impl FnMut(u128, u32)) {
-        while let Some(event) = self.expiry.front() {
-            if now - event.first_seen < self.window {
-                break;
-            }
-            let event = self.expiry.pop_front().unwrap();
-            let seen = self.seen.remove(&event.id).unwrap();
-            self.counts.expired += 1;
-            if seen & self.required != self.required {
-                // Decide eligibility at first sight. Warming up later cannot
-                // retroactively make a partial startup event a legitimate loss.
-                if event.warming_up {
-                    self.counts.suppressed += 1;
-                } else {
-                    self.counts.incomplete += 1;
-                    report_missing(event.id, seen);
+    // Store new IDs contiguously on the consumer. Holding request vectors here
+    // would pin separate allocations from every HTTP worker for the full window.
+    fn observe_batch(
+        &mut self,
+        now: Duration,
+        ids: Vec<Uuid>,
+        service: u32,
+        mut report_complete: impl FnMut(Uuid, u32),
+    ) {
+        let warming_up = now < self.window && self.warmup_remaining > 0;
+        let before = self.ids.len();
+        for id in ids {
+            let seen = self.seen.entry(id).or_default();
+            let new = *seen == 0;
+            if new {
+                self.ids.push_back(id);
+                self.counts.added += 1;
+            } else {
+                self.counts.updated += 1;
+                if *seen & self.required == self.required {
+                    continue;
                 }
             }
+            *seen |= service;
+            if *seen & self.required == self.required {
+                self.warmup_remaining = self.warmup_remaining.saturating_sub(1);
+                self.counts.completed += 1;
+                report_complete(id, *seen);
+            }
+        }
+        let count = self.ids.len() - before;
+        if count > 0 {
+            self.expiry.push_back(Expiry {
+                first_seen: now,
+                warming_up,
+                count,
+            });
+        }
+    }
+
+    fn expire(&mut self, now: Duration, mut report_missing: impl FnMut(Uuid, u32)) {
+        while let Some(batch) = self.expiry.front() {
+            if now - batch.first_seen < self.window {
+                break;
+            }
+            let batch = self.expiry.pop_front().unwrap();
+            self.counts.expired += batch.count;
+            for id in self.ids.drain(..batch.count) {
+                let seen = self.seen.remove(&id).unwrap();
+                if seen & self.required != self.required {
+                    if batch.warming_up {
+                        self.counts.suppressed += 1;
+                    } else {
+                        self.counts.incomplete += 1;
+                        report_missing(id, seen);
+                    }
+                }
+            }
+        }
+    }
+
+    // Run once per tick, never for every received batch. Leave headroom for
+    // ordinary fluctuations, but release oversized tables after a burst.
+    fn trim(&mut self) {
+        if self.seen.capacity() > 4096.max(self.seen.len() * 4) {
+            self.seen.shrink_to(self.seen.len() * 2);
+        }
+        if self.ids.capacity() > 4096.max(self.ids.len() * 4) {
+            self.ids.shrink_to(self.ids.len() * 2);
+        }
+        if self.expiry.capacity() > 1024.max(self.expiry.len() * 4) {
+            self.expiry.shrink_to(self.expiry.len() * 2);
         }
     }
 }
@@ -135,25 +165,22 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
                 .collect();
             info!(
                 "event id {} did not complete pipeline {:?} : {:#034b} missing {:?}",
-                Uuid::from_u128(id),
-                pipeline.name,
-                seen,
-                missing
+                id, pipeline.name, seen, missing
             );
         });
 
         if let Some(batch) = batch {
-            for id in batch.events {
-                if let Some(seen) = tracker.observe(now, id, batch.service_mask) {
-                    info!(
-                        "event id {} completed pipeline {:?} : {:#034b}",
-                        Uuid::from_u128(id),
-                        pipeline.name,
-                        seen
-                    );
-                }
+            if !batch.meta.is_empty() {
+                info!("event ids {:?} meta {:?}", batch.events, batch.meta);
             }
+            tracker.observe_batch(now, batch.events, batch.service_mask, |id, seen| {
+                info!(
+                    "event id {} completed pipeline {:?} : {:#034b}",
+                    id, pipeline.name, seen
+                );
+            });
         } else {
+            tracker.trim();
             let c = std::mem::take(&mut tracker.counts);
             if c.expired + c.added + c.updated > 0 {
                 info!("pipeline {:?}: added {}, updated {}, completed {}, expired {}, incomplete {}, suppressed {}",

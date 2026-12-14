@@ -3,9 +3,19 @@ fn seconds(n: u64) -> Duration {
     Duration::from_secs(n)
 }
 
+impl Tracker {
+    fn observe(&mut self, now: Duration, id: u128, service: u32) -> Option<u32> {
+        let mut completed = None;
+        self.observe_batch(now, vec![Uuid::from_u128(id)], service, |_, mask| {
+            completed = Some(mask)
+        });
+        completed
+    }
+}
+
 fn expired(tracker: &mut Tracker, now: Duration) -> Vec<(u128, u32)> {
     let mut losses = vec![];
-    tracker.expire(now, |id, mask| losses.push((id, mask)));
+    tracker.expire(now, |id, mask| losses.push((id.as_u128(), mask)));
     losses
 }
 
@@ -85,4 +95,41 @@ fn processor_exits_cleanly_when_senders_drop() {
         },
         recv,
     );
+}
+
+#[test]
+fn burst_capacity_is_released_even_with_survivors() {
+    let mut tracker = Tracker::new(seconds(5), 3);
+    for first in 0..2048 {
+        let ids = (0..8).map(|n| Uuid::from_u128(first * 8 + n)).collect();
+        tracker.observe_batch(seconds(0), ids, 1, |_, _| panic!());
+    }
+    tracker.observe(seconds(4), 20_000, 1);
+    assert!(expired(&mut tracker, seconds(5)).is_empty());
+    tracker.trim();
+    assert_eq!(tracker.seen.len(), 1);
+    assert_eq!(tracker.ids.len(), 1);
+    assert_eq!(tracker.expiry.len(), 1);
+    assert!(tracker.seen.capacity() < 4096);
+    assert!(tracker.ids.capacity() < 4096);
+    assert!(tracker.expiry.capacity() < 1024);
+    assert_eq!(tracker.observe(seconds(6), 20_000, 2), Some(3));
+    assert!(expired(&mut tracker, seconds(9)).is_empty());
+    assert!(tracker.seen.is_empty() && tracker.ids.is_empty() && tracker.expiry.is_empty());
+}
+
+#[test]
+fn mixed_batches_only_schedule_new_ids() {
+    let mut tracker = Tracker::new(seconds(1), 3);
+    let a = Uuid::from_u128(1);
+    let b = Uuid::from_u128(2);
+    tracker.observe_batch(seconds(1), vec![a, a], 1, |_, _| panic!());
+    let mut completed = vec![];
+    tracker.observe_batch(Duration::from_millis(1500), vec![a, b, a, b], 2, |id, _| {
+        completed.push(id)
+    });
+    assert_eq!(completed, vec![a]);
+    assert_eq!(tracker.ids.len(), 2);
+    assert!(expired(&mut tracker, seconds(2)).is_empty());
+    assert_eq!(expired(&mut tracker, seconds(3)), vec![(2, 2)]);
 }

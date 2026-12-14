@@ -41,7 +41,7 @@ async fn accepts_batches_with_and_without_metadata() {
         assert_eq!(batch.service_mask, 2);
         assert_eq!(
             batch.events,
-            vec![Uuid::parse_str(ID).unwrap().as_u128(), 0]
+            vec![Uuid::parse_str(ID).unwrap(), Uuid::nil()]
         );
         body["meta"] = json!({"source":["example"]});
     }
@@ -63,7 +63,8 @@ async fn invalid_batches_never_reach_the_queue() {
         let error: serde_json::Value = test::read_body_json(response).await;
         assert!(error["error"].is_string());
         if events.as_array().unwrap().len() == 2 {
-            assert_eq!(error["index"], 1);
+            assert_eq!(error["line"], 1);
+            assert!(error["column"].as_u64().unwrap() > 0);
         }
         assert!(matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
     }
