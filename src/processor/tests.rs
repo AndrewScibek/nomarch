@@ -95,6 +95,7 @@ fn processor_exits_cleanly_when_senders_drop() {
             services: vec![],
         },
         recv,
+        PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap(),
     );
 }
 

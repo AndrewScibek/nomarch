@@ -4,6 +4,7 @@ extern crate log;
 extern crate crossbeam_channel;
 
 mod config;
+mod metrics;
 mod pipeline;
 mod processor;
 
@@ -11,6 +12,7 @@ use actix_web::{get, post, web, App, HttpResponse, HttpServer};
 use crossbeam_channel::{Sender, TrySendError};
 use env_logger::{Builder, Target};
 use log::LevelFilter;
+use metrics::PipelineMetrics;
 use processor::EventBatch;
 use serde::Deserialize;
 use serde_json::json;
@@ -38,13 +40,18 @@ struct EventRequest {
 }
 
 struct Route {
+    metrics: PipelineMetrics,
     limited: bool,
     services: HashMap<String, u32>,
     sender: Sender<EventBatch>,
 }
 
 impl Route {
-    fn new(pipeline: &pipeline::Pipeline, sender: Sender<EventBatch>) -> Self {
+    fn new(
+        pipeline: &pipeline::Pipeline,
+        sender: Sender<EventBatch>,
+        metrics: PipelineMetrics,
+    ) -> Self {
         let services = pipeline
             .services
             .iter()
@@ -52,6 +59,7 @@ impl Route {
             .map(|(index, service)| (service.name.clone(), 1 << index))
             .collect();
         Self {
+            metrics,
             services,
             sender,
             limited: pipeline.max_tracked_events.is_some(),
@@ -99,17 +107,22 @@ async fn event_handler(req: web::Json<EventRequest>, routes: web::Data<Routes>) 
                             .json(json!({"error": "pipeline event limit reached"}))
                     }
                     Err(_) => {
+                        route.metrics.unavailable.inc();
                         return HttpResponse::ServiceUnavailable()
-                            .json(json!({"error": "pipeline unavailable"}))
+                            .json(json!({"error": "pipeline unavailable"}));
                     }
                 }
             }
             HttpResponse::Ok().json(json!({}))
         }
-        Err(TrySendError::Full(_)) => HttpResponse::ServiceUnavailable()
-            .insert_header(("Retry-After", "1"))
-            .json(json!({"error": "pipeline queue full"})),
+        Err(TrySendError::Full(_)) => {
+            route.metrics.queue_full.inc();
+            HttpResponse::ServiceUnavailable()
+                .insert_header(("Retry-After", "1"))
+                .json(json!({"error": "pipeline queue full"}))
+        }
         Err(TrySendError::Disconnected(_)) => {
+            route.metrics.unavailable.inc();
             HttpResponse::ServiceUnavailable().json(json!({"error": "pipeline unavailable"}))
         }
     }
@@ -131,6 +144,7 @@ fn api(cfg: &mut web::ServiceConfig) {
                 actix_web::error::InternalError::from_response(err, response).into()
             }),
     )
+    .service(metrics::scrape)
     .service(health_handler)
     .service(event_handler);
 }
@@ -146,20 +160,31 @@ async fn main() -> std::io::Result<()> {
     info!("loaded configuration version {}", config.version);
     let address = std::env::var("NOMARCH_BIND").unwrap_or_else(|_| "0.0.0.0:8080".into());
     let listener = std::net::TcpListener::bind(&address)?;
+    let registry = web::Data::new(metrics::registry().map_err(std::io::Error::other)?);
     let mut routes = Routes::new();
     for pipeline in config.pipelines {
-        let sender = processor::start(pipeline.clone());
-        routes.insert(pipeline.name.clone(), Route::new(&pipeline, sender));
+        let metrics =
+            PipelineMetrics::new(&registry, &pipeline.name).map_err(std::io::Error::other)?;
+        let sender = processor::start(pipeline.clone(), metrics.clone());
+        routes.insert(
+            pipeline.name.clone(),
+            Route::new(&pipeline, sender, metrics),
+        );
     }
     // Build the immutable route table once outside the worker factory.
     // Each worker clones a shared handle, keeping configuration copies and
     // service-name scans out of the request path.
     let routes = web::Data::new(routes);
     info!("listening on {}", listener.local_addr()?);
-    HttpServer::new(move || App::new().app_data(routes.clone()).configure(api))
-        .listen(listener)?
-        .run()
-        .await
+    HttpServer::new(move || {
+        App::new()
+            .app_data(registry.clone())
+            .app_data(routes.clone())
+            .configure(api)
+    })
+    .listen(listener)?
+    .run()
+    .await
 }
 
 #[cfg(test)]

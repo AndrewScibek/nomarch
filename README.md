@@ -102,3 +102,34 @@ cargo clippy --locked --all-targets -- -D warnings
 
 Use [Nomarch Bench](https://github.com/AndrewScibek/nomarch-bench) for the
 four sample workloads and a Linux before-and-after memory probe.
+
+## Prometheus
+
+Scrape `GET /metrics` on the HTTP listener. The endpoint exposes configured
+pipeline names and, on Linux, process statistics. Restrict access to trusted
+scrapers if those details are private. UUIDs, metadata and unknown request
+names never become labels.
+
+The processor publishes event counts, retained IDs and the processing
+histogram once per second. Queue depth is sampled on each scrape. Use rates
+over multiple scrapes to smooth the one-second updates. Each pipeline has its
+own series.
+
+| Question | PromQL |
+| --- | --- |
+| Check-ins processed per second, including retries | `rate(nomarch_events_added_total[5m]) + rate(nomarch_events_updated_total[5m])` |
+| IDs completed per second | `rate(nomarch_events_completed_total[5m])` |
+| Reported losses per second | `rate(nomarch_events_incomplete_total[5m])` |
+| IDs held until expiry | `nomarch_tracked_events` |
+| Batches waiting for a processor | `nomarch_queued_batches` |
+| p95 batch processing time in seconds | `histogram_quantile(0.95, rate(nomarch_batch_processing_seconds_bucket[5m]))` |
+| CPU cores consumed on Linux | `rate(process_cpu_seconds_total[5m])` |
+| Resident memory on Linux | `process_resident_memory_bytes` |
+
+The histogram covers accepted batches from the start of processing through
+report writes. It excludes HTTP parsing, queue wait, admission and expiry.
+`nomarch_events_expired_total` includes completed IDs and losses suppressed
+during warmup. Use `nomarch_events_suppressed_total` for the latter.
+`nomarch_queue_full_total`, `nomarch_limit_rejected_total` and
+`nomarch_unavailable_total` count batches turned away for each overload or
+availability reason.

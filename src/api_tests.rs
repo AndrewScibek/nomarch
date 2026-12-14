@@ -14,7 +14,11 @@ fn fixture() -> (web::Data<Routes>, Receiver<EventBatch>) {
         ]
     }))
     .unwrap();
-    let route = Route::new(&pipeline, sender);
+    let route = Route::new(
+        &pipeline,
+        sender,
+        PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap(),
+    );
     (
         web::Data::new(HashMap::from([("demo".to_string(), route)])),
         receiver,
@@ -121,7 +125,12 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
         "services":[{"name":"start","children":[],"required":true}]
     }))
     .unwrap();
-    let route = Route::new(&pipeline, processor::start(pipeline.clone()));
+    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap();
+    let route = Route::new(
+        &pipeline,
+        processor::start(pipeline.clone(), metrics.clone()),
+        metrics.clone(),
+    );
     let routes = web::Data::new(Routes::from([(pipeline.name, route)]));
     let app = test::init_service(App::new().app_data(routes).configure(api)).await;
     let b = Uuid::from_u128(2).to_string();
@@ -139,4 +148,61 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
         let response = test::call_service(&app, request).await;
         assert_eq!(response.status(), status);
     }
+    assert_eq!(metrics.limit_rejected.get(), 2);
+}
+
+#[actix_web::test]
+async fn scrape_reports_queue_pressure_without_request_data() {
+    let registry = web::Data::new(metrics::registry().unwrap());
+    let metrics = PipelineMetrics::new(&registry, "demo").unwrap();
+    let other = PipelineMetrics::new(&registry, "other").unwrap();
+    let (sender, receiver) = bounded(1);
+    let route = Route {
+        metrics,
+        limited: false,
+        sender,
+        services: HashMap::from([("a".into(), 1)]),
+    };
+    let routes = web::Data::new(Routes::from([("demo".into(), route)]));
+    let app = test::init_service(
+        App::new()
+            .app_data(routes)
+            .app_data(registry)
+            .configure(api),
+    )
+    .await;
+    let request = || {
+        post_events().set_json(json!({"pipeline":"demo","service":"a","events":[ID],"meta":{"private":["hidden"]}})).to_request()
+    };
+    for _ in 0..2 {
+        test::call_service(&app, request()).await;
+    }
+    let unknown = post_events()
+        .set_json(json!({"pipeline":"unconfigured","service":"a","events":[ID]}))
+        .to_request();
+    test::call_service(&app, unknown).await;
+    let scrape = || test::TestRequest::get().uri("/metrics").to_request();
+    let response = test::call_service(&app, scrape()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response
+        .headers()
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with("text/plain"));
+    let body = String::from_utf8(test::read_body(response).await.to_vec()).unwrap();
+    for value in [ID, "private", "hidden", "unconfigured"] {
+        assert!(!body.contains(value));
+    }
+    assert!(body.contains(r#"nomarch_queued_batches{pipeline="demo"} 1"#));
+    assert!(body.contains(r#"nomarch_queue_full_total{pipeline="demo"} 1"#));
+    assert!(body.contains(r#"nomarch_queue_full_total{pipeline="other"} 0"#));
+    assert_eq!(other.queue_full.get(), 0);
+    drop(receiver);
+    test::call_service(&app, request()).await;
+    let body = test::call_and_read_body(&app, scrape()).await;
+    assert!(std::str::from_utf8(&body)
+        .unwrap()
+        .contains(r#"nomarch_unavailable_total{pipeline="demo"} 1"#));
 }

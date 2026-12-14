@@ -16,3 +16,7 @@ jiff = { version = "1", default-features = false, features = ["std"] }
 crossbeam-channel = "0.5"
 uuid = { version = "1", features = ["serde"] }
 tokio = { version = "1", features = ["sync"] }
+prometheus = { version = "0.14", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+prometheus = { version = "0.14", default-features = false, features = ["process"] }

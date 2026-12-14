@@ -1,5 +1,6 @@
 mod reports;
 
+use crate::metrics::PipelineMetrics;
 use crate::pipeline::Pipeline;
 use crossbeam_channel::{bounded, tick, Receiver, Sender};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -170,19 +171,21 @@ impl Tracker {
     }
 }
 
-pub fn start(pipeline: Pipeline) -> Sender<EventBatch> {
+pub fn start(pipeline: Pipeline, metrics: PipelineMetrics) -> Sender<EventBatch> {
     let (send, recv) = bounded(MAX_CHANNEL_BUFFER);
-    thread::spawn(move || process(pipeline, recv));
+    thread::spawn(move || process(pipeline, recv, metrics));
     send
 }
 
-fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
+fn process(pipeline: Pipeline, recv: Receiver<EventBatch>, metrics: PipelineMetrics) {
     let start = Instant::now();
     let mut tracker = Tracker::new(
         Duration::from_secs(pipeline.max_seconds_to_reach_end),
         pipeline.required_services_mask(),
     );
     let mut reports = reports::Reports::new(&pipeline, std::io::stdout());
+    // Observe in thread-local storage and merge once per tick alongside counts.
+    let batch_time = metrics.batch_time.local();
     let ticker = tick(Duration::from_secs(1));
     loop {
         let batch = select! {
@@ -203,9 +206,11 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
                     let _ = reply.send(accepted);
                 }
                 if !accepted {
+                    metrics.limit_rejected.inc();
                     continue;
                 }
             }
+            let started = Instant::now();
             if !batch.meta.is_empty() {
                 info!("event ids {:?} meta {:?}", batch.events, batch.meta);
             }
@@ -214,10 +219,21 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>) {
             });
             // Flush even a single completion before waiting for the next request.
             reports.flush();
+            batch_time.observe(started.elapsed().as_secs_f64());
         } else {
             tracker.trim();
             let c = std::mem::take(&mut tracker.counts);
             if c.expired + c.added + c.updated > 0 {
+                // Publish the existing per-tick counts in bulk. No shared
+                // counters or label lookups in the per-UUID loops.
+                batch_time.flush();
+                metrics.added.inc_by(c.added as u64);
+                metrics.updated.inc_by(c.updated as u64);
+                metrics.completed.inc_by(c.completed as u64);
+                metrics.expired.inc_by(c.expired as u64);
+                metrics.incomplete.inc_by(c.incomplete as u64);
+                metrics.suppressed.inc_by(c.suppressed as u64);
+                metrics.tracked.set(tracker.seen.len() as i64);
                 info!("pipeline {:?}: added {}, updated {}, completed {}, expired {}, incomplete {}, suppressed {}",
                     pipeline.name, c.added, c.updated, c.completed, c.expired, c.incomplete, c.suppressed);
             }
