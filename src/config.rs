@@ -1,34 +1,135 @@
 use crate::pipeline::Pipeline;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use std::collections::HashSet;
 use std::fs::File;
-use std::path::Path;
+use std::io;
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Deserialize, Debug)]
 pub struct Config {
-    version: String,
+    pub version: String,
     pub pipelines: Vec<Pipeline>,
 }
 
-pub fn load() -> Config {
+pub fn load() -> io::Result<Config> {
     info!("loading config from config.json");
-    let path = Path::new("config.json");
-    let file = File::open(path).expect("config not found");
-
-    serde_json::from_reader(file).expect("error while reading json")
+    let file = File::open("config.json")?;
+    let config: Config = serde_json::from_reader(file)?;
+    config
+        .validate()
+        .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
+    Ok(config)
 }
 
 impl Config {
-    /// returns a bitmask that can be OR'd with an event's bitset to signify that it has been seen
-    /// by the specified service.
-    pub fn get_service_mask(&self, pipeline_id: &str, service_id: &str) -> Option<u32> {
-        let pipeline = self.pipelines.iter().find(|&p| p.name == pipeline_id)?;
-        let service_idx = pipeline
-            .services
-            .iter()
-            .position(|s| s.name == service_id)?;
+    // Validate the entire configuration before spawning any processors. Each
+    // service needs a distinct bit, and each pipeline needs a unique queue.
+    fn validate(&self) -> Result<(), String> {
+        if self.pipelines.is_empty() {
+            return Err("at least one pipeline is required".into());
+        }
+        let mut pipelines = HashSet::new();
+        for pipeline in &self.pipelines {
+            let name = &pipeline.name;
+            if name.trim().is_empty() || !pipelines.insert(name) {
+                return Err(format!("empty or duplicate pipeline name {:?}", name));
+            }
+            if pipeline.max_seconds_to_reach_end <= 0 {
+                return Err(format!(
+                    "{}: max_seconds_to_reach_end must be positive",
+                    name
+                ));
+            }
+            if !(1..=u32::BITS as usize).contains(&pipeline.services.len()) {
+                return Err(format!("{}: expected 1 to 32 services", name));
+            }
+            let mut services = HashSet::new();
+            for service in &pipeline.services {
+                if service.name.trim().is_empty() || !services.insert(&service.name) {
+                    return Err(format!(
+                        "{}: empty or duplicate service name {:?}",
+                        name, service.name
+                    ));
+                }
+            }
+            for service in &pipeline.services {
+                for child in &service.children {
+                    if !services.contains(child) {
+                        return Err(format!(
+                            "{}: unknown child {:?} of {:?}",
+                            name, child, service.name
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
-        // toggles bit corresponding to index of service
-        let mask: u32 = 1 << service_idx;
-        Some(mask)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Config {
+        let pipeline = |name: &str| {
+            serde_json::json!({
+                "name": name, "max_seconds_to_reach_end": 10,
+                "services": [
+                    {"name":"start","children":["end"],"required":true},
+                    {"name":"end","children":[],"required":true}
+                ]
+            })
+        };
+        serde_json::from_value(serde_json::json!({
+            "version":"test", "pipelines":[pipeline("a"),pipeline("b")]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn sample_allows_service_names_to_recur_across_pipelines() {
+        sample().validate().unwrap();
+    }
+
+    #[test]
+    fn rejects_ambiguous_routes_and_invalid_windows() {
+        let mut config = sample();
+        config.pipelines[0].name = config.pipelines[1].name.clone();
+        assert!(config
+            .validate()
+            .unwrap_err()
+            .contains("duplicate pipeline"));
+        let mut config = sample();
+        let services = &mut config.pipelines[0].services;
+        services[0].name = services[1].name.clone();
+        assert!(config.validate().unwrap_err().contains("duplicate service"));
+        let mut config = sample();
+        config.pipelines[0].services[0]
+            .children
+            .push("missing".into());
+        assert!(config.validate().unwrap_err().contains("missing"));
+        let mut config = sample();
+        config.pipelines[0].max_seconds_to_reach_end = 0;
+        assert!(config.validate().unwrap_err().contains("positive"));
+    }
+
+    #[test]
+    fn accepts_high_bit_but_rejects_overflow() {
+        let mut config = sample();
+        config.pipelines[0].services = (0..32)
+            .map(|n| crate::pipeline::Service {
+                name: n.to_string(),
+                required: true,
+                children: vec![],
+            })
+            .collect();
+        config.validate().unwrap();
+        assert_eq!(config.pipelines[0].required_services_mask(), u32::MAX);
+        config.pipelines[0].services.push(crate::pipeline::Service {
+            name: "overflow".into(),
+            required: true,
+            children: vec![],
+        });
+        assert!(config.validate().unwrap_err().contains("32"));
     }
 }
