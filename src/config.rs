@@ -33,7 +33,7 @@ impl Config {
             if name.trim().is_empty() || !pipelines.insert(name) {
                 return Err(format!("empty or duplicate pipeline name {:?}", name));
             }
-            if pipeline.max_seconds_to_reach_end <= 0 {
+            if pipeline.max_seconds_to_reach_end == 0 {
                 return Err(format!(
                     "{}: max_seconds_to_reach_end must be positive",
                     name

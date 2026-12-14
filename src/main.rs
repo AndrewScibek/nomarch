@@ -4,7 +4,6 @@ extern crate log;
 extern crate crossbeam_channel;
 
 mod config;
-mod grace_period;
 mod pipeline;
 mod processor;
 
