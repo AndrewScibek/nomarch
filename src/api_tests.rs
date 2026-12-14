@@ -135,20 +135,20 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
     let app = test::init_service(App::new().app_data(routes).configure(api)).await;
     let b = Uuid::from_u128(2).to_string();
     let c = Uuid::from_u128(3).to_string();
-    for (ids, status) in [
-        (json!([ID, ID, ID]), StatusCode::OK),
-        (json!([ID, b, c]), StatusCode::SERVICE_UNAVAILABLE),
-        (json!([c, c]), StatusCode::OK),
-        (json!([c, ID]), StatusCode::OK),
-        (json!([b]), StatusCode::SERVICE_UNAVAILABLE),
+    for (ids, status, rejections) in [
+        (json!([ID, ID, ID]), StatusCode::OK, 0),
+        (json!([ID, b, c]), StatusCode::SERVICE_UNAVAILABLE, 1),
+        (json!([c, c]), StatusCode::OK, 1),
+        (json!([c, ID]), StatusCode::OK, 1),
+        (json!([b]), StatusCode::SERVICE_UNAVAILABLE, 2),
     ] {
         let request = post_events()
             .set_json(json!({"pipeline":"demo","service":"start","events":ids}))
             .to_request();
         let response = test::call_service(&app, request).await;
         assert_eq!(response.status(), status);
+        assert_eq!(metrics.limit_rejected.get(), rejections);
     }
-    assert_eq!(metrics.limit_rejected.get(), 2);
 }
 
 #[actix_web::test]

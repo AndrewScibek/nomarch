@@ -246,11 +246,15 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>, metrics: PipelineMetr
         if let Some(batch) = batch {
             if let Some(limit) = pipeline.max_tracked_events {
                 let accepted = tracker.fits(&batch.events, limit.get());
+                // Sending the reply wakes the HTTP worker. Publish a rejection
+                // first so a scrape after its 503 cannot miss this decision.
+                if !accepted {
+                    metrics.limit_rejected.inc();
+                }
                 if let Some(reply) = batch.admission {
                     let _ = reply.send(accepted);
                 }
                 if !accepted {
-                    metrics.limit_rejected.inc();
                     continue;
                 }
             }
