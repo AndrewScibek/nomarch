@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="337" viewBox="0 0 900 337" role="img" aria-labelledby="title desc">
+  <title id="title">How the ticket worker groups twelve check-ins into four POSTs</title>
+  <desc id="desc">A through D fill the first request at three milliseconds. E through H fill the second at seven. I waits ten milliseconds alone. J, K and a retry of A leave when the ten-millisecond timer fires at seventy milliseconds. Alert L never checked in at the ticket worker.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#17334a;text-anchor:middle}
+    .head{font-weight:650;font-size:19px}
+    .note{font-size:15px;fill:#435e73}
+    .size{fill:#08644e;font-weight:650}
+    .timer{fill:#234f92;font-weight:650}
+    .retry{fill:#8f420a;font-weight:650}
+    .ids{font-weight:650;font-size:20px}
+  </style>
+  <rect width="900" height="337" rx="14" fill="#f4f7fb"/>
+  <text x="450" y="35" class="head">Ticket worker · effect-committed</text>
+  <text x="450" y="61" class="note">Send at four check-ins or when the oldest has waited 10 ms</text>
+  <g fill="#fff" stroke="#c4d2df">
+    <rect x="21" y="83" width="204" height="163" rx="9"/>
+    <rect x="239" y="83" width="204" height="163" rx="9"/>
+    <rect x="457" y="83" width="204" height="163" rx="9"/>
+    <rect x="675" y="83" width="204" height="163" rx="9"/>
+  </g>
+  <text x="123" y="114" class="note">Ready at 0–3 ms</text>
+  <text x="341" y="114" class="note">Ready at 4–7 ms</text>
+  <text x="559" y="114" class="note">Ready at 40 ms</text>
+  <text x="777" y="114" class="note">Ready at 60–64 ms</text>
+  <g fill="#e0f2ed">
+    <rect x="36" y="130" width="174" height="44" rx="7"/>
+    <rect x="254" y="130" width="174" height="44" rx="7"/>
+  </g>
+  <g fill="#e5efff">
+    <rect x="538" y="130" width="42" height="44" rx="7"/>
+    <rect x="708" y="130" width="86" height="44" rx="7"/>
+  </g>
+  <rect x="800" y="130" width="45" height="44" rx="7" fill="#fff0d9" stroke="#d99749"/>
+  <text x="123" y="159" class="ids">A　B　C　D</text>
+  <text x="341" y="159" class="ids">E　F　G　H</text>
+  <text x="559" y="159" class="ids">I</text>
+  <text x="751" y="159" class="ids">J　K</text>
+  <text x="822" y="159" class="ids retry">A</text>
+  <text x="123" y="207" class="size">Send at 3 ms</text>
+  <text x="341" y="207" class="size">Send at 7 ms</text>
+  <text x="559" y="207" class="timer">Send at 50 ms</text>
+  <text x="777" y="207" class="timer">Send at 70 ms</text>
+  <text x="123" y="229" class="note">Full batch</text>
+  <text x="341" y="229" class="note">Full batch</text>
+  <text x="559" y="229" class="note">Timer for I</text>
+  <text x="777" y="229" class="note">Timer for J</text>
+  <text x="450" y="282" class="retry">A checked in twice. L never checked in here.</text>
+  <text x="450" y="309">12 observations in 4 requests · 11 tickets confirmed · 1 incomplete alert</text>
+</svg>

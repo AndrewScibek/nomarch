@@ -131,8 +131,9 @@ matrix and a Kubernetes rollout, with a repeated-burst memory test.
 - At capacity, updates for known IDs still fit. A mixed batch that would
   introduce too many distinct IDs is rejected in full.
 - If the queue fills, look for a slow stdout consumer and large bursts of
-  expiries. Try smaller batches for latency, larger ones for throughput, or
-  `log_completions: false` when you only need individual loss reports.
+  expiries. Compare [batch sizes and a maximum wait](batching.md) for
+  the traffic your workers receive. Try `log_completions: false` when
+  you only need individual loss reports.
 - To scale out, partition by pipeline or consistently route each
   `(pipeline, UUID)` pair to one instance. Split batches by destination.
   A routing change inside the window can separate check-ins for one ID.

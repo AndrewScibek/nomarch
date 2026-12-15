@@ -202,6 +202,10 @@ monitoring retries separate from retries of the ticket write.
 successful POST. It reopens SQLite, resends the two UUIDs, then handles
 a real HTTP 503 when the next alerts need space in the tracker.
 
+For a busy worker, [batch several UUIDs in each POST](batching.md).
+See how 36 check-ins fit in 12 requests and why a timer matters when
+the queue goes quiet.
+
 If the broker acknowledged the message but the final check-in is missing,
 inspect redeliveries, the dead-letter queue and the consumer's transaction
 log. Use an idempotency key in the consumer itself. Nomarch only deduplicates

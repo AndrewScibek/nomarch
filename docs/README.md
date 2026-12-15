@@ -20,6 +20,8 @@ take the same idea into distributed applications and delivery systems.
 - [Retry a check-in after a sender restart](outbox.md). Commit a ticket
   and its pending report together, then resend a batch without opening
   extra tickets.
+- [Choose a webhook batch size](batching.md). Compare CPU time and
+  check-in delay for a backlog and a steady stream of alerts.
 - [Route check-ins across Kubernetes Pods](routing.md). Reproduce two
   misleading losses for one signup, then group each batch by UUID.
 - [Operate Nomarch](operations.md) and choose deadlines, size the live

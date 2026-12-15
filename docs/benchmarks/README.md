@@ -4,6 +4,8 @@
 
 For a comparison of allocator settings on one release, see the separate
 [glibc experiment](glibc/README.md) and its per-burst readings.
+For different ways to send the same webhook traffic, see the
+[batching experiment](../batching.md) and its [raw trials](webhook-batches/trials.csv).
 
 The main comparison contains 208 individual process trials across seven
 workloads. Each CSV ends with one summary row per build. The first six

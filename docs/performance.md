@@ -76,7 +76,8 @@ attribute the difference to any single change.
 If latency allows, collect several UUIDs for the same pipeline and service
 in a request. Put a time limit on that buffer too. Waiting to fill a
 batch can cost more than the HTTP time you save, especially near the
-[deadline](operations.md#deadlines-and-retries).
+[deadline](operations.md#deadlines-and-retries). The [webhook comparison](batching.md)
+measures both the request and the wait before it leaves the client.
 
 ## Reporting missing events
 
