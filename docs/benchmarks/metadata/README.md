@@ -123,6 +123,12 @@ of twelve repeats below zero. The middle half of process CPU changes
 spanned zero in all six follow-up cases. These runs do not establish a
 consistent process CPU penalty or saving for that traffic.
 
+The first binary alternated within each case. The six cases themselves
+were shuffled, so some occupied a particular position more often than
+others. There was a one-minute pause between follow-up rounds three
+and four. The identical-binary control used tagged traffic. It cannot
+tell us the variation on the untagged path by itself.
+
 Two findings affect the decision to use this change.
 
 - The isolated formatter results held up best in ordered traffic.
