@@ -11,8 +11,8 @@ agree. But receipts handled A twice and never reported B.
 ![Checkout and ledger report A and B. Receipts reports A twice. Nomarch completes A once and flags B for missing receipts.](docs/diagrams/orders.svg)
 
 A UUID gives you a starting point for investigating a stuck order, a missing
-warehouse update or a document that never reached the search index. Check
-the worker and its reporting path. A missing check-in can mean either failed.
+warehouse update or a document that never reached the search index. A missing
+check-in can point to either a failed worker or a failure to report its work.
 
 ## See it happen
 
@@ -75,6 +75,15 @@ the [response guide](docs/operations.md#responses) to decide whether to retry.
   never checks in anywhere is invisible.
 - Send all check-ins for a given pipeline and UUID to the same instance.
   Protect the listener and logs. There is no built-in authentication.
+
+## How much does tracking cost?
+
+In an [eight-run loopback comparison](docs/performance.md#reporting-missing-events),
+100,000 IDs reached one service and missed another. With individual loss
+reports enabled, the optimized build used **76% less CPU per check-in**
+and **46% less peak resident memory** than the upstream snapshot. The test
+includes expiry and verifies each reported ID. Batch size, traffic order,
+deadlines and the speed of your log destination all affect the result.
 
 ## Learn more
 

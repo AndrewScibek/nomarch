@@ -18,7 +18,22 @@ figures measured against a different queue size are not comparable here.
 | Tracking | Merge on a timer and scan active IDs | Indexed updates, ordered expiry groups and bulk removal |
 | Observability | stdout logs | Buffered stdout, optional success lines, Prometheus metrics |
 
-## First comparison
+## Reporting missing events
+
+For this workload only service A checked in. At expiry each build had to
+write a loss report for every ID. A processor that quietly dropped reports
+would appear cheaper, so the harness checked the actual UUIDs and masks.
+
+![For 100,000 losses, CPU per check-in falls from 1,052 to 249 ns and peak memory falls from 16.81 to 9.06 MiB compared with upstream.](diagrams/loss-cost.svg)
+
+The [individual trials](benchmarks/missing.csv) include processor CPU
+through expiry. The medians are 76% lower for CPU and 46% lower for peak
+RSS than upstream. The fork's original master already named the missing
+services, but spent more CPU on this workload than upstream. Batching
+reports cut the process-wide write count from 100,040 on fork master to
+318 while preserving all 100,000 individual loss lines.
+
+## Reporting completions
 
 Each trial sent 100,000 distinct UUIDs to two required services, 2,500
 IDs per POST, with the default reporting policy. One check-in means one
@@ -62,9 +77,9 @@ in first-observation order and expires only the due prefix.
 ## Reproduce
 
 Use a full clone with the original history, a stable Rust toolchain, Python
-3.10 or newer and Linux with `/proc`. The [build script](../scripts/build-comparison.sh)
+3.10 or newer and Linux with `/proc`. The [build script](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/scripts/build-comparison.sh)
 extracts local Git objects and builds each locked release separately.
-Only the disposable upstream copy changes its fixed bind address to honor
+The disposable upstream copy changes only its fixed bind address to honor
 `NOMARCH_BIND`. No benchmark contacts a running Nomarch deployment.
 
 ```sh
@@ -76,7 +91,7 @@ python3 -B scripts/compare.py --mode complete --trials 8 \
 ```
 
 Omit `start` if the intermediate commit is unavailable. The
-[comparison script](../scripts/compare.py) fails on unexpected responses,
+[comparison script](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/scripts/compare.py) fails on unexpected responses,
 reports or expiry counts. The legacy version can panic when a worker's
 sender disconnects after SIGTERM. The flag records these diagnostics
 after measurement and keeps errors during the run fatal. Use `--align`

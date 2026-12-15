@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="367" viewBox="0 0 900 367" role="img" aria-labelledby="title desc">
+  <title id="title">Cost of reporting 100,000 incomplete events</title>
+  <desc id="desc">Eight-run medians. Upstream took 1,052 CPU nanoseconds per check-in and peaked at 16.81 MiB. Fork master took 1,191 and 10.38 MiB. The intermediate build took 324 and 10.32 MiB. The optimized build took 249 and 9.06 MiB. Both scales start at zero.</desc>
+  <style>
+    text{font:18px system-ui,sans-serif;fill:#162c43}
+    .heading{font-size:23px;font-weight:680}
+    .label{font-size:17px;font-weight:640;fill:#2f4863}
+    .detail{font-size:16px;fill:#49637a}
+    .number{font-variant-numeric:tabular-nums;text-anchor:end;font-weight:600}
+    .prior{fill:#6888ac}
+    .current{fill:#0b785d}
+    .key{font-weight:700;fill:#075941}
+  </style>
+  <rect width="900" height="367" rx="14" fill="#f4f7fb"/>
+  <text x="25" y="40" class="heading">Reporting 100,000 incomplete events</text>
+  <text x="25" y="68" class="detail">Medians of eight runs with 2,500 UUIDs per HTTP request. Lower values are better.</text>
+  <text class="label" x="26" y="113">Build</text>
+  <text class="label" x="192" y="113">Server CPU (ns per check-in)</text>
+  <text class="label" x="547" y="113">Peak resident memory (MiB)</text>
+  <path d="M25 126h850" stroke="#bbccdd"/>
+  <rect x="13" y="264" width="874" height="46" rx="7" fill="#dcf4eb"/>
+  <g stroke="#adc2d7">
+    <path d="M192 135v165"/><path d="M547 135v165"/>
+  </g>
+  <g class="prior">
+    <rect x="192" y="142" width="210.4" height="20" rx="3"/>
+    <rect x="192" y="187" width="238.3" height="20" rx="3"/>
+    <rect x="192" y="232" width="64.7" height="20" rx="3"/>
+    <rect x="547" y="142" width="224.1" height="20" rx="3"/>
+    <rect x="547" y="187" width="138.4" height="20" rx="3"/>
+    <rect x="547" y="232" width="137.6" height="20" rx="3"/>
+  </g>
+  <g class="current">
+    <rect x="192" y="277" width="49.7" height="20" rx="3"/>
+    <rect x="547" y="277" width="120.8" height="20" rx="3"/>
+  </g>
+  <text x="26" y="158">Upstream</text>
+  <text x="26" y="203">Fork master</text>
+  <text x="26" y="248">Intermediate</text>
+  <text x="26" y="293" class="key">Optimized</text>
+  <text x="501" y="158" class="number">1,052</text>
+  <text x="501" y="203" class="number">1,191</text>
+  <text x="501" y="248" class="number">324</text>
+  <text x="501" y="293" class="number key">249</text>
+  <text x="860" y="158" class="number">16.81</text>
+  <text x="860" y="203" class="number">10.38</text>
+  <text x="860" y="248" class="number">10.32</text>
+  <text x="860" y="293" class="number key">9.06</text>
+  <text x="26" y="342" class="detail">Both scales start at zero. Each server wrote one loss report for every UUID.</text>
+</svg>
