@@ -12,7 +12,11 @@ const retention = time.Hour
 
 type sample struct {
 	*Reading
-	breakBefore bool
+	missed   bool   // at least one collection attempt failed before this reading
+	gap      bool   // every pipeline must skip this interval
+	verified bool   // all pipelines have compatible names, buckets and deltas, or share the gap
+	refusals bool   // at least one pipeline needs intake details
+	activity volume // aggregate chart counts for a verified interval
 }
 
 // A single collector feeds all connected browsers. Readings become immutable
@@ -21,7 +25,7 @@ type sample struct {
 type History struct {
 	mu          sync.RWMutex
 	interval    time.Duration
-	entries     []sample
+	entries     []*sample
 	lastAttempt time.Time
 	problem     string
 }
@@ -38,11 +42,15 @@ func (h *History) record(t time.Time, value *Reading, err error) {
 		h.problem = "The collector clock moved backward"
 		return
 	}
-	h.entries = append(h.entries, sample{value, h.problem != ""})
+	s := &sample{Reading: value, missed: h.problem != ""}
+	if n := len(h.entries); n > 0 {
+		s.index(h.entries[n-1], h.interval)
+	}
+	h.entries = append(h.entries, s)
 	h.problem = ""
 	cutoff := value.At.Add(-retention - h.interval)
 	for len(h.entries) > 0 && h.entries[0].At.Before(cutoff) {
-		h.entries[0] = sample{}
+		h.entries[0] = nil
 		h.entries = h.entries[1:]
 	}
 }
@@ -340,6 +348,25 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 		}
 	}
 	slices.SortFunc(v.Pipelines, func(a, b Row) int { return strings.Compare(a.Name, b.Name) })
+	if n := len(entries); n > 1 {
+		a, b := entries[n-2], entries[n-1]
+		if a.CPU != nil && b.CPU != nil && *b.CPU >= *a.CPU && !b.gap {
+			use := (*b.CPU - *a.CPU) / b.At.Sub(a.At).Seconds()
+			v.Cores = &use
+		}
+	}
+	v.Summary.hist = make([]uint64, len(bounds))
+	v.accumulate(entries, bounds, charts)
+	for i := range v.Pipelines {
+		v.Pipelines[i].finish(bounds)
+	}
+	v.Summary.finish(bounds)
+	return v
+}
+
+// Rebuild each interval when a reading is missing or a counter or
+// histogram resets. An unaffected pipeline keeps its own measurements.
+func (v *View) replay(entries []*sample, bounds []float64, charts bool, chart *chartBuilder) {
 	// Each interval ends where the next one starts.
 	// Carry the lookup forward, including nil when a pipeline disappeared.
 	previous := make([]*Pipeline, len(v.Pipelines))
@@ -349,38 +376,24 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	// Stage each interval's histogram alongside its counters. Any selected
 	// pipeline can invalidate the interval, including the last one visited.
 	buckets := make([]uint64, len(bounds))
-	v.Summary.hist = make([]uint64, len(bounds))
-	var intake []IntakeRow
-	var positions map[string]int
+
 	for i := 1; i < len(entries); i++ {
 		a, b := entries[i-1], entries[i]
 		elapsed := b.At.Sub(a.At)
-		gap := b.breakBefore || elapsed > h.interval*2 || a.Started != b.Started
-		if !gap && i == len(entries)-1 && a.CPU != nil && b.CPU != nil && *b.CPU >= *a.CPU {
-			use := (*b.CPU - *a.CPU) / elapsed.Seconds()
-			v.Cores = &use
-		}
 		point := Point{Time: b.At.UnixMilli()}
-		if gap {
-			reason := "delay"
-			if a.Started != b.Started {
-				reason = "restart"
-			} else if b.breakBefore {
-				reason = "scrape"
-			}
-			v.skip(&point, a.At, reason, "")
+		if b.gap {
+			v.skip(&point, a.At, b.gapReason(a), "")
 		}
 		// Discard an entire aggregate interval if a pipeline restarted.
 		// A partial sum would look like a sudden drop in traffic.
 		clear(buckets)
-		intake = intake[:0]
 		combined := Stats{hist: buckets}
 		for j := range v.Pipelines {
 			row := &v.Pipelines[j]
 			prev, now := previous[j], matchingBuckets(b.Pipelines[row.Name], bounds)
 			previous[j] = now
 			include := v.Selected == "" || v.Selected == row.Name
-			if gap {
+			if b.gap {
 				continue
 			}
 			if prev == nil || now == nil || !compatible(&now.Batch, &prev.Batch) {
@@ -410,8 +423,7 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 				combined.Counters.add(delta)
 				combined.addBatch(&now.Batch, &prev.Batch)
 				if charts && delta.refused() != 0 {
-					intake = append(intake, IntakeRow{Pipeline: row.Name, QueueFull: delta.QueueFull,
-						LimitRejected: delta.LimitRejected, Unavailable: delta.Unavailable})
+					chart.observe(row.Name, delta)
 				}
 			}
 		}
@@ -422,30 +434,46 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			for k, delta := range buckets {
 				v.Summary.hist[k] += delta
 			}
-			if !charts {
-				continue
+			if charts {
+				chart.draw(v, point.Time, elapsed.Seconds(), volume{
+					checkins: combined.checkins(), completed: combined.Completed,
+					incomplete: combined.Incomplete, batches: combined.Batches,
+				})
 			}
-			point.Rate = float64(combined.checkins()) / elapsed.Seconds()
-			point.CompleteRate = float64(combined.Completed) / elapsed.Seconds()
-			point.Incomplete = combined.Incomplete
-			point.Rejected = combined.refused()
-			if combined.Batches != 0 || combined.checkins() != 0 {
-				v.addBatches(point.Time, combined.checkins(), combined.Batches)
-			}
-			if len(intake) > 0 {
-				if positions == nil {
-					positions = make(map[string]int)
-				}
-				v.addIntake(point.Time, intake, positions)
-			}
-		}
-		if charts {
+		} else if charts {
+			chart.changes = chart.changes[:0]
 			v.Points = append(v.Points, point)
 		}
 	}
-	for i := range v.Pipelines {
-		v.Pipelines[i].finish(bounds)
+}
+
+// Stage attribution until every selected pipeline has supplied a valid
+// change. A gap can be discovered after an earlier row reports refusals.
+type chartBuilder struct {
+	changes   []IntakeRow
+	positions map[string]int
+}
+
+func (c *chartBuilder) observe(name string, d Counters) {
+	c.changes = append(c.changes, IntakeRow{Pipeline: name, QueueFull: d.QueueFull,
+		LimitRejected: d.LimitRejected, Unavailable: d.Unavailable})
+}
+
+func (c *chartBuilder) draw(v *View, at int64, seconds float64, n volume) {
+	point := Point{Time: at, Rate: float64(n.checkins) / seconds,
+		CompleteRate: float64(n.completed) / seconds, Incomplete: n.incomplete}
+	if n.batches != 0 || n.checkins != 0 {
+		v.addBatches(at, n.checkins, n.batches)
 	}
-	v.Summary.finish(bounds)
-	return v
+	if len(c.changes) > 0 {
+		if c.positions == nil {
+			c.positions = make(map[string]int)
+		}
+		for _, r := range c.changes {
+			point.Rejected += r.QueueFull + r.LimitRejected + r.Unavailable
+		}
+		v.addIntake(at, c.changes, c.positions)
+		c.changes = c.changes[:0]
+	}
+	v.Points = append(v.Points, point)
 }
