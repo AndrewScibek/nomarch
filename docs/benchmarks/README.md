@@ -33,13 +33,13 @@ See [the failure investigation](../performance.md#why-the-verifier-checks-ids).
 | CSV label | Source used |
 | --- | --- |
 | `upstream` | Archived ancestor `9d4a6b0` with a disposable loopback bind change |
-| `master` | Earlier fork master `83d0e54` |
-| `start` | Intermediate fork build `2789bc7` |
+| `master` | Earlier Nomarch build `83d0e54` |
+| `start` | Intermediate build `2789bc7` |
 | `optimized` | Optimized release code `f984f3b`, merged in `7a88585` |
 
 The labels are fixed for this comparison. In particular, `master` means
-the earlier fork build, even when the current branch advances. All source
-came from local objects in the fork. Only the intermediate label is
+the earlier build, even when the current branch advances. All source
+came from local Git objects. Only the intermediate label is
 optional when rebuilding from a fresh clone after the squash merge.
 
 ## Reading a row

@@ -4,11 +4,11 @@
 
 ## What changed
 
-The comparison uses the `badtuple/nomarch` snapshot `9d4a6b0` in this
-fork's history. That version has a 10,000-batch queue per pipeline. Older
+The comparison uses the `badtuple/nomarch` snapshot `9d4a6b0` preserved in
+Nomarch's Git history. That version has a 10,000-batch queue per pipeline. Older
 figures measured against a different queue size are not comparable here.
 
-| Behavior | Upstream snapshot | Optimized fork |
+| Behavior | Upstream snapshot | Optimized Nomarch |
 | --- | --- | --- |
 | Required steps complete | Report at expiry, subject to startup grace | Report once on completion, retain the ID through its deadline |
 | Missing step | ID and service mask | ID, mask and names of missing required services |
@@ -45,7 +45,7 @@ reports enabled. All 200,000 check-ins were accepted. Each trial produced
 | [Ordered batches](benchmarks/complete.csv) | CPU ns/check-in ↓ | Peak MiB ↓ | Accepted check-ins/s ↑ | HTTP p95 ms ↓ |
 | --- | ---: | ---: | ---: | ---: |
 | Upstream `9d4a6b0` | 862.26 | 17.40 | 1,384,534 | 2.719 |
-| Earlier fork `83d0e54` | 751.69 | 10.91 | 2,034,116 | 1.804 |
+| Earlier build `83d0e54` | 751.69 | 10.91 | 2,034,116 | 1.804 |
 | Intermediate `2789bc7` | 262.03 | 10.42 | 2,290,747 | 1.405 |
 | Optimized `f984f3b` | 168.54 | 8.89 | 2,553,285 | 1.208 |
 
@@ -56,7 +56,7 @@ batch order. Random delivery still uses exact UUID lookups.
 
 For [one complete ID](benchmarks/visibility.csv), the first visible
 completion took a median **0.46 ms** on the optimized build and **3,820 ms**
-on the archived build. The earlier fork already reported completions
+on the archived build. The earlier build already reported completions
 immediately and measured 0.39 ms. The timer starts when the client sends
 B. The client checks stdout after the response and then polls at roughly
 one-millisecond intervals. The legacy result depends on where the request
@@ -89,9 +89,9 @@ would appear cheaper, so the harness checked the actual UUIDs and masks.
 
 The [individual trials](benchmarks/missing.csv) include processor CPU
 through expiry. The medians are 76% lower for CPU and 46% lower for peak
-RSS than upstream. The fork's original master already named the missing
+RSS than upstream. The earlier build already named the missing
 services, but spent more CPU on this workload than upstream. Batching
-reports cut the process-wide write count from 100,040 on fork master to
+reports cut the process-wide write count from 100,040 on `83d0e54` to
 318 while preserving all 100,000 individual loss lines.
 
 ## Memory across repeated bursts
@@ -109,7 +109,7 @@ next one began. Every trial verified 1.4 million individual loss reports.
 | Four bursts | Peak MiB ↓ | Drained MiB ↓ | CPU ns/check-in ↓ | Accepted check-ins/s ↑ | HTTP p95 ms ↓ |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Upstream | 59.45 | 59.45 | 993.91 | 2,233,396 | 2.562 |
-| Earlier fork | 30.30 | 30.30 | 1,147.06 | 3,172,966 | 2.143 |
+| Earlier build | 30.30 | 30.30 | 1,147.06 | 3,172,966 | 2.143 |
 | Intermediate | 30.63 | 30.45 | 322.69 | 3,544,764 | 1.574 |
 | Optimized | 21.42 | 10.02 | 188.72 | 3,258,163 | 2.116 |
 
@@ -127,12 +127,12 @@ A separate upstream trial counted 100,000 expiries but produced only
 22,501 expected loss reports. The harness rejected that trial. In three
 controlled repetitions, two 1,000-ID batches arrived on either side of
 a wall-clock second within one processor tick. Upstream reported 1,001,
-1,000 and 1,000 of the 2,000 IDs. The optimized fork reported all 2,000
+1,000 and 1,000 of the 2,000 IDs. The optimized build reported all 2,000
 each time. Both reported every ID in a same-second control.
 
 The legacy implementation appends a hash map's values in arbitrary order,
 then removes the entire prefix through the last expired position. That
-can remove younger records before reporting them. The fork keeps records
+can remove younger records before reporting them. Nomarch keeps records
 in first-observation order and expires only the due prefix.
 
 The first archived trial of 2,000 IDs sent one per request also failed.
