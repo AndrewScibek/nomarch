@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, value::RawValue};
 use std::collections::HashMap;
 use uuid::Uuid;
+use uuid_simd::UuidExt;
 
 #[derive(Deserialize, Debug, PartialEq)]
 pub(super) struct EventRequest<T = Vec<Uuid>> {
@@ -114,7 +115,7 @@ fn compact(body: &[u8]) -> Option<EventRequest> {
         if item[0] != b'"' || item[37] != b'"' {
             return None;
         }
-        events.push(Uuid::try_parse_ascii(&item[1..37]).ok()?);
+        events.push(Uuid::parse_hyphenated(&item[1..37]).ok()?);
         match item[38] {
             b',' => values = rest.strip_prefix(b" ").unwrap_or(rest),
             b']' if rest.is_empty() => break,
@@ -211,6 +212,22 @@ mod tests {
             let bytes = json.as_bytes();
             assert!(compact(bytes).is_none());
             assert_eq!(parse(bytes).ok(), serde_json::from_slice(bytes).ok());
+        }
+    }
+
+    #[test]
+    fn accelerated_uuid_validation_matches_the_general_parser() {
+        let original = *b"7B074F61-91d6-44F6-88ee-838a324668b2";
+        for i in 0..original.len() {
+            for byte in 0..=u8::MAX {
+                let mut input = original;
+                input[i] = byte;
+                assert_eq!(
+                    Uuid::parse_hyphenated(input).ok(),
+                    Uuid::try_parse_ascii(&input).ok(),
+                    "position {i}, byte {byte}"
+                );
+            }
         }
     }
 

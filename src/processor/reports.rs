@@ -1,6 +1,7 @@
 use crate::pipeline::Pipeline;
 use std::io::Write;
 use uuid::Uuid;
+use uuid_simd::{format_hyphenated, AsOut, AsciiCase};
 
 // Keep a separate buffer per processor. Formatting under stdout's shared
 // lock would serialize unrelated pipelines. Bound the work between writes
@@ -96,9 +97,12 @@ impl<'a, W: Write> Reports<'a, W> {
             self.format_suffix(mask, slot);
         }
         self.bytes.extend_from_slice(&self.prefix);
-        let mut uuid = Uuid::encode_buffer();
-        self.bytes
-            .extend_from_slice(id.hyphenated().encode_lower(&mut uuid).as_bytes());
+        let mut uuid = [0; 36];
+        self.bytes.extend_from_slice(format_hyphenated(
+            id.as_bytes(),
+            uuid.as_out(),
+            AsciiCase::Lower,
+        ));
         self.bytes.extend_from_slice(&self.suffixes[slot].text);
         if self.bytes.len() >= CHUNK {
             self.flush();

@@ -17,6 +17,7 @@ crossbeam-channel = "0.5"
 futures-util = { version = "0.3", default-features = false }
 hashbrown = { version = "0.17", default-features = false }
 uuid = { version = "1", features = ["serde"] }
+uuid-simd = "0.8"
 tokio = { version = "1", features = ["sync"] }
 prometheus = { version = "0.14", default-features = false }
 
