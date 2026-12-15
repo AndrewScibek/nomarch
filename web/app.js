@@ -73,6 +73,9 @@ const time = t => t ? timeOf.format(t) : '—'
 const date = t => t ? dateOf.format(t) : '—'
 const refused = s => s.queueFull + s.limitRejected + s.unavailable
 const valid = (s, value) => s.seconds > 0 ? value : null
+const checkins = s => valid(s, s.added + s.updated)
+const batchRate = s => s.seconds > 0 ? s.batches / s.seconds : null
+const batchMean = s => s.batches > 0 ? (s.added + s.updated) / s.batches : null
 const rowName = (name, cls = '') => el('span', {class: 'name ' + cls, title: name}, name)
 const pill = (label, tone) => el('span', 'pill ' + tone, label)
 const small = text => el('span', 'muted', text)
@@ -112,7 +115,11 @@ let page = 'overview', range = '15m', selected = '', query = ''
 let serviceFilter = null, groupBySet = false, rankCount = 4
 let sizing = null
 let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
-let order = 'incomplete', descending = true, batch = 25
+let batch = 25, pipelineView = 'events'
+const pipelineSort = {
+  events: {order: 'incomplete', descending: true},
+  batches: {order: 'mean', descending: false},
+}
 let chartMetric = 'throughput'
 let reportWindow = null, matchedOnly = false
 let mode = 'light'
@@ -218,6 +225,7 @@ function totals() {
   return card('Since Nomarch started', list([
     ['New IDs', fmt(c.added)], ['Updates and retries', fmt(c.updated)],
     ['Completed', fmt(c.completed)], ['Reported incomplete', fmt(c.incomplete)],
+    ['Processed batches', fmt(c.batches)], ['Check-ins per batch', fmt(batchMean(c))],
     ['Batches refused or unconfirmed', fmt(refused(c))],
   ]), age && small(age), 'totals')
 }
@@ -261,14 +269,37 @@ function table(head, rows, cls = '') {
     el('table', cls, el('thead', '', el('tr', '', head)), el('tbody', '', rows)))
 }
 
+function pipelineViews() {
+  return el('div', {class: 'segments', role: 'group', 'aria-label': 'Pipeline metrics'},
+    ['events', 'batches'].map(key => el('button', {
+      type: 'button', id: 'view-' + key, 'aria-pressed': pipelineView === key, onclick: () => {
+        if (pipelineView === key) return
+        pipelineView = key
+        history.replaceState(null, '', link(page))
+        updateNavigation()
+        render()
+      },
+    }, key === 'events' ? 'Events' : 'Batches')))
+}
+
 function pipelines() {
-  const columns = [
-    ['name', 'Pipeline'], [null, 'Status'], ['rate', 'Check-ins/s'], ['tracked', 'Tracked IDs'],
-    ['completed', 'Completed'], ['incomplete', 'Incomplete'], ['p95', 'Batch p95'], ['queued', 'Queued'],
+  const view = page === 'overview' ? 'events' : pipelineView
+  const {order, descending} = pipelineSort[view]
+  const fields = view === 'batches' ? [
+    ['batches', 'Batches', s => valid(s, s.batches)],
+    ['batchRate', 'Batches/s', batchRate, perSecond],
+    ['checkins', 'Check-ins', checkins],
+    ['mean', 'Mean size', s => valid(s, batchMean(s))],
+  ] : [
+    ['rate', 'Check-ins/s', s => valid(s, s.rate), perSecond],
+    ['tracked', 'Tracked IDs', s => s.tracked],
+    ['completed', 'Completed', s => valid(s, s.completed)],
+    ['incomplete', 'Incomplete', s => valid(s, s.incomplete)],
   ]
+  fields.push(['p95', 'Batch p95', s => s.p95, (_, s) => p95(s)], ['queued', 'Queued', s => s.queued])
+  const columns = [['name', 'Pipeline', s => s.name], [null, 'Status'], ...fields]
   const sortBy = key => {
-    descending = order === key ? !descending : key !== 'name'
-    order = key
+    pipelineSort[view] = {order: key, descending: order === key ? !descending : key !== 'name'}
     render()
   }
   const picker = el('select', {id: 'mobile-sort', 'aria-label': 'Sort pipelines', onchange: e => sortBy(e.target.value)},
@@ -285,25 +316,30 @@ function pipelines() {
     toggle.id = 'sort-' + key
     return el('th', attrs, toggle)
   })
+  const get = columns.find(([key]) => key === order)[2]
   const items = selectedRows().sort((a, b) => {
-    if (a[order] == null && b[order] != null) return 1
-    if (a[order] != null && b[order] == null) return -1
-    const value = order === 'name' ? a.name.localeCompare(b.name) : a[order] - b[order]
+    const x = get(a), y = get(b)
+    if (x == null && y != null) return 1
+    if (x != null && y == null) return -1
+    const value = order === 'name' ? x.localeCompare(y) : x - y
     return (descending ? -value : value) || a.name.localeCompare(b.name)
   })
   const rows = items.map(s => {
     const choose = () => navigate('pipelines', s.name)
     const name = el('button', {class: 'row-link', id: 'row-' + encodeURIComponent(s.name), onclick: choose}, icon('pipeline'), rowName(s.name))
-    const cells = [perSecond(valid(s, s.rate)), fmt(s.tracked), fmt(valid(s, s.completed)),
-      fmt(valid(s, s.incomplete)), p95(s), fmt(s.queued)]
     return el('tr', '',
       el('th', {scope: 'row'}, name),
       el('td', 'state', pipelineStatus(s)),
-      cells.map((value, index) => el('td', index === 3 && s.incomplete ? 'loss' : '',
-        el('span', 'cell-label', columns[index+2][1]), value)))
+      fields.map(([key, label, read, format = fmt]) => el('td', key === 'incomplete' && s.incomplete ? 'loss' : '',
+        el('span', 'cell-label', label), format(read(s), s))))
   })
-  const link = page === 'overview' ? button('Inspect pipelines', () => navigate('pipelines'), 'text-link', 'arrow', 'inspect-pipelines') : small('Select a name for service details')
-  return card('Pipelines', [sortMenu, table(headers, rows, 'pipelines')], link)
+  const action = page === 'overview'
+    ? button('Inspect pipelines', () => navigate('pipelines'), 'text-link', 'arrow', 'inspect-pipelines')
+    : pipelineViews()
+  const note = page === 'pipelines' && el('p', 'subhead', view === 'batches'
+    ? 'Mean size counts check-ins per processed batch, including retries. A dash means there was no measurement.'
+    : 'Select a name for service details.')
+  return card('Pipelines', [note, sortMenu, table(headers, rows, 'pipelines')], action)
 }
 
 function overview() {
@@ -404,11 +440,13 @@ function capacity(def, summary) {
 function inspections() {
   const s = data.summary, def = current()?.definition
   const batches = card('Batch processing', list([
-    ['Accepted batches processed', fmt(valid(s, s.batches))], ['Waiting now', fmt(s.queued)],
-    ['Processing time · p95', p95(s)], ['Queue full', fmt(valid(s, s.queueFull))],
+    ['Accepted batches processed', fmt(valid(s, s.batches))], ['Batches per second', perSecond(batchRate(s))],
+    ['Check-ins per batch', fmt(valid(s, batchMean(s)))], ['Processing time · p95', p95(s)],
+    ['Waiting now', fmt(s.queued)], ['Queue full', fmt(valid(s, s.queueFull))],
     ['ID limit reached', fmt(valid(s, s.limitRejected))], ['Unavailable or unconfirmed', fmt(valid(s, s.unavailable))],
   ]), icon('timer'))
   const movement = card('Event counts', list([
+    ['Check-ins', fmt(checkins(s))], ['Check-ins per second', perSecond(valid(s, s.rate))],
     ['New IDs', fmt(valid(s, s.added))], ['Updates and retries', fmt(valid(s, s.updated))],
     ['Completions', fmt(valid(s, s.completed))], ['All expiries', fmt(valid(s, s.expired))],
     ['Reported incomplete', fmt(valid(s, s.incomplete))], ['Suppressed during startup', fmt(valid(s, s.suppressed))],
@@ -932,6 +970,7 @@ function link(next, pipeline = selected, interval = null, nextRange = range, met
   const params = new URLSearchParams()
   if (pipeline && next !== 'connection') params.set('pipeline', pipeline)
   if (nextRange !== '15m') params.set('range', nextRange)
+  if (next === 'pipelines' && pipelineView === 'batches') params.set('table', 'batches')
   if ((next === 'overview' || next === 'pipelines') && metric !== 'throughput') {
     params.set('chart', metric === 'rejected' ? 'intake' : 'incomplete')
   }
@@ -967,6 +1006,7 @@ function route() {
   const options = new URLSearchParams(params)
   const next = Object.hasOwn(titles, section) ? section : 'overview'
   const pipeline = options.get('pipeline') || ''
+  if (next === 'pipelines') pipelineView = options.get('table') === 'batches' ? 'batches' : 'events'
   if (next === 'overview' || next === 'pipelines') {
     const chart = options.get('chart')
     chartMetric = chart === 'intake' ? 'rejected' : chart === 'incomplete' ? 'incomplete' : 'throughput'

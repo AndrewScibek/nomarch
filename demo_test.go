@@ -63,7 +63,7 @@ func demoServiceGraph(services []Service) []string {
 func checkDemoTotals(t *testing.T, h *History, d *Demo, log *ReportLog) {
 	t.Helper()
 	last := h.entries[len(h.entries)-1]
-	var allLifetime Counters
+	var allLifetime Totals
 	var tracked uint64
 	for name, want := range demoExpectations {
 		def := d.config[name]
@@ -98,6 +98,7 @@ func checkDemoTotals(t *testing.T, h *History, d *Demo, log *ReportLog) {
 			t.Errorf("%s expired=%d, want %d IDs at cutoff", name, p.Expired, expired)
 		}
 		allLifetime.add(p.Counters)
+		allLifetime.Batches += p.Batch.Count
 		tracked += p.Tracked
 	}
 	lifetime := h.view(time.Hour, "", d.config)
@@ -142,7 +143,8 @@ func checkDemoRanges(t *testing.T, h *History, d *Demo, log *ReportLog, now time
 		for name := range demoExpectations {
 			v := h.view(window, name, d.config)
 			p := d.latest[name]
-			if v.Gaps != 0 || v.Summary.Seconds == 0 || v.Selected != name || v.Lifetime != p.Counters ||
+			if v.Gaps != 0 || v.Summary.Seconds == 0 || v.Selected != name ||
+				v.Lifetime.Counters != p.Counters || v.Lifetime.Batches != p.Batch.Count ||
 				v.Summary.Tracked != p.Tracked || v.Summary.Expired < v.Summary.Incomplete {
 				t.Errorf("%s %s invalid view: gaps=%d tracked=%d seconds=%g lifetime=%+v summary=%+v",
 					window, name, v.Gaps, v.Summary.Tracked, v.Summary.Seconds, v.Lifetime, v.Summary.Counters)

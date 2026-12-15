@@ -44,7 +44,9 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   Without a report file, the panel beside the chart shows totals since
   Nomarch started. Pick a pipeline to narrow those totals.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
-  and processing latency. Select a name to see its services and
+  and processing latency. Switch to [**Batches**](docs/operations.md#compare-batch-sizes)
+  to compare request rates with the number of check-ins each batch carries.
+  Select a name to see its services and
   [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
 - **Loss reports** shows which services missed a check-in and
   [which ones missed it together](docs/use-cases.md#read-one-github-actions-report).
@@ -56,7 +58,7 @@ The check starts a temporary Nomarch instance and a matching dashboard.
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
   memory, server totals and the report reader's status.
 
-The URL fragment keeps the pipeline, time range, chart selection and
+The URL fragment keeps the pipeline, time range, table, chart selection and
 any pinned report interval. Search terms and individual IDs stay out of
 the address. Pause holds automatic updates in
 one tab. The collector continues sampling.

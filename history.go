@@ -85,6 +85,11 @@ type IntakeRow struct {
 	Unavailable   uint64 `json:"unavailable"`
 }
 
+type Totals struct {
+	Counters
+	Batches uint64 `json:"batches"`
+}
+
 type View struct {
 	Demo       bool        `json:"demo"`
 	At         int64       `json:"at"`
@@ -101,7 +106,7 @@ type View struct {
 	Pipelines  []Row       `json:"pipelines"`
 	Selected   string      `json:"selected"`
 	Summary    Stats       `json:"summary"`
-	Lifetime   Counters    `json:"lifetime"`
+	Lifetime   Totals      `json:"lifetime"`
 	Points     []Point     `json:"points"`
 	BarPeriod  int64       `json:"barPeriod,omitempty"`
 	Intake     []IntakeRow `json:"intake,omitempty"`
@@ -254,6 +259,7 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 		if v.Selected == "" || v.Selected == name {
 			// Source counters include traffic before the UI's first scrape.
 			v.Lifetime.add(current.Counters)
+			v.Lifetime.Batches += current.Batch.Count
 			v.Summary.Tracked += current.Tracked
 			v.Summary.Queued += current.Queued
 		}

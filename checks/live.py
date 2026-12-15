@@ -1,7 +1,7 @@
 """Check the live dashboard with the server's examples on two disposable ports."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from http.client import HTTPConnection
 import json
 import os
@@ -145,7 +145,58 @@ def check(state, pipelines, reports, expected, show_limit):
         raise RuntimeError(f"Expected {expected}\nReceived {actual}")
 
 
-def run(directory, args, config, exercise):
+def applications(server, target, address, config, show_limit):
+    from simulate import exercise
+
+    expected = []
+    for pipeline in config["pipelines"]:
+        if server.poll() is not None:
+            raise RuntimeError("Nomarch stopped before all checks were sent")
+        if show_limit:
+            exceed_limit(target, pipeline)
+        _, loss = exercise("http://" + target, pipeline)
+        expected.append(loss)
+    state = sample(address, 2 * len(expected))
+    reports = get(address, "/api/reports")
+    check(state, config["pipelines"], reports, expected, show_limit)
+    for report in sorted(reports, key=lambda r: r["pipeline"]):
+        print(report["pipeline"], report["id"], "missing", ", ".join(report["missing"]))
+    count = len(reports)
+    plural = "" if count == 1 else "s"
+    print(f"Verified {count} completion{plural} and {count} loss report{plural} in live mode.")
+    if show_limit:
+        print("Verified one rejected batch per pipeline. No rejected IDs entered the window.")
+    params = "?" + urlencode({"pipeline": reports[0]["pipeline"]}) if count == 1 else ""
+    return "#reports" + params
+
+
+def check_batches(target, address, log):
+    from batching import PIPELINE, send_example, verify
+
+    attempts = [str(uuid.uuid4()) for _ in range(12)]
+    with closing(HTTPConnection(target, timeout=5)) as conn:
+        count = send_example(conn, attempts)
+        state = sample(address, 12, losses=1)
+        verify(conn, log, attempts, count, incomplete=True)
+    rows = state["pipelines"]
+    if (state["demo"] or state["gaps"] or len(rows) != 1 or rows[0]["name"] != PIPELINE
+            or state["summary"]["seconds"] <= 0 or count != 12):
+        raise RuntimeError("Expected uninterrupted live samples and twelve processed batches")
+    expected = dict(added=12, updated=24, batches=12, completed=11, incomplete=1,
+                    expired=12, suppressed=0, queueFull=0, limitRejected=0, unavailable=0)
+    for item in (rows[0], state["summary"], state["lifetime"]):
+        for name, value in expected.items():
+            if item[name] != value:
+                raise RuntimeError(f"Expected {name}={value}, saw {item[name]}")
+    reports = get(address, "/api/reports")
+    if (len(reports) != 1 or reports[0]["id"] != attempts[-1]
+            or reports[0]["pipeline"] != PIPELINE or reports[0]["missing"] != ["effect-committed"]):
+        raise RuntimeError("Expected only the last alert to miss its effect")
+    print("Verified 36 check-ins in 12 batches, 3 per batch, 11 completions and 1 loss.")
+    return "#pipelines?table=batches"
+
+
+def run(directory, args, config):
     path = directory / "config.json"
     path.write_text(json.dumps(config))
     log = directory / "nomarch.log"
@@ -156,27 +207,12 @@ def run(directory, args, config, exercise):
         with listener(dashboard, directory / "ui.log") as (ui, address):
             sample(address, 0)  # Establish the baseline before any check-ins.
             time.sleep(max(0, started + WINDOW + 0.1 - time.monotonic()))
-            expected = []
-            for pipeline in config["pipelines"]:
-                if server.poll() is not None:
-                    raise RuntimeError("Nomarch stopped before all checks were sent")
-                if args.show_limit:
-                    exceed_limit(target, pipeline)
-                _, loss = exercise("http://" + target, pipeline)
-                expected.append(loss)
-            state = sample(address, 2 * len(expected))
-            reports = get(address, "/api/reports")
-            check(state, config["pipelines"], reports, expected, args.show_limit)
-            for report in sorted(reports, key=lambda r: r["pipeline"]):
-                print(report["pipeline"], report["id"], "missing", ", ".join(report["missing"]))
-            count = len(reports)
-            plural = "" if count == 1 else "s"
-            print(f"Verified {count} completion{plural} and {count} loss report{plural} in live mode.")
-            if args.show_limit:
-                print("Verified one rejected batch per pipeline. No rejected IDs entered the window.")
+            if args.batches:
+                fragment = check_batches(target, address, log)
+            else:
+                fragment = applications(server, target, address, config, args.show_limit)
             if args.keep_open:
-                params = "?" + urlencode({"pipeline": reports[0]["pipeline"]}) if count == 1 else ""
-                print(f"Open http://{address}/#reports{params}")
+                print(f"Open http://{address}/{fragment}")
                 print("Press Ctrl+C to stop both processes and remove the example files.", flush=True)
                 try:
                     while server.poll() is None and ui.poll() is None:
@@ -193,34 +229,46 @@ def main():
     parser.add_argument("--examples", type=Path, default=ROOT.parent / "nomarch-examples",
                         help="path to the private nomarch-examples checkout")
     parser.add_argument("--keep-open", action="store_true", help="leave the verified dashboard open until Ctrl+C")
+    parser.add_argument("--batches", action="store_true",
+                        help="verify the webhook batching example on its own")
     parser.add_argument("--show-limit", action="store_true",
                         help="also reject a three-ID batch in a two-ID window per pipeline")
     parser.add_argument("pipelines", nargs="*", help="example names, defaults to all eight")
     args = parser.parse_args()
+    if args.batches and (args.pipelines or args.show_limit):
+        parser.error("--batches runs alone, omit pipeline names and --show-limit")
     source = args.nomarch.resolve()
     examples = args.examples.resolve() / "examples/use-cases"
     args.server, args.ui = source / "target/release/nomarch", ROOT / "nomarch-ui"
     for path in (args.server, args.ui, examples / "simulate.py", examples / "config.json"):
         if not path.is_file():
             parser.error(f"missing {path}, follow the build steps in docs/walkthrough.md")
-    config = json.loads((examples / "config.json").read_text())
-    names = {p["name"] for p in config["pipelines"]}
-    unknown = set(args.pipelines) - names
-    if unknown:
-        parser.error("unknown example(s) " + ", ".join(sorted(unknown)))
-    if args.pipelines:
-        config["pipelines"] = [p for p in config["pipelines"] if p["name"] in args.pipelines]
-    for pipeline in config["pipelines"]:
-        pipeline["max_seconds_to_reach_end"] = WINDOW
-        if args.show_limit:
-            pipeline["max_tracked_events"] = 2
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(examples))
-    from simulate import exercise
+    if args.batches:
+        try:
+            import batching
+        except ModuleNotFoundError:
+            parser.error("missing batching.py, update the private examples checkout")
+        if not hasattr(batching, "send_example"):
+            parser.error("update the private examples checkout for --batches")
+        config = batching.configuration(WINDOW)
+    else:
+        config = json.loads((examples / "config.json").read_text())
+        names = {p["name"] for p in config["pipelines"]}
+        unknown = set(args.pipelines) - names
+        if unknown:
+            parser.error("unknown example(s) " + ", ".join(sorted(unknown)))
+        if args.pipelines:
+            config["pipelines"] = [p for p in config["pipelines"] if p["name"] in args.pipelines]
+        for pipeline in config["pipelines"]:
+            pipeline["max_seconds_to_reach_end"] = WINDOW
+            if args.show_limit:
+                pipeline["max_tracked_events"] = 2
 
     try:
         with TemporaryDirectory() as work:
-            run(Path(work), args, config, exercise)
+            run(Path(work), args, config)
     except KeyboardInterrupt:
         parser.exit(130, "Stopped before verification finished.\n")
 

@@ -128,7 +128,7 @@ func TestHistoryTotalsByWindowAndSelection(t *testing.T) {
 	current := h.view(5*time.Second, "", nil)
 	total := alpha[2].Counters
 	total.add(zebra[2].Counters)
-	if v.Lifetime != total || current.Lifetime != total {
+	if v.Lifetime != (Totals{Counters: total, Batches: 360}) || current.Lifetime != v.Lifetime {
 		t.Errorf("cumulative totals changed with the range: %+v, %+v", v.Lifetime, current.Lifetime)
 	}
 	if len(current.Points) != 1 || current.Points[0] != v.Points[1] ||
@@ -136,7 +136,7 @@ func TestHistoryTotalsByWindowAndSelection(t *testing.T) {
 		t.Errorf("unexpected 5-second view: %+v", current)
 	}
 	selected := h.view(window, "alpha", nil)
-	if selected.Lifetime != alpha[2].Counters {
+	if selected.Lifetime != (Totals{Counters: alpha[2].Counters, Batches: 140}) {
 		t.Errorf("cumulative selection included the wrong counters: %+v", selected.Lifetime)
 	}
 	if selected.Selected != "alpha" || selected.Summary.Counters != selected.Pipelines[0].Counters ||
@@ -159,7 +159,8 @@ func TestHistorySkipsOutagesRestartsAndSlowScrapes(t *testing.T) {
 	}
 	record(0, 1000, 100)
 	initial := h.view(time.Minute, "", nil)
-	if initial.Lifetime.Added != 100 || initial.Summary.Added != 0 || initial.Summary.Seconds != 0 {
+	if initial.Lifetime.Added != 100 || initial.Lifetime.Batches != 100 ||
+		initial.Summary.Added != 0 || initial.Summary.Batches != 0 || initial.Summary.Seconds != 0 {
 		t.Fatalf("first scrape confused prior traffic with observed traffic: %+v", initial)
 	}
 	record(5, 1000, 115)
@@ -173,7 +174,7 @@ func TestHistorySkipsOutagesRestartsAndSlowScrapes(t *testing.T) {
 	record(15, 1000, 150)
 	record(20, 1000, 155)
 	record(25, 1100, 157)
-	if after := h.view(time.Minute, "", nil); after.Lifetime.Added != 157 {
+	if after := h.view(time.Minute, "", nil); after.Lifetime.Added != 157 || after.Lifetime.Batches != 157 {
 		t.Fatalf("restart should use only the new process counters: %+v", after.Lifetime)
 	}
 	record(30, 1100, 160)

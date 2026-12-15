@@ -78,6 +78,31 @@ Open **Pipelines**. Expect 2 new IDs, 4 updates, 1 completion,
 1 incomplete ID and 1 batch under **ID limit reached**. The rejected
 UUIDs have no reports because they never entered the tracker.
 
+## Check the size of a batch
+
+After building both binaries, run the webhook example from the UI checkout.
+
+```sh
+python3 -B checks/live.py --batches --keep-open
+```
+
+Open the printed link. **Pipelines → Batches** shows 12 processed requests
+and 36 check-ins. Each of the three services sends 12 observations in
+batches of 4, 4, 1 and 3. The mean is three even though the sender can
+wait for four.
+
+![Live webhook run with 36 check-ins in 12 batches, 11 completions and one incomplete ID.](batches.png)
+
+Look at **Event counts**. There are 12 new IDs and 24 updates. The last
+service retried the first alert instead of recording the twelfth. The
+check-in count still looks right. **Loss reports** identifies the one
+alert missing `effect-committed`. This is why a sender can be efficiently
+batching work while an individual delivery still needs attention.
+
+The displayed rates fall as the window includes more idle time. The mean
+stays at three until the traffic moves out of range. Press Ctrl+C to stop
+both processes and remove their temporary files.
+
 ## Follow four release attempts
 
 Which attempt to ship v42 actually reached the application route?

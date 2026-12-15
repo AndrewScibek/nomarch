@@ -82,6 +82,8 @@ without a report file.
 | Tracked IDs | Current live records, including completed IDs awaiting expiry. |
 | Incomplete | Reportable incomplete expiries. Startup suppression has its own counter. |
 | Queue | Batches waiting at the most recent scrape. A brief spike between scrapes might never appear here. |
+| Batches/s | Processed batches divided by observed seconds. A rejected batch contributes zero. |
+| Mean size | New IDs plus updates divided by the number of processed batches. Each check-in counts, including retries. |
 | Batch p95 | Estimate in the 95th percentile bucket of the combined processing histogram. It excludes queue wait and expiry work. A `>` marks a lower bound in the open-ended bucket. |
 | CPU | Change in process CPU seconds divided by elapsed seconds over the latest valid interval, in cores. |
 | Memory | Latest process resident set size in MiB. Process metrics can be absent. |
@@ -94,6 +96,33 @@ activity from a measured zero.
 A dash means there isn't enough information. A zero means the measurement
 was available. Avoid computing a failure percentage by dividing incompletes
 by new IDs from a short range. Those groups may come from different windows.
+
+### Compare batch sizes
+
+Open **Pipelines**, choose **All pipelines**, then select **Batches**.
+The smallest mean sizes appear first. Select **Batches/s** to find
+senders making the most frequent requests. Check the queue and batch
+p95 alongside those rates. A sender carrying three check-ins per request
+once an hour has very different costs from one doing so 500 times a second.
+
+The mean reflects processed requests. It cannot tell you the sender's
+configured size limit or how long a check-in spent waiting for a flush.
+A low mean can come from a timer firing before a batch fills. Check that
+timer and the sender's arrival rate before raising the limit. The
+[Nomarch batching guide](https://github.com/AndrewScibek/nomarch/blob/master/docs/batching.md)
+compares server CPU with the time a check-in waits for an acknowledgement.
+
+**Batch processing** combines the selected pipelines by dividing total
+check-ins by total batches. If one processed 16 check-ins in a single
+batch and another processed 12 in four batches, the combined mean is
+28 ÷ 5 = 5.6. The aggregate uses only intervals valid across the selection.
+While idle, the rate reads zero and the mean shows a dash. To see past
+work, look at **Since Nomarch started**.
+
+On a phone, use **Sort by** and the direction button. Each table keeps
+its own sort order while the page is open. Bookmark `#pipelines?table=batches`
+to return to this view. The [webhook walkthrough](walkthrough.md#check-the-size-of-a-batch)
+gives you exact counts to check against a running server.
 
 ### Find when a problem started
 
