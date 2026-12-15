@@ -145,7 +145,6 @@ deadlines and the speed of your log destination all affect the result.
 | [ui](ui/README.md) | Read-only Go dashboard | `make dashboard` |
 | [examples](examples/README.md) | Senders, scenarios and monitoring files | `make smoke` |
 | [bench](bench/README.md) | Goose load generator and Linux measurement scripts | `make bench` |
-| [stats](stats/README.md) | Original Go starter, retained for reference | `cd stats && go test ./...` |
 | [docs](docs/README.md) | Application guides, diagrams and measured results | [Browse the guides](docs/README.md) |
 
 `make build` builds the server and UI. `make test` runs the Rust, Go
