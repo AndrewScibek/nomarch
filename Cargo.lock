@@ -932,6 +932,8 @@ dependencies = [
  "actix-web",
  "crossbeam-channel",
  "env_logger",
+ "flate2",
+ "futures-util",
  "hashbrown",
  "jiff",
  "log",

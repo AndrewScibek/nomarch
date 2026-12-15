@@ -4,21 +4,19 @@ extern crate log;
 extern crate crossbeam_channel;
 
 mod config;
-mod ids;
 mod metrics;
 mod pipeline;
 mod processor;
+mod request;
 
-use actix_web::{get, post, web, App, HttpResponse, HttpServer};
+use actix_web::{get, post, web, App, HttpRequest, HttpResponse, HttpServer};
 use crossbeam_channel::{Sender, TrySendError};
 use env_logger::{Builder, Target};
 use log::LevelFilter;
 use metrics::PipelineMetrics;
 use processor::EventBatch;
-use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
-use uuid::Uuid;
 
 const MAX_BODY_BYTES: usize = 512 * 1024;
 
@@ -27,18 +25,6 @@ async fn health_handler() -> HttpResponse {
     HttpResponse::Ok().json(json!({
         "status": "pass", "version": concat!("v", env!("CARGO_PKG_VERSION")), "service_id": "nomarch"
     }))
-}
-
-#[derive(Deserialize)]
-struct EventRequest {
-    pipeline: String,
-    service: String,
-    #[serde(default)]
-    meta: HashMap<String, Vec<String>>,
-    // Serde parses directly into the vector we move to the processor. This
-    // avoids allocating a String per ID and a second vector for parsed IDs.
-    #[serde(deserialize_with = "ids::deserialize")]
-    events: Vec<Uuid>,
 }
 
 struct Route {
@@ -72,7 +58,15 @@ impl Route {
 type Routes = HashMap<String, Route>;
 
 #[post("/events")]
-async fn event_handler(req: web::Json<EventRequest>, routes: web::Data<Routes>) -> HttpResponse {
+async fn event_handler(
+    request: HttpRequest,
+    payload: web::Payload,
+    routes: web::Data<Routes>,
+) -> HttpResponse {
+    let req = match request::read(&request, payload).await {
+        Ok(req) => req,
+        Err(error) => return request::error_response(error),
+    };
     let Some(route) = routes.get(&req.pipeline) else {
         return HttpResponse::NotFound().json(json!({"error": "pipeline not found"}));
     };
@@ -83,7 +77,6 @@ async fn event_handler(req: web::Json<EventRequest>, routes: web::Data<Routes>) 
         return HttpResponse::BadRequest().json(json!({"error": "events cannot be empty"}));
     }
 
-    let req = req.into_inner();
     // Only the processor knows which IDs already occupy slots. Capped routes
     // await its decision asynchronously. Uncapped routes avoid allocating a
     // reply channel and can acknowledge as soon as the batch is queued.
@@ -135,24 +128,9 @@ async fn event_handler(req: web::Json<EventRequest>, routes: web::Data<Routes>) 
 }
 
 fn api(cfg: &mut web::ServiceConfig) {
-    cfg.app_data(
-        web::JsonConfig::default()
-            .limit(MAX_BODY_BYTES)
-            .error_handler(|err, _| {
-                let status = actix_web::ResponseError::status_code(&err);
-                let body = match &err {
-                    actix_web::error::JsonPayloadError::Deserialize(source) => json!({
-                        "error": "invalid request body", "line": source.line(), "column": source.column()
-                    }),
-                    _ => json!({"error": status.canonical_reason()}),
-                };
-                let response = HttpResponse::build(status).json(body);
-                actix_web::error::InternalError::from_response(err, response).into()
-            }),
-    )
-    .service(event_handler)
-    .service(health_handler)
-    .service(metrics::scrape);
+    cfg.service(event_handler)
+        .service(health_handler)
+        .service(metrics::scrape);
 }
 
 fn main() -> std::io::Result<()> {

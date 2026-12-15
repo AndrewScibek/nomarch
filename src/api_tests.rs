@@ -1,6 +1,7 @@
 use super::*;
 use actix_web::{http::StatusCode, test};
 use crossbeam_channel::{bounded, Receiver, TryRecvError};
+use uuid::Uuid;
 
 const ID: &str = "550e8400-e29b-41d4-a716-446655440000";
 
@@ -204,4 +205,93 @@ async fn scrape_reports_queue_pressure_without_request_data() {
     assert!(std::str::from_utf8(&body)
         .unwrap()
         .contains(r#"nomarch_unavailable_total{pipeline="demo"} 1"#));
+}
+
+#[actix_web::test]
+async fn json_media_types_and_large_batches_preserve_atomic_validation() {
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let json = json!({"pipeline":"demo","service":"end","events":vec![ID; 13_000]}).to_string();
+    for typ in [
+        "application/json; charset=utf-8",
+        "application/vnd.test+json",
+    ] {
+        let req = post_events()
+            .insert_header(("content-type", typ))
+            .set_payload(json.clone())
+            .to_request();
+        let response = test::call_service(&app, req).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(receiver.try_recv().unwrap().events.len(), 13_000);
+    }
+    let req = post_events()
+        .insert_header(("content-type", "text/plain"))
+        .set_payload(json.clone())
+        .to_request();
+    let response = test::call_service(&app, req).await;
+    assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let mut corrupt = json.into_bytes();
+    let end = corrupt
+        .windows(ID.len())
+        .rposition(|w| w == ID.as_bytes())
+        .unwrap();
+    corrupt[end] = b'g';
+    let req = post_events()
+        .insert_header(("content-type", "application/json"))
+        .set_payload(corrupt)
+        .to_request();
+    let response = test::call_service(&app, req).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let error: serde_json::Value = test::read_body_json(response).await;
+    assert_eq!(error["line"], 1);
+    assert!(error["column"].as_u64().unwrap() >= end as u64);
+    assert!(receiver.is_empty());
+}
+
+#[actix_web::test]
+async fn enforces_decoded_limit_for_fragmented_and_compressed_bodies() {
+    use actix_web::dev::Payload;
+    use flate2::{write::GzEncoder, Compression};
+    use std::io::Write;
+
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let mut bytes = json!({"pipeline":"demo","service":"start","events":[ID]})
+        .to_string()
+        .into_bytes();
+    for compressed in [false, true] {
+        for size in [MAX_BODY_BYTES, MAX_BODY_BYTES + 1] {
+            // The valid JSON ends in the first chunk. Only EOF proves that
+            // the trailing whitespace fits in the request limit.
+            bytes.resize(size, b' ');
+            let mut request = post_events().insert_header(("content-type", "application/json"));
+            let data = if compressed {
+                request = request.insert_header(("content-encoding", "gzip"));
+                let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
+                gzip.write_all(&bytes).unwrap();
+                gzip.finish().unwrap()
+            } else {
+                bytes.clone()
+            };
+            let mut request = request.to_request();
+            let chunks: Vec<_> = data
+                .chunks(257)
+                .map(|b| Ok(web::Bytes::copy_from_slice(b)))
+                .collect();
+            *request.payload() = Payload::Stream {
+                payload: Box::pin(futures_util::stream::iter(chunks)),
+            };
+            let response = test::call_service(&app, request).await;
+            if size == MAX_BODY_BYTES {
+                assert_eq!(response.status(), StatusCode::OK);
+                assert_eq!(
+                    receiver.try_recv().unwrap().events,
+                    [Uuid::parse_str(ID).unwrap()]
+                );
+            } else {
+                assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+                assert!(receiver.is_empty());
+            }
+        }
+    }
 }
