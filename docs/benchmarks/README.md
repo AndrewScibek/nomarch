@@ -4,6 +4,8 @@
 
 For a comparison of allocator settings on one release, see the separate
 [glibc experiment](glibc/README.md) and its per-burst readings.
+The [report writer comparison](reporting/README.md) varies which workers
+check in and checks the full list of missing services for each UUID.
 
 The main comparison contains 208 individual process trials across seven
 workloads. Each CSV ends with one summary row per build. The first six

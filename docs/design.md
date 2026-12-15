@@ -100,8 +100,24 @@ missing services still has to write a report for every reportable loss.
 ## What reaches stdout and Prometheus
 
 The [report writer](../src/processor/reports.rs) caches a timestamp prefix
-and the text for recently seen service masks. It checks the full mask
-before reuse. The processor formats reports in its own buffer and writes
+and seven recent report endings. Each pipeline has its own cache. The
+mask modulo seven selects a slot. The full mask determines whether that
+slot can be reused.
+
+- A matching mask reuses the entire ending.
+- If only optional bits changed, the missing required workers are the
+  same. The writer replaces just the 32 binary digits in the cached line.
+- If the missing set changed, it walks the missing bits from lowest to
+  highest and appends the corresponding names in configuration order.
+  The writer quotes each service name once when the pipeline starts.
+
+For example, `0011` and `1011` both lack the owner grant in the
+[signup example](use-cases.md#tenant-onboarding). They use separate
+cache slots. With eight optional workers there can be 256 different
+masks for the same missing grant, so collisions are frequent. See
+[measurements for both patterns](benchmarks/reporting/README.md).
+
+The processor formats reports in its own buffer and writes
 roughly 64 KiB at a time, flushing the remainder after a batch or expiry.
 A single completion need not wait for another request. Lines in a chunk
 share its timestamp, so the timestamps are unsuitable for measuring
