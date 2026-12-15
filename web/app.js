@@ -1,5 +1,6 @@
 import { plot, cursorState, countPeriod } from './chart.js'
 import { serviceMap } from './map.js'
+import { openLookup } from './lookup.js'
 
 const $ = id => document.getElementById(id)
 const titles = {overview: 'Overview', pipelines: 'Pipelines', reports: 'Loss reports', connection: 'Connection'}
@@ -509,6 +510,11 @@ function openIntake(interval) {
   showDetail('Intake issues', body)
 }
 
+function lookupButton(id) {
+  const run = () => openLookup(data, id || query, {el, icon, pill, date, small, notice})
+  return button(id ? 'Look up this UUID' : 'Look up UUID', run, 'text-link lookup-trigger', 'find', id ? 'lookup-report' : 'lookup-open')
+}
+
 function openReport(r) {
   const copy = button('Copy UUID', async () => {
     try {
@@ -529,6 +535,7 @@ function openReport(r) {
   const body = [
     el('div', 'detail-name', rowName(r.pipeline), small(date(r.at))),
     el('div', 'id-line', el('code', {id: 'eventID'}, r.id), copy),
+    ...(data.log.lookup ? [lookupButton(r.id)] : []),
     el('h3', '', r.match ? 'Missing in the primary log' : 'Missing required services'), chips,
     el('h3', '', 'Observed mask'), el('code', 'mask', r.mask),
     ...(r.match ? [otherLog(r.match)] : []),
@@ -727,7 +734,8 @@ function lossReports() {
   const search = el('input', {type: 'search', id: 'query', placeholder: 'Find a UUID, pipeline or service', 'aria-label': 'Find a UUID, pipeline or service', autocomplete: 'off'})
   search.value = query
   search.oninput = () => {query = search.value; batch = 25; updateReportList()}
-  const header = data.log.enabled ? el('label', 'search', icon('find'), search) : null
+  const field = data.log.enabled ? el('label', 'search', icon('find'), search) : null
+  const header = data.log.lookup ? el('div', 'lookup-tools', lookupButton(), field) : field
   const filter = serviceFilter && el('div', 'applied-filter',
     el('span', '', serviceFilter.exact ? 'Missing exactly ' : 'Missing ',
       el('strong', '', groupLabels(serviceFilter).join(' + ')), ' in ', el('strong', '', groupName(serviceFilter.pipeline))),
@@ -746,6 +754,7 @@ function connection() {
   const health = fault || data.problem ? 'Offline' : data.at ? 'Connected' : 'Starting'
   const fileStatus = data.log.enabled ? (data.log.problem || 'Enabled') : 'Disabled'
   const logRows = [['Report reader', fileStatus], ['Reports retained', data.log.count + ' / 500'], ['History limited', data.log.partial ? 'Yes' : 'No']]
+  if (data.log.lookup) logRows.push(['UUID lookup', data.demo ? 'Demo examples' : 'Primary log · latest 2 MiB'])
   if (data.comparison) {
     logRows.push(['Second log', data.comparison.problem || 'Enabled'],
       ['Second log retained', data.comparison.count + ' / 500'],
@@ -914,7 +923,7 @@ function schedule() {
   clearTimeout(timer)
   if (paused || document.hidden) return
   timer = setTimeout(() => {
-    if ($('detail').open || $('service-map').open) schedule()
+    if ($('detail').open || $('service-map').open || $('lookup').open) schedule()
     else load()
   }, Math.max(2000, data?.interval || 3000))
 }
@@ -992,6 +1001,7 @@ function route() {
   reportWindow = interval
   range = nextRange
   selected = pipeline
+  if ($('lookup').open) $('lookup').close()
   if ($('service-map').open) $('service-map').close()
   if ($('detail').open) $('detail').close()
   document.title = titles[page] + ' · Nomarch'
@@ -1038,7 +1048,7 @@ $('pause').onclick = () => {
   else load()
 }
 $('refresh').onclick = load
-for (const [id, close, body] of [['detail', 'close', 'detailBody'], ['service-map', 'close-map', 'map-body']]) {
+for (const [id, close, body] of [['detail', 'close', 'detailBody'], ['service-map', 'close-map', 'map-body'], ['lookup', 'close-lookup', 'lookup-body']]) {
   const modal = $(id)
   $(close).onclick = () => modal.close()
   modal.onclose = () => {

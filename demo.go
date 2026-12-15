@@ -226,3 +226,30 @@ func (d *Demo) Read(_ context.Context, at time.Time) (*Reading, error) {
 	d.reports.add(reports)
 	return r, nil
 }
+
+// The demo gives its release failures the same UUID across stages. The
+// earlier passes are examples drawn from the existing completion totals.
+// Expiry times are whole windows after the release reached the failed stage.
+func (d *dashboard) demoLookup(id string) lookupResult {
+	res := lookupResult{Rows: []lookupRow{}}
+	for _, loss := range d.reports.recent() {
+		if loss.ID != id {
+			continue
+		}
+		passed := func(pipeline string, at int64, mask uint32) {
+			res.Rows = append(res.Rows, lookupRow{Completed: true, Report: Report{
+				Pipeline: pipeline, ID: id, At: at, Mask: fmt.Sprintf("0b%032b", mask),
+			}})
+		}
+		if loss.Pipeline == "k8s-rollout" || loss.Pipeline == "release-candidate" {
+			start := loss.At - 1000*int64(d.config[loss.Pipeline].Window)
+			passed("github-checks", start-120000, 7)
+			if loss.Pipeline == "k8s-rollout" {
+				passed("release-candidate", start-30000, 15)
+			}
+		}
+		res.Rows = append(res.Rows, lookupRow{Report: loss})
+		break
+	}
+	return res
+}

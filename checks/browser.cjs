@@ -9,7 +9,7 @@ const {tmpdir} = require('node:os')
 const {join, resolve} = require('node:path')
 const {chromium} = require('playwright-core')
 
-const paths = new Set(['/', '/app.js', '/chart.js', '/map.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports'])
+const paths = new Set(['/', '/app.js', '/chart.js', '/lookup.js', '/map.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
 
 function listening(child) {
   return new Promise((ok, fail) => {
@@ -527,6 +527,59 @@ async function checkReportInterval(browser, origin, problems, demo) {
   await page.context().close()
 }
 
+async function checkLookup(browser, origin, problems) {
+  const {page, hits} = await openPage(browser, origin, problems, {width: 320, height: 800}, {touch: true})
+  const requests = []
+  page.on('request', request => {
+    if (request.url().includes('/api/lookup')) requests.push([request.url(), request.headers()['x-nomarch-event']])
+  })
+  const location = origin + '/#reports?pipeline=k8s-rollout'
+  await page.goto(location)
+  const first = page.locator('.report-table .row-link').first()
+  const id = await first.textContent()
+  await first.tap()
+  assert(!hits.includes('/api/lookup'))
+  await page.locator('#lookup-report').tap()
+  const dialog = page.getByRole('dialog', {name: 'UUID lookup'})
+  const stages = dialog.locator('.lookup-list')
+  await stages.waitFor()
+  assert.deepEqual(await stages.locator('li strong').allTextContents(), ['github-checks', 'release-candidate', 'k8s-rollout'])
+  assert.deepEqual(await stages.locator('.lookup-head .pill').allTextContents(), ['Completed', 'Completed', 'Incomplete'])
+  assert.match(await stages.innerText(), /route-verified/)
+  const input = dialog.getByRole('textbox', {name: 'Event UUID'})
+  assert.equal(await input.inputValue(), id)
+  await stages.locator('summary').last().tap()
+  assert.equal(await stages.locator('details[open] code').innerText(), await page.locator('#detailBody .mask').innerText())
+  assert(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth))
+  assert(await input.evaluate(field => field.scrollWidth <= field.clientWidth && field.scrollHeight <= field.clientHeight + 1))
+  await dialog.press('Escape')
+  assert(await page.locator('#detail').isVisible())
+  await page.locator('#detail').press('Escape')
+  await page.locator('#lookup-open').tap()
+  assert.equal(await input.inputValue(), '')
+  await input.fill('python-passed')
+  await input.press('Enter')
+  assert.equal(await input.getAttribute('aria-invalid'), 'true')
+  assert.deepEqual(requests, [[origin + '/api/lookup', id]])
+  const other = '12345678-abcd-4123-8000-000000000000'
+  await input.fill('  ' + other.toUpperCase() + '  ')
+  await input.press('Enter')
+  await dialog.getByText('No matching reports').waitFor()
+  assert.equal(await input.inputValue(), other)
+  assert.deepEqual(requests[1], [origin + '/api/lookup', other])
+  assert.equal(page.url(), location)
+  await input.fill(id)
+  await dialog.getByRole('button', {name: 'Look up', exact: true}).tap()
+  await stages.waitFor()
+  await input.fill('')
+  assert(!await stages.count(), 'Editing the UUID kept the previous result')
+  await page.evaluate(() => { location.hash = 'overview' })
+  await dialog.waitFor({state: 'hidden'})
+  await page.locator('#lookup-id').waitFor({state: 'detached'})
+  assert.equal(await page.locator('#lookup-body').innerText(), '')
+  await page.context().close()
+}
+
 async function checkTwoLogs(browser, origin, problems, demo) {
   const state = {...demo, comparison: {enabled: true, count: 3, partial: true}}
   const reportFixture = serviceLossFixture(demo)
@@ -755,8 +808,9 @@ async function main() {
     await checkIntake(browser, origin, problems, demo)
     await checkReportInterval(browser, origin, problems, demo)
     await checkTwoLogs(browser, origin, problems, demo)
+    await checkLookup(browser, origin, problems)
     await checkMapEdges(browser, origin, problems, demo)
-    console.log('Mobile reports, intake causes, chart links, two-log matching, combinations, capacity, service maps and configuration mismatch passed')
+    console.log('Mobile reports, intake causes, chart links, two-log matching, UUID lookup, combinations, capacity, service maps and configuration mismatch passed')
 
     const fixture = quietState(demo)
     const {page: quiet, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, {state: fixture})
@@ -771,6 +825,8 @@ async function main() {
     await quiet.getByRole('link', {name: 'Loss reports'}).click()
     await quiet.getByText('Individual reports are off', {exact: true}).waitFor()
     assert(!hits.includes('/api/reports'), 'Metrics-only page requested individual reports')
+    assert(!await quiet.locator('#lookup-open').count())
+    assert(!hits.includes('/api/lookup'))
     await quiet.context().close()
     console.log('Quiet chart, startup totals, row focus and disabled reports passed')
 

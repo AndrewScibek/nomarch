@@ -50,6 +50,8 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   Filter by service or exact combination, then search the matching UUIDs.
   Select an event to see its full mask or
   [trace a missing check-in](docs/use-cases.md#trace-an-export-on-the-service-map).
+  With [UUID lookup](docs/operations.md#look-up-a-uuid) enabled, check
+  which other stages completed under that same ID.
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
   memory, server totals and the report reader's status.
 
@@ -75,6 +77,10 @@ Both files are optional.
 ./nomarch-ui -nomarch http://127.0.0.1:8080 \
   -config /path/to/config.json -reports /path/to/nomarch.log
 ```
+
+If a UUID travels from your test jobs to a Kubernetes deploy, add
+`-lookup` to search the primary log for completed and incomplete stages.
+Try it with [four attempts to ship v42](docs/walkthrough.md#follow-four-release-attempts).
 
 If workers report to multiple instances, [compare two logs](docs/walkthrough.md#compare-two-nomarch-instances)
 to find signups that reached both. Use

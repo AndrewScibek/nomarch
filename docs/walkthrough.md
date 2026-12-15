@@ -76,6 +76,52 @@ Open **Pipelines**. Expect 2 new IDs, 4 updates, 1 completion,
 1 incomplete ID and 1 batch under **ID limit reached**. The rejected
 UUIDs have no reports because they never entered the tracker.
 
+## Follow four release attempts
+
+Which attempt to ship v42 actually reached the application route?
+After [building both binaries](#run-the-application-examples), run
+
+```sh
+python3 -B checks/release.py --keep-open
+```
+
+The [check](../checks/release.py) runs the server's
+[release example](https://github.com/AndrewScibek/nomarch/blob/master/docs/release-path.md)
+on temporary loopback ports. It downloads ZIP files, verifies their
+contents and probes an HTTP route. It models the test, signing and
+Kubernetes signals. No cluster or GitHub account is needed.
+
+1. Open the printed URL. The dashboard starts on **Loss reports**
+   filtered to `k8s-rollout`. Select the only UUID and choose
+   **Look up this UUID**. You should see the third attempt below.
+2. Expand **Observed mask** for the rollout. Both `applied` and
+   `rollout-ready` arrived. The local route returned v41, so the
+   probe withheld `route-verified`.
+3. Replace the UUID with the fourth one from the terminal. Press Enter.
+   All three stages completed. Close the dialogs. The original row
+   is still there because the passing attempt has a different UUID.
+
+<img src="uuid-lookup.png" width="490" alt="UUID lookup shows github-checks and release-candidate completed. The k8s-rollout stage lacks route-verified and its mask ends in 011.">
+
+| Terminal UUID | GitHub checks | Published ZIP | Kubernetes rollout |
+| --- | --- | --- | --- |
+| Attempt 1 | Missing `python-passed` | Skipped | Skipped |
+| Attempt 2 | Completed | Missing `smoke-passed` | Skipped |
+| Attempt 3 | Completed | Completed | Missing `route-verified` |
+| Attempt 4 | Completed | Completed | Completed |
+
+The example knows which stages it skipped. The dashboard only shows
+reports it can read. A missing row on its own cannot tell you whether
+a stage ran. See [lookup limits](operations.md#look-up-a-uuid).
+
+With **All pipelines** selected, the dashboard shows 9 new IDs and
+18 updates from 27 check-ins. Each pipeline counts a UUID independently.
+The six completions count individual stages. Only the fourth attempt
+completed all three.
+
+Press Ctrl+C to stop both processes. Omit `--keep-open` to run the
+checks and exit. Pass `--nomarch PATH` for another server checkout.
+
 ## Compare two Nomarch instances
 
 Two signups expired without `owner-access`. The identity worker says

@@ -28,6 +28,7 @@ type dashboard struct {
 	comparison *comparison
 	config     map[string]*Definition
 	demo       bool
+	lookup     bool
 	grafana    *url.URL
 }
 
@@ -100,6 +101,7 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 	v.Demo = d.demo
 	v.Grafana = grafanaLink(d.grafana, &v)
 	v.Log = d.reports.infoSnapshot()
+	v.Log.Lookup = d.lookup
 	if d.comparison != nil {
 		info, _ := d.comparison.snapshot()
 		v.Comparison = &info
@@ -110,6 +112,9 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 func (d *dashboard) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", d.state)
+	if d.lookup {
+		mux.HandleFunc("GET /api/lookup", d.lookupHandler())
+	}
 	mux.HandleFunc("GET /api/reports", func(w http.ResponseWriter, _ *http.Request) {
 		if d.comparison != nil {
 			_, rows := d.comparison.snapshot()
@@ -127,7 +132,7 @@ func (d *dashboard) routes() http.Handler {
 	}
 	static := http.FileServerFS(web)
 	mux.Handle("GET /{$}", static)
-	for _, path := range []string{"/app.js", "/chart.js", "/map.js", "/styles.css", "/favicon.svg"} {
+	for _, path := range []string{"/app.js", "/chart.js", "/lookup.js", "/map.js", "/styles.css", "/favicon.svg"} {
 		mux.Handle("GET "+path, static)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +162,7 @@ func loopback(host string) bool {
 type options struct {
 	listen, address, config, reports, compareReports, grafana string
 	interval                                                  time.Duration
-	demo                                                      bool
+	demo, lookup                                              bool
 }
 
 func run(ctx context.Context, opts options) error {
@@ -168,7 +173,10 @@ func run(ctx context.Context, opts options) error {
 	if err != nil || !loopback(host) {
 		return errors.New("choose a loopback address and port for -listen")
 	}
-	d := &dashboard{history: &History{interval: opts.interval}, reports: &ReportLog{path: opts.reports}, demo: opts.demo}
+	if opts.lookup && opts.reports == "" && !opts.demo {
+		return errors.New("use -lookup with a primary -reports file")
+	}
+	d := &dashboard{history: &History{interval: opts.interval}, reports: &ReportLog{path: opts.reports}, demo: opts.demo, lookup: opts.lookup || opts.demo}
 	var source Source
 	if opts.demo {
 		if opts.config != "" || opts.reports != "" || opts.compareReports != "" || opts.address != "" || opts.grafana != "" {
@@ -243,6 +251,7 @@ func main() {
 	flag.StringVar(&opts.config, "config", "", "optional local Nomarch config.json for service names and limits")
 	flag.StringVar(&opts.reports, "reports", "", "optional local text file containing Nomarch stdout")
 	flag.StringVar(&opts.compareReports, "compare-reports", "", "optional stdout log from a second instance to match against -reports")
+	flag.BoolVar(&opts.lookup, "lookup", false, "let local users look up a UUID in recent completion and loss lines from -reports")
 	flag.StringVar(&opts.grafana, "grafana", "", "optional Grafana dashboard URL to open in the browser")
 	flag.DurationVar(&opts.interval, "interval", 5*time.Second, "time between scrapes, from 2s through 1m")
 	flag.BoolVar(&opts.demo, "demo", false, "show generated sample traffic without connecting to Nomarch")

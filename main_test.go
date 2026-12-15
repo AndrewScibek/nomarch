@@ -290,6 +290,7 @@ func TestDashboardRunValidatesSettings(t *testing.T) {
 		{"demo config", options{demo: true, config: "config.json", listen: "127.0.0.1:0", interval: 5 * time.Second}, "use -demo on its own"},
 		{"demo reports", options{demo: true, reports: "reports.log", listen: "127.0.0.1:0", interval: 5 * time.Second}, "use -demo on its own"},
 		{"missing upstream", options{listen: "127.0.0.1:0", interval: 5 * time.Second}, "provide -nomarch"},
+		{"lookup without log", options{lookup: true, listen: "127.0.0.1:0", interval: 5 * time.Second}, "use -lookup"},
 		{"invalid upstream", options{address: "file:///nomarch", listen: "127.0.0.1:0", interval: 5 * time.Second}, "http(s) Nomarch address"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

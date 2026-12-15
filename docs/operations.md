@@ -9,6 +9,7 @@ flowchart LR
   N[Nomarch] -->|Health and Prometheus samples| C[One collector]
   N -->|stdout| L[Optional local file]
   L -->|Named loss lines| R[Latest 500 reports]
+  L -->|Optional exact UUID lookup| V
   C --> H[One hour in memory]
   F[Optional config.json] -->|Service order and limits| V[Read-only dashboard]
   H --> V
@@ -34,7 +35,8 @@ measurements behind the five-minute, fifteen-minute and one-hour views.
 | `-listen` | `127.0.0.1:18082` | Loopback host and port for the dashboard. Use port zero to choose a free port and read the address at startup. |
 | `-interval` | `5s` | Time between collection attempts, from `2s` to `1m`. Each attempt has at most five seconds or one interval, whichever is shorter. |
 | `-config` | Off | Read the matching server configuration at startup for pipeline limits, service order and dependencies. Restart the UI after changing the file. |
-| `-reports` | Off | Follow a regular local file containing Nomarch's plain stdout. Only recognized loss reports are served. |
+| `-reports` | Off | Follow a regular local file containing Nomarch's plain stdout for the loss list. |
+| `-lookup` | Off in live mode | Let local users look up completions and losses by exact UUID in the primary `-reports` file. |
 | `-compare-reports` | Off | Compare the primary `-reports` file with a second local Nomarch stdout file. Use a separate file per instance. |
 | `-grafana` | Off | Offer a browser link to a specific Grafana dashboard for this Nomarch instance. Only available in live mode. |
 | `-demo` | Off | Generate one hour of sample data and continue updating it. This mode ignores `NOMARCH_URL` and rejects live source or file flags. |
@@ -279,6 +281,41 @@ If the reported names or set bits contradict the configuration, the UI
 hides the map for that event. Even a matching mask can hide an old
 service order. Check which config the server used at expiry.
 
+### Look up a UUID
+
+Use this when you have a UUID from a CI job, an application log or a
+support request. Enable the lookup only when local users may read
+completion details. The listener has no login.
+
+```sh
+./nomarch-ui -nomarch http://127.0.0.1:8080 \
+  -reports /path/to/nomarch.log -lookup
+```
+
+On **Loss reports**, choose **Look up UUID** and enter a full UUID.
+You can also open a loss report and choose **Look up this UUID**.
+Results can include completions, even for attempts with no loss.
+The ordinary search box only filters retained losses.
+
+The lookup reads the latest 2 MiB of the current **primary file** on
+demand. It ignores the dashboard's pipeline and time filters and never
+searches the comparison file. It returns up to 32 recent matches in
+file order. That order describes when Nomarch wrote each report.
+Different stage deadlines can change the order of loss reports.
+If a pipeline appears twice, check for a reused UUID or duplicate log
+lines before drawing a conclusion.
+
+**No matching reports** can mean the UUID never reached Nomarch,
+completion logging was disabled, or the relevant lines have rotated
+out. The reader skips unfinished lines, lines over 32 KiB and a
+possible line fragment at the start of a clipped file. It displays
+**Limited history** when it detects a cut or a skipped candidate.
+If a rotation is in progress, retry after the next collection interval.
+
+The demo provides generated examples linked to retained losses. To
+check a successful attempt against real server output, try the
+[release walkthrough](walkthrough.md#follow-four-release-attempts).
+
 ### Compare loss reports
 
 When workers use a load balancer, one Nomarch process can miss a
@@ -297,7 +334,7 @@ In **Loss reports**, select **Both logs** to show primary rows whose
 exact pipeline name and UUID also appear in the second file. The two
 buttons count primary rows in the selected range and pipeline before
 service filters and search. A pinned interval also uses primary times.
-The lookup checks the second reader's entire retained list, since
+The comparison checks the second reader's entire retained list, since
 each tracker starts its own deadline.
 
 | What you see | What to check |
@@ -324,8 +361,10 @@ The reader inspects up to 2 MiB of new data from a file at each poll.
 It skips lines over 32 KiB and keeps at most 500 matching reports across
 all pipelines, newest first. It understands the named loss format from the
 [optimized server](https://github.com/AndrewScibek/nomarch).
-Metadata, success lines and arbitrary log text are excluded. Restrict
-access to the original file, which can contain more detail than the UI.
+The retained list excludes metadata, success lines and arbitrary log
+text. [UUID lookup](#look-up-a-uuid) reads completion lines separately
+when enabled. Restrict access to the original file, which can contain
+more detail than the UI.
 
 The reader follows renames and checks the tail of the previous read to
 detect truncation. Fast rotations, writes to an old descriptor after a
@@ -384,6 +423,7 @@ event UUIDs, search terms, report contents and local file paths.
 | `GET /healthz` | UI liveness. The server can be healthy while Nomarch is unreachable. |
 | `GET /api/state?range=15m&pipeline=tenant-onboarding` | Current snapshot, pipeline rows, range deltas in `summary`, cumulative counts in `lifetime` and chart points. Omit `pipeline` for aggregate data. |
 | `GET /api/reports` | The retained report list, or an empty array when disabled. The browser applies the time range and search. |
+| `GET /api/lookup` | Available when `log.lookup` is true. Supply one UUID in the `X-Nomarch-Event` request header. The response contains `rows` and a `limited` flag. |
 
 Times in the JSON API use Unix milliseconds except for `started`, which
 is the process start time in Unix seconds. Durations in `seconds` and
@@ -404,6 +444,13 @@ With `-compare-reports`, `/api/state` includes the second reader's
 with `primary` and `other` occurrence counts. Only a one-to-one match
 includes the second report's `at`, `mask` and `missing`. The response
 omits both file paths and UUIDs found only in the second log.
+
+The lookup endpoint accepts no query parameters. The UUID travels in
+a header to the local UI and stays out of URLs and Grafana links.
+Each row includes the event `id`, `at`, `pipeline`, `mask`, `completed`
+and `missing`. A completion has `missing: null`. The endpoint admits
+one lookup at a time. A concurrent request gets HTTP 429, an invalid
+UUID gets HTTP 400 and an unavailable file gets HTTP 503.
 
 If the dashboard stays empty, check `GET /` for `service_id` set to
 `nomarch` and `status` set to `pass`, then verify `GET /metrics` exposes

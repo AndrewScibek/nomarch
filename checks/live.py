@@ -49,11 +49,11 @@ def listener(command, log):
                     raise
 
 
-def get(address, path):
+def get(address, path, headers=None):
     # No proxy or redirects. The address comes from the UI we just started.
     conn = HTTPConnection(address, timeout=3)
     try:
-        conn.request("GET", path)
+        conn.request("GET", path, headers=headers or {})
         response = conn.getresponse()
         if response.status != 200:
             raise RuntimeError(f"{path} returned HTTP {response.status}")
@@ -81,13 +81,15 @@ def exceed_limit(target, pipeline):
         conn.close()
 
 
-def sample(address, expired):
+def sample(address, expired, losses=None):
+    if losses is None:
+        losses = expired // 2
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         state = get(address, "/api/state")
         if state["at"] and not state.get("problem") and state["lifetime"]["expired"] >= expired:
             # Metrics and the report file are sampled separately.
-            if state["log"]["count"] >= expired // 2:
+            if state["log"]["count"] >= losses:
                 return state
         time.sleep(0.15)
     raise RuntimeError(f"Timed out waiting for {expired} expiries, saw {state['lifetime']} and {state['log']}")

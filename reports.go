@@ -29,6 +29,7 @@ type reportFile struct{ info os.FileInfo }
 
 type LogInfo struct {
 	Enabled bool   `json:"enabled"`
+	Lookup  bool   `json:"lookup,omitempty"`
 	Problem string `json:"problem,omitempty"`
 	Partial bool   `json:"partial"`
 	Count   int    `json:"count"`
@@ -40,9 +41,13 @@ const (
 	maxReports       = 500
 )
 
-// Anchor at both ends. Only the named incomplete-event format is accepted.
-// Arbitrary log text, metadata, successful check-ins and paths stay private.
-var lossPattern = regexp.MustCompile(`^\[([^ ]+) INFO +nomarch::processor\] event id ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) did not complete pipeline ("(?:[^"\\]|\\.)*") : (0b[01]{32}) missing (\[.*\])$`)
+// Anchor at both ends. The regular report list accepts only losses, even
+// when separate, on-demand completion lookup is enabled.
+const uuidPattern = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`
+const eventPrefix = `^\[([^ ]+) INFO +nomarch::processor\] event id (` + uuidPattern + `) `
+const pipelineMask = ` pipeline ("(?:[^"\\]|\\.)*") : (0b[01]{32})`
+
+var lossPattern = regexp.MustCompile(eventPrefix + `did not complete` + pipelineMask + ` missing (\[.*\])$`)
 
 // Most Rust Debug strings are valid JSON. Translate the two additional
 // escapes Rust uses for non-printing characters, leaving \\ untouched.
@@ -80,8 +85,13 @@ func decodeNames(raw []byte, dest any) bool {
 }
 
 func parseReport(line []byte) (Report, bool) {
-	parts := lossPattern.FindSubmatch(bytes.TrimSuffix(line, []byte("\r")))
-	if len(parts) != 6 {
+	return reportFields(lossPattern.FindSubmatch(bytes.TrimSuffix(line, []byte("\r"))))
+}
+
+// Decode both names into one Report. Passing their addresses to the
+// JSON decoder makes the containing value escape to the heap.
+func reportFields(parts [][]byte) (Report, bool) {
+	if parts == nil {
 		return Report{}, false
 	}
 	at, err := time.Parse(time.RFC3339Nano, string(parts[1]))
@@ -89,8 +99,13 @@ func parseReport(line []byte) (Report, bool) {
 		return Report{}, false
 	}
 	r := Report{At: at.UnixMilli(), ID: string(parts[2]), Mask: string(parts[4])}
-	if !decodeNames(parts[3], &r.Pipeline) || strings.TrimSpace(r.Pipeline) == "" ||
-		!decodeNames(parts[5], &r.Missing) || len(r.Missing) == 0 || len(r.Missing) > 32 {
+	if !decodeNames(parts[3], &r.Pipeline) || strings.TrimSpace(r.Pipeline) == "" {
+		return Report{}, false
+	}
+	if len(parts) == 5 { // A completion has no missing-service list.
+		return r, true
+	}
+	if !decodeNames(parts[5], &r.Missing) || len(r.Missing) == 0 || len(r.Missing) > 32 {
 		return Report{}, false
 	}
 	for i, name := range r.Missing {
@@ -161,6 +176,8 @@ func (l *ReportLog) status(message string, partial bool) {
 }
 
 func (l *ReportLog) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.file != nil {
 		l.file.Close()
 		l.file = nil
@@ -207,7 +224,10 @@ func (l *ReportLog) poll() {
 		l.status("", len(l.partial) != 0)
 		l.close()
 	}
-	l.file, l.offset, l.anchor, l.partial, l.skip = f, 0, nil, nil, false
+	l.mu.Lock()
+	l.file = f
+	l.mu.Unlock()
+	l.offset, l.anchor, l.partial, l.skip = 0, nil, nil, false
 	l.source = &reportFile{stat}
 	l.readTo(stat.Size())
 }

@@ -70,6 +70,16 @@ Compare two ways a deployment can stall.
 Select an event and open **Service map** to confirm which earlier
 check-ins reached Nomarch before the deadline.
 
+Now select `k8s-rollout`. Choose a loss and **Look up this UUID**.
+The demo shows two earlier passes for that release. First the GitHub
+Actions suites passed, then the package passed its smoke test. Expand
+the rollout's **Observed mask** to see how far it got. The earlier
+passes still count even when the route check is missing.
+
+Try the [four-attempt walkthrough](walkthrough.md#follow-four-release-attempts)
+to look up a successful deployment too. The demo only generates UUID
+histories for its retained losses.
+
 ## Trace an export on the service map
 
 1. Open [SaaS exports](http://127.0.0.1:18082/#reports?pipeline=saas-export&range=1h).
