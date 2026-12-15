@@ -62,8 +62,15 @@ attempts. They fit because the server rejected the entire first batch.
 
 Open the printed link. Switch to **Overview** and select **5m**.
 Change **Throughput** to **Intake issues**. One bar shows the rejected
-batch. Change the chart to **Incomplete IDs** and find the attempt that
-expired without `python-passed`. These counts measure different things.
+batch. Select it and check that the dialog shows `github-checks` with
+one **ID limit reached**. No report file is needed to explain the 503.
+
+<img src="limit.png" width="490" alt="The GitHub Actions example shows a single batch refused because the ID limit was reached.">
+
+Close the dialog. Change the chart to **Incomplete IDs** and select the
+nonzero bar. This UUID was admitted. It expired without `python-passed`.
+The two bars count different events even if they fall in the same
+ten-second interval.
 
 Open **Pipelines**. Expect 2 new IDs, 4 updates, 1 completion,
 1 incomplete ID and 1 batch under **ID limit reached**. The rejected

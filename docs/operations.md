@@ -103,7 +103,7 @@ check-ins.
 | --- | --- | --- |
 | Throughput | Check-ins and completed IDs per second | Did all traffic stop, or just completions? |
 | Incomplete IDs | Reported expiries per bar | Select a bar and compare the UUIDs logged in those seconds with worker logs. |
-| Intake issues | Refused or unconfirmed batches per bar | Look under **Pipelines** for a full queue, a tracking limit or an unavailable processor. Check client responses before retrying. |
+| Intake issues | Refused or unconfirmed batches per bar | Select a bar to see affected pipelines and rejection reasons. Check client responses before retrying. |
 
 ![The 15-minute view shows 40 incomplete IDs grouped into 30-second bars. The table lists losses by pipeline.](incomplete.png)
 
@@ -122,6 +122,39 @@ One refused batch can contain many UUIDs. If the first check-in for an
 attempt never reaches Nomarch, that attempt cannot expire. Compare the
 two charts and check the client before concluding that a worker failed.
 Try the [live rejection example](walkthrough.md#trigger-a-real-capacity-rejection).
+
+### Explain a refused batch
+
+Open [Intake issues in the demo](http://127.0.0.1:18082/#overview?chart=intake).
+A short burst can fill the queue between scrapes. The latest **Queued**
+value can already be zero by the time you look.
+
+1. Pick a bar with four batches. You can also focus the chart, use
+   the arrow keys and press Enter. The demo periodically simulates
+   three refused webhook batches and one refused catalog batch in
+   the same interval.
+2. Select `webhook-delivery` in the dialog. **Pipelines** shows its
+   counters for the full selected range. Check **Batch processing**
+   and compare the latest queue depth with the accumulated refusals.
+3. Back on **Overview**, choose **Check intake** in the table to
+   open the affected pipeline's chart. A link to that view includes
+   `chart=intake`. The [incomplete chart](http://127.0.0.1:18082/#overview?chart=incomplete)
+   uses `chart=incomplete`.
+
+<img src="intake.png" width="490" alt="Four batches hit full queues in 30 seconds. Three belong to webhook delivery and one to catalog changes.">
+
+| Reason | What to do next |
+| --- | --- |
+| Queue full | Check worker bursts, processor latency and slow report writes. Follow the client's retry budget and backoff policy. |
+| ID limit reached | Check new UUIDs per batch, live IDs and the window. Completed IDs still occupy slots. See a [sender retry after HTTP 503](https://github.com/AndrewScibek/nomarch/blob/master/docs/outbox.md#c-and-d-hit-the-id-limit). |
+| Unavailable or unconfirmed | The processor may have been unavailable or its admission reply may have been lost. Check the original attempt before replaying work. |
+
+A bar counts **requests**. It cannot tell you the UUIDs or number of
+events in a rejected batch. The breakdown uses the same valid samples
+as the chart. **Partial data** means at least one interval was skipped.
+The collector needs only metrics for this view. If Grafana is configured,
+the dialog links to the surrounding range and selects the affected
+pipeline when there is just one.
 
 ### Open the reports behind a spike
 
@@ -358,6 +391,13 @@ is the process start time in Unix seconds. Durations in `seconds` and
 appears in `problem` while `at` remains the last good observation and
 `attempt` advances. The optional `grafana` link appears only after a
 successful live sample when `-grafana` is configured.
+
+When the selected range has refused or unconfirmed batches,
+`/api/state` includes `barPeriod` in milliseconds and an `intake`
+array. Each row gives one `pipeline`, its bar's inclusive end time
+`through` and counts for `queueFull`, `limitRejected` and `unavailable`.
+The newest bar ends at the last valid sample. Quiet ranges omit both
+fields.
 
 With `-compare-reports`, `/api/state` includes the second reader's
 `comparison` status. A primary row in `/api/reports` can have a `match`

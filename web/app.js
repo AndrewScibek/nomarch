@@ -169,6 +169,8 @@ function activityChart() {
   ]
   const picker = el('select', {id: 'chart-metric', 'aria-label': 'Chart metric', onchange: event => {
     chartMetric = event.target.value
+    history.replaceState(null, '', link(page))
+    updateNavigation()
     render()
   }}, choices.map(([key, name]) => new Option(name, key)))
   picker.value = chartMetric
@@ -185,9 +187,12 @@ function activityChart() {
     ? el('div', 'legend', el('span', 'volume', 'Check-ins/s'), el('span', 'done', 'Completed/s'))
     : el('div', 'legend', el('span', 'count', fmt(valid(s, total)) + ' ' + unit + plural +
       ' · ' + duration(countPeriod(data) / 1000) + ' bars'))
-  const inspect = chartMetric === 'incomplete' && s.seconds > 0 && total > 0 &&
-    data.log.enabled && !data.log.problem && !reportProblem
-  const hint = inspect && el('p', {id: 'inspect-tip'}, 'Select a bar or press Enter to see loss reports for that interval.')
+  const inspect = s.seconds > 0 && total > 0 && (chartMetric === 'incomplete'
+    ? data.log.enabled && !data.log.problem && !reportProblem
+    : chartMetric === 'rejected' && Boolean(data.intake?.length))
+  const hint = inspect && el('p', {id: 'inspect-tip'}, chartMetric === 'rejected'
+    ? 'Select a bar or press Enter to see affected pipelines and reasons.'
+    : 'Select a bar or press Enter to see loss reports for that interval.')
   return card(heading, [graph, hint], legend, 'chart')
 }
 
@@ -232,7 +237,19 @@ function pipelineStatus(s) {
   if (cap && s.tracked > cap) return pill('Check config', 'orange')
   if (cap && s.tracked === cap) return pill('At limit', 'orange')
   if (!s.seconds) return pill('Waiting', 'gray')
-  if (refused(s)) return pill('Check intake', 'orange')
+  if (refused(s)) {
+    const destination = link('overview', s.name, null, range, 'rejected')
+    return el('a', {class: 'pill orange', id: 'intake-' + encodeURIComponent(s.name),
+      href: destination, 'aria-label': 'Check intake for ' + s.name, onclick: event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        // A phone user can be several screens below the chart.
+        if (location.hash === destination) {
+          event.preventDefault()
+          $('plot')?.querySelector('.cursor')?.focus()
+        }
+        window.scrollTo(0, 0)
+      }}, 'Check intake', icon('arrow'))
+  }
   if (s.incomplete) return pill('Losses', 'orange')
   if (!s.added && !s.updated && !s.tracked) return pill('Idle', 'gray')
   return pill('Active', 'teal')
@@ -415,13 +432,13 @@ function showToast(message) {
   showToast.timer = setTimeout(() => { $('toast').textContent = '' }, 2600)
 }
 
-function grafanaURL(pipeline) {
+function grafanaURL(pipeline, interval = reportWindow) {
   const link = new URL(data.grafana)
   if (pipeline) link.searchParams.set('var-pipeline', pipeline)
-  if (reportWindow) {
+  if (interval) {
     // A ten-second bar can be shorter than Grafana's scrape interval.
     // Keep a full window around the incident, bounded by the last sample.
-    const end = Math.min(data.at, reportWindow.to + data.range / 2)
+    const end = Math.min(data.at, interval.to + data.range / 2)
     link.searchParams.set('from', Math.max(0, end - data.range))
     link.searchParams.set('to', end)
   }
@@ -440,6 +457,56 @@ function otherLog(match) {
     el('code', 'mask', match.mask),
     small('Check whether the workers sent this attempt to different instances. Confirm the service order and timestamps on both.'))
   return box
+}
+
+function showDetail(title, body) {
+  $('dialogTitle').textContent = title
+  $('detailBody').replaceChildren(...body)
+  $('detail').showModal()
+  $('detail').scrollTop = 0
+}
+
+function openIntake(interval) {
+  const rows = data.intake.filter(row => row.through === interval.to)
+    .sort((a, b) => refused(b) - refused(a) || a.pipeline.localeCompare(b.pipeline))
+  const reasons = [
+    ['queueFull', 'Queue full', 'The queue rejected the batch. Check for bursts or slow report writes, then retry with backoff.'],
+    ['limitRejected', 'ID limit reached', 'The whole batch was refused. Check the number of new IDs and the tracking window. Completed IDs still use slots.'],
+    ['unavailable', 'Unavailable or unconfirmed', 'The processor was unavailable or its reply was lost. Check the client response and original UUIDs before retrying.'],
+  ]
+  const count = n => fmt(n) + (n === 1 ? ' batch' : ' batches')
+  const timing = intervalLabel(interval)
+  const samples = fmt(interval.samples) + (interval.samples === 1 ? ' sample' : ' samples')
+  const body = [
+    el('div', 'intake-heading', el('strong', '', timing),
+      small(count(interval.count) + ' · ' + samples)),
+  ]
+  if (interval.gaps) body.push(notice('Partial data. Counts include only valid samples.'))
+  if (rows.reduce((total, row) => total + refused(row), 0) !== interval.count) {
+    body.push(notice('The breakdown and chart disagree. Refresh to get a new sample.', 'warn'))
+    showDetail('Intake issues', body)
+    return
+  }
+  const items = rows.map(row => {
+    const inspect = button(rowName(row.pipeline), () => {
+      $('detail').close()
+      navigate('pipelines', row.pipeline)
+    }, 'text-link', 'arrow')
+    const chips = reasons.filter(([key]) => row[key]).map(([key, name]) =>
+      pill(name + ' · ' + fmt(row[key]), 'orange'))
+    return el('li', '', inspect, el('div', 'chips', chips))
+  })
+  body.push(el('ul', {class: 'intake-pipelines', 'aria-label': 'Affected pipelines'}, items))
+  body.push(el('h3', '', 'What to check'))
+  for (const [key, name, tip] of reasons) {
+    if (rows.some(row => row[key])) body.push(el('p', 'intake-tip', el('strong', '', name + '. '), tip))
+  }
+  if (data.grafana) {
+    const pipeline = rows.length === 1 ? rows[0].pipeline : selected
+    body.push(el('a', {class: 'text-link intake-grafana', target: '_blank', rel: 'noopener noreferrer',
+      href: grafanaURL(pipeline, interval)}, 'Open in Grafana', icon('external')))
+  }
+  showDetail('Intake issues', body)
 }
 
 function openReport(r) {
@@ -487,8 +554,7 @@ function openReport(r) {
           'Open in Grafana', icon('external')), inspect))
     } else body.push(inspect)
   }
-  $('detailBody').replaceChildren(...body)
-  $('detail').showModal()
+  showDetail('Loss report', body)
 }
 
 // Use a structural key. Names can include punctuation, repeat in another
@@ -615,16 +681,19 @@ function updateReportList() {
   $('results').replaceChildren(reportTable())
 }
 
-function intervalFilter() {
-  if (!reportWindow) return null
-  const {from, to} = reportWindow
+function intervalLabel({from, to}) {
   const format = new Intl.DateTimeFormat(undefined, {
     year: 'numeric', month: 'short', day: 'numeric', hourCycle: 'h23',
     hour: '2-digit', minute: '2-digit', second: '2-digit',
     fractionalSecondDigits: from % 1000 || to % 1000 ? 3 : undefined,
   })
+  return format.formatRange(from, to)
+}
+
+function intervalFilter() {
+  if (!reportWindow) return null
   return el('section', {class: 'card interval-filter', 'aria-label': 'Report interval'},
-    icon('timer'), el('div', '', el('strong', '', format.formatRange(from, to)),
+    icon('timer'), el('div', '', el('strong', '', intervalLabel(reportWindow)),
       small('Filtered by log time. A scrape can count a loss in a neighboring interval.')),
     button('Show full ' + range, () => navigate('reports'), 'text-link', 'arrow', 'clear-time'))
 }
@@ -782,7 +851,8 @@ function render() {
   }
   $('content').replaceChildren(...contents)
   plot($('plot'), data, cursor, $('inspect-tip') ? interval => {
-    location.hash = link('reports', selected, interval)
+    if (interval.metric === 'rejected') openIntake(interval)
+    else location.hash = link('reports', selected, interval)
   } : null)
   if (focus && $(focus) && $(focus) !== document.activeElement) {
     $(focus).focus({preventScroll: true})
@@ -849,10 +919,13 @@ function schedule() {
   }, Math.max(2000, data?.interval || 3000))
 }
 
-function link(next, pipeline = selected, interval = null) {
+function link(next, pipeline = selected, interval = null, nextRange = range, metric = chartMetric) {
   const params = new URLSearchParams()
   if (pipeline && next !== 'connection') params.set('pipeline', pipeline)
-  if (range !== '15m') params.set('range', range)
+  if (nextRange !== '15m') params.set('range', nextRange)
+  if ((next === 'overview' || next === 'pipelines') && metric !== 'throughput') {
+    params.set('chart', metric === 'rejected' ? 'intake' : 'incomplete')
+  }
   if (interval) {
     params.set('after', interval.from)
     params.set('through', interval.to)
@@ -885,6 +958,10 @@ function route() {
   const options = new URLSearchParams(params)
   const next = Object.hasOwn(titles, section) ? section : 'overview'
   const pipeline = options.get('pipeline') || ''
+  if (next === 'overview' || next === 'pipelines') {
+    const chart = options.get('chart')
+    chartMetric = chart === 'intake' ? 'rejected' : chart === 'incomplete' ? 'incomplete' : 'throughput'
+  }
   const interval = next === 'reports' ? parseInterval(options) : null
   const intervalChanged = interval?.from !== reportWindow?.from || interval?.to !== reportWindow?.to
   if (next !== 'reports' || pipeline !== selected) {
@@ -920,16 +997,20 @@ function route() {
   document.title = titles[page] + ' · Nomarch'
   $('title').textContent = titles[page]
   $('pipelineWrap').hidden = page === 'connection'
+  updateNavigation()
+  document.querySelectorAll('[data-range]').forEach(button => {
+    button.setAttribute('aria-pressed', !reportWindow && button.dataset.range === range)
+  })
+  load()
+}
+
+function updateNavigation() {
   document.querySelectorAll('nav a').forEach(a => {
     const key = a.hash.slice(1).split('?')[0]
     a.href = link(key)
     if (page === key) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   })
-  document.querySelectorAll('[data-range]').forEach(button => {
-    button.setAttribute('aria-pressed', !reportWindow && button.dataset.range === range)
-  })
-  load()
 }
 
 function theme(name) {
@@ -944,10 +1025,7 @@ $('pipeline').onchange = event => navigate(page, event.target.value, reportWindo
 $('ranges').onclick = event => {
   const value = event.target.dataset.range
   if (!value || (value === range && !reportWindow)) return
-  const params = new URLSearchParams()
-  if (selected) params.set('pipeline', selected)
-  params.set('range', value)
-  location.hash = page + '?' + params
+  location.hash = link(page, selected, null, value)
 }
 $('pause').onclick = () => {
   paused = !paused

@@ -316,6 +316,7 @@ function quietState(demo) {
     key, typeof value === 'number' && key !== 'seconds' ? 0 : value,
   ]))
   return {...demo, demo: false, log: {enabled: false, partial: false, count: 0}, gaps: 0,
+    intake: undefined, barPeriod: undefined,
     summary: {...idle(demo.summary), p95: null, above: false}, lifetime: {...idle(demo.lifetime), added: 137},
     pipelines: demo.pipelines.map(row => ({...idle(row), p95: null, above: false})),
     points: demo.points.map(({at}) => ({at, rate: 0, completeRate: 0, incomplete: 0, rejected: 0})),
@@ -396,6 +397,63 @@ async function checkActivityBars(browser, origin, problems, demo) {
   await page.context().close()
 }
 
+async function checkIntake(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  const end = Math.floor(demo.at / 30000) * 30000
+  state.at = end + 125
+  state.gaps = 1
+  state.barPeriod = 30000
+  state.grafana = 'https://grafana.example.invalid/d/test?var-job=demo'
+  Object.assign(state.summary, {queueFull: 3, limitRejected: 2, unavailable: 1})
+  state.points = [
+    [-30000, 0], [-25000, 50, true], [-15000, 2], [0, 3], [125, 1],
+  ].map(([offset, rejected, gap]) => ({at: end + offset, rejected, gap, incomplete: 0, rate: 0, completeRate: 0}))
+  const odd = 'orders δ & <orders> / ' + 'a'.repeat(75)
+  state.pipelines[0] = {...state.pipelines[0], name: odd}
+  state.intake = [
+    {through: end, pipeline: release, queueFull: 0, limitRejected: 2, unavailable: 0},
+    {through: end, pipeline: odd, queueFull: 3, limitRejected: 0, unavailable: 0},
+    {through: state.at, pipeline: release, queueFull: 0, limitRejected: 0, unavailable: 1},
+  ]
+  const {page, hits} = await openPage(browser, origin, problems, {width: 320, height: 800}, {state, touch: true})
+  await page.goto(origin + '/#overview?chart=intake')
+  const slider = page.getByRole('slider')
+  const dialog = page.getByRole('dialog', {name: 'Intake issues'})
+  const picker = page.locator('#chart-metric')
+  assert.equal(await picker.inputValue(), 'rejected')
+  await slider.press('Home')
+  await slider.press('Enter')
+  assert.equal(await dialog.count(), 0)
+  await slider.press('ArrowRight')
+  await slider.press('Enter')
+  await dialog.getByText(/Partial data/).waitFor()
+  assert.deepEqual(await dialog.locator('li .name').allTextContents(), [odd, release])
+  assert.deepEqual(await dialog.locator('.pill').allTextContents(), ['Queue full · 3', 'ID limit reached · 2'])
+  assert.equal(await dialog.locator('orders').count(), 0)
+  assert.equal(await dialog.evaluate(d => d.scrollWidth), await dialog.evaluate(d => d.clientWidth))
+  assert.equal(await dialog.locator('.intake-tip').count(), 2)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state: 'hidden'})
+  assert.equal(await page.evaluate(() => document.activeElement.className.includes('cursor')), true)
+  const bar = await page.locator('.plot .bar').last().boundingBox()
+  await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + 2)
+  await dialog.getByText('Unavailable or unconfirmed · 1', {exact: true}).waitFor()
+  assert.match(await dialog.innerText(), /1 batch · 1 sample/)
+  assert.match(await dialog.innerText(), /\.125/)
+  const link = new URL(await dialog.getByRole('link', {name: 'Open in Grafana'}).getAttribute('href'))
+  assert.equal(link.searchParams.get('var-pipeline'), release)
+  assert.equal(link.searchParams.get('to'), String(state.at))
+  assert.equal(link.searchParams.get('from'), String(state.at - state.range))
+  await dialog.getByRole('button', {name: release}).tap()
+  await page.getByRole('heading', {name: 'Batch processing'}).waitFor()
+  assert.match(page.url(), /#pipelines\?pipeline=release-candidate&chart=intake$/)
+  assert.equal(await picker.inputValue(), 'rejected')
+  await page.reload()
+  assert.equal(await picker.inputValue(), 'rejected')
+  assert(!hits.includes('/api/reports'), 'Intake inspection requires metrics only')
+  await page.context().close()
+}
+
 async function checkReportInterval(browser, origin, problems, demo) {
   const end = Math.floor(demo.at / 30000) * 30000
   const state = quietState(demo)
@@ -424,7 +482,7 @@ async function checkReportInterval(browser, origin, problems, demo) {
   await slider.press('Enter')
   await slider.press('ArrowRight')
   await slider.press('Enter')
-  assert.equal(page.url(), base)
+  assert.equal(page.url(), base + '&chart=incomplete')
   await slider.press('End')
   await slider.press('ArrowLeft')
   assert.match(await slider.getAttribute('aria-valuetext'), /Partial data/)
@@ -445,6 +503,7 @@ async function checkReportInterval(browser, origin, problems, demo) {
   await clear.waitFor()
   await page.goBack()
   await picker.waitFor()
+  assert.equal(await picker.inputValue(), 'incomplete')
   const edge = await page.locator('.plot .bar').last().boundingBox()
   await page.touchscreen.tap(edge.x + edge.width / 2, edge.y + 5)
   await clear.waitFor()
@@ -693,10 +752,11 @@ async function main() {
     await mobile.context().close()
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
+    await checkIntake(browser, origin, problems, demo)
     await checkReportInterval(browser, origin, problems, demo)
     await checkTwoLogs(browser, origin, problems, demo)
     await checkMapEdges(browser, origin, problems, demo)
-    console.log('Mobile reports, two-log matching, combinations, capacity, service maps, cycles, merges and configuration mismatch passed')
+    console.log('Mobile reports, intake causes, chart links, two-log matching, combinations, capacity, service maps and configuration mismatch passed')
 
     const fixture = quietState(demo)
     const {page: quiet, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, {state: fixture})

@@ -75,27 +75,62 @@ type Point struct {
 	Gap          bool    `json:"gap,omitempty"`
 }
 
+// Store only affected pipelines. A sustained refusal costs at most one
+// row per pipeline per visible bar, even at the fastest polling rate.
+type IntakeRow struct {
+	Through       int64  `json:"through"`
+	Pipeline      string `json:"pipeline"`
+	QueueFull     uint64 `json:"queueFull"`
+	LimitRejected uint64 `json:"limitRejected"`
+	Unavailable   uint64 `json:"unavailable"`
+}
+
 type View struct {
-	Demo       bool     `json:"demo"`
-	At         int64    `json:"at"`
-	Attempt    int64    `json:"attempt"`
-	Interval   int64    `json:"interval"`
-	Range      int64    `json:"range"`
-	Problem    string   `json:"problem,omitempty"`
-	Version    string   `json:"version"`
-	Grafana    string   `json:"grafana,omitempty"`
-	Configured int      `json:"configured,omitempty"`
-	Cores      *float64 `json:"cores"`
-	RSS        *uint64  `json:"rss"`
-	Started    float64  `json:"started"`
-	Pipelines  []Row    `json:"pipelines"`
-	Selected   string   `json:"selected"`
-	Summary    Stats    `json:"summary"`
-	Lifetime   Counters `json:"lifetime"`
-	Points     []Point  `json:"points"`
-	Gaps       int      `json:"gaps"`
-	Log        LogInfo  `json:"log"`
-	Comparison *LogInfo `json:"comparison,omitempty"`
+	Demo       bool        `json:"demo"`
+	At         int64       `json:"at"`
+	Attempt    int64       `json:"attempt"`
+	Interval   int64       `json:"interval"`
+	Range      int64       `json:"range"`
+	Problem    string      `json:"problem,omitempty"`
+	Version    string      `json:"version"`
+	Grafana    string      `json:"grafana,omitempty"`
+	Configured int         `json:"configured,omitempty"`
+	Cores      *float64    `json:"cores"`
+	RSS        *uint64     `json:"rss"`
+	Started    float64     `json:"started"`
+	Pipelines  []Row       `json:"pipelines"`
+	Selected   string      `json:"selected"`
+	Summary    Stats       `json:"summary"`
+	Lifetime   Counters    `json:"lifetime"`
+	Points     []Point     `json:"points"`
+	BarPeriod  int64       `json:"barPeriod,omitempty"`
+	Intake     []IntakeRow `json:"intake,omitempty"`
+	Gaps       int         `json:"gaps"`
+	Log        LogInfo     `json:"log"`
+	Comparison *LogInfo    `json:"comparison,omitempty"`
+}
+
+// Use the same right-closed intervals as the chart. A sample on a clock
+// boundary belongs to the interval ending there. Clip the newest bar.
+func (v *View) addIntake(at int64, changes []IntakeRow, positions map[string]int) {
+	through := at - at%v.BarPeriod
+	if through < at {
+		through += v.BarPeriod
+	}
+	through = min(v.At, through)
+	for _, change := range changes {
+		index, ok := positions[change.Pipeline]
+		if !ok || v.Intake[index].Through != through {
+			change.Through = through
+			positions[change.Pipeline] = len(v.Intake)
+			v.Intake = append(v.Intake, change)
+			continue
+		}
+		row := &v.Intake[index]
+		row.QueueFull += change.QueueFull
+		row.LimitRejected += change.LimitRejected
+		row.Unavailable += change.Unavailable
+	}
 }
 
 func (a Counters) since(b Counters) (Counters, bool) {
@@ -234,6 +269,8 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	// pipeline can invalidate the interval, including the last one visited.
 	buckets := make([]uint64, len(bounds))
 	v.Summary.hist = make([]uint64, len(bounds))
+	var intake []IntakeRow
+	var positions map[string]int
 	for i := 1; i < len(entries); i++ {
 		a, b := entries[i-1], entries[i]
 		elapsed := b.At.Sub(a.At)
@@ -246,6 +283,7 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 		// Discard an entire aggregate interval if a pipeline restarted.
 		// A partial sum would look like a sudden drop in traffic.
 		clear(buckets)
+		intake = intake[:0]
 		combined := Stats{hist: buckets}
 		for j := range v.Pipelines {
 			row := &v.Pipelines[j]
@@ -271,6 +309,10 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			if include && !point.Gap {
 				combined.Counters.add(delta)
 				combined.addBatch(now.Batch, prev.Batch)
+				if delta.refused() != 0 {
+					intake = append(intake, IntakeRow{Pipeline: row.Name, QueueFull: delta.QueueFull,
+						LimitRejected: delta.LimitRejected, Unavailable: delta.Unavailable})
+				}
 			}
 		}
 		if point.Gap {
@@ -286,6 +328,13 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			point.CompleteRate = float64(combined.Completed) / elapsed.Seconds()
 			point.Incomplete = combined.Incomplete
 			point.Rejected = combined.refused()
+			if len(intake) > 0 {
+				if positions == nil {
+					positions = make(map[string]int)
+					v.BarPeriod = max(1000, (v.Interval+999)/1000*1000, v.Range/30)
+				}
+				v.addIntake(point.Time, intake, positions)
+			}
 		}
 		v.Points = append(v.Points, point)
 	}

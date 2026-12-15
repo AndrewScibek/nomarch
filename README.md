@@ -37,6 +37,9 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   chart or focus it and press the arrow keys. Use Home and End to jump.
   Select an **Incomplete IDs** bar to [inspect reports from those
   seconds](docs/operations.md#open-the-reports-behind-a-spike).
+  Select an [Intake issues bar](docs/operations.md#explain-a-refused-batch)
+  to see which pipelines had a full queue, hit an ID limit or lacked
+  an admission decision. This works with metrics alone.
   Without a report file, the panel beside the chart shows totals since
   Nomarch started. Pick a pipeline to narrow those totals.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
@@ -50,8 +53,9 @@ The check starts a temporary Nomarch instance and a matching dashboard.
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
   memory, server totals and the report reader's status.
 
-The pipeline, time range and any pinned interval are in the URL fragment. Search terms and
-individual IDs stay out of the address. Pause holds automatic updates in
+The URL fragment keeps the pipeline, time range, chart selection and
+any pinned report interval. Search terms and individual IDs stay out of
+the address. Pause holds automatic updates in
 one tab. The collector continues sampling.
 
 ## Connect a running Nomarch

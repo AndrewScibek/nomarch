@@ -24,7 +24,7 @@ function ceiling(n) {
 // Keep the columns on fixed clock boundaries as the range advances.
 // Assign a delta to the end of its sample interval, like History.view.
 export function countPeriod(data) {
-  return Math.max(Math.ceil(data.interval / 1000) * 1000, data.range / 30)
+  return data.barPeriod || Math.max(Math.ceil(data.interval / 1000) * 1000, data.range / 30)
 }
 
 function countBars(data, metric) {

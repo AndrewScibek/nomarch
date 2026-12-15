@@ -206,6 +206,19 @@ func (d *Demo) Read(_ context.Context, at time.Time) (*Reading, error) {
 		p.Updated += updates
 		p.Tracked += added
 		p.Queued = min(added, uint64(math.Max(0, math.Floor(2*math.Sin(phase/3+shift)+surge*8))))
+		// A short backlog can fill a queue and drain between scrapes.
+		// The rejected requests never enter the active ID window.
+		elapsed := time.Duration(d.tick) * d.step
+		if elapsed/(4*time.Minute) != (elapsed-d.step)/(4*time.Minute) {
+			switch s.name {
+			case "webhook-delivery":
+				p.QueueFull += 3
+			case "catalog-change":
+				if elapsed/(8*time.Minute) != (elapsed-d.step)/(8*time.Minute) {
+					p.QueueFull++
+				}
+			}
+		}
 		demoBatches(&p.Batch, (added+updates+63)/64)
 		r.Pipelines[s.name] = &p
 		d.latest[s.name] = &p

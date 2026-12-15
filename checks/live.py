@@ -114,6 +114,25 @@ def check(state, pipelines, reports, expected, show_limit):
         for name, count in counts.items():
             if row[name] != count:
                 raise RuntimeError(f"{row['name']} expected {name}={count}, saw {row[name]}")
+    details = state.get("intake", [])
+    if show_limit:
+        if (len(details) != len(rows) or {row["pipeline"] for row in details} != set(rows)
+                or sum(point["rejected"] for point in state["points"]) != len(rows)):
+            raise RuntimeError("Expected one refused batch in the chart for every pipeline")
+        period = state["barPeriod"]
+        expected_by_time = {}
+        for point in state["points"]:
+            if point["rejected"]:
+                through = min(state["at"], ((point["at"] + period - 1) // period) * period)
+                expected_by_time[through] = expected_by_time.get(through, 0) + point["rejected"]
+        for row in details:
+            if row["limitRejected"] != 1 or row["queueFull"] or row["unavailable"]:
+                raise RuntimeError(f"Wrong intake reason for {row['pipeline']}")
+            expected_by_time[row["through"]] -= 1
+        if any(expected_by_time.values()):
+            raise RuntimeError("The intake details disagree with the chart")
+    elif details:
+        raise RuntimeError("Unexpected intake failures")
     actual = []
     for report in reports:
         if not state["at"] - state["range"] < report["at"] <= state["at"]:

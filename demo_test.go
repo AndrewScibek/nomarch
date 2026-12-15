@@ -79,8 +79,12 @@ func checkDemoTotals(t *testing.T, h *History, d *Demo, log *ReportLog) {
 		}
 		if p.Expired+p.Tracked != p.Added || p.Completed+p.Incomplete > p.Added ||
 			p.Added-(p.Completed+p.Incomplete) > p.Tracked || p.Incomplete > p.Expired ||
-			p.Suppressed != 0 || p.refused() != 0 {
+			p.Suppressed != 0 || p.LimitRejected != 0 || p.Unavailable != 0 {
 			t.Errorf("%s inconsistent lifetime counts: %+v, tracked=%d", name, p.Counters, p.Tracked)
+		}
+
+		if (p.QueueFull > 0) != (name == "webhook-delivery" || name == "catalog-change") {
+			t.Errorf("%s unexpected queue refusals: %d", name, p.QueueFull)
 		}
 
 		// The last sample at or before the deadline marks the cumulative
@@ -154,6 +158,13 @@ func checkDemoRanges(t *testing.T, h *History, d *Demo, log *ReportLog, now time
 			allLosses += counts[name]
 		}
 		all := h.view(window, "", d.config)
+		var refused uint64
+		for _, row := range all.Intake {
+			refused += row.QueueFull
+		}
+		if refused == 0 || refused != all.Summary.refused() {
+			t.Errorf("demo intake bars at %s sum to %d, expected %d", window, refused, all.Summary.refused())
+		}
 		if all.Gaps != 0 || all.Summary.Counters != aggregate || all.Summary.Incomplete != allLosses {
 			t.Errorf("%s at %s aggregate gaps=%d incomplete=%d, want %d log reports and per-pipeline totals %+v",
 				window, now.Format(time.RFC3339), all.Gaps, all.Summary.Incomplete, allLosses, aggregate)

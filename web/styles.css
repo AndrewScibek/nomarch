@@ -190,6 +190,8 @@ circle.ring {stroke:var(--panel);stroke-width:2}
 table {border-spacing:0;border-collapse:collapse;width:100%;text-align:left;font-size:13px;white-space:nowrap}
 .pipelines {text-align:right}
 .pipelines th:nth-child(-n+2),.pipelines td.state {text-align:left}
+.state a.pill:hover {text-decoration:underline}
+.state a.pill .icon {width:14px;height:14px}
 th,td {padding:12px 15px;border-top:1px solid var(--faint)}
 th:first-child,td:first-child {padding-left:21px}
 th:last-child,td:last-child {padding-right:21px}
@@ -319,6 +321,16 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
 .report-actions {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:13px}
 #detailBody .services {padding:0}
 #detailBody .subhead {margin:0}
+.intake-heading {display:grid;gap:3px}
+.intake-pipelines {list-style:none;padding:0;margin:0;border-block:1px solid var(--border)}
+.intake-pipelines li {padding:7px 0 15px}
+.intake-pipelines li+li {border-top:1px solid var(--faint)}
+.intake-pipelines .text-link {min-height:40px;max-width:100%;text-align:left}
+.intake-pipelines .name {white-space:normal;overflow-wrap:anywhere}
+.intake-pipelines .icon {flex:none}
+.intake-tip {color:var(--muted);font-size:13px;line-height:1.55}
+.intake-tip strong {color:var(--ink)}
+.intake-grafana {justify-self:start;min-height:40px}
 .chips {gap:7px;flex-wrap:wrap}
 #toast:not(:empty) {position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 16px;background:var(--ink);color:var(--panel);border-radius:8px;box-shadow:var(--shadow);z-index:4}
 @media (min-width:1650px) {
