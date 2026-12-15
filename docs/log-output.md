@@ -73,6 +73,13 @@ and spaces plus two brackets bring the list alone to **190,000 bytes**,
 before the log prefix and tags. Retrying an identical tagged batch can
 print the entire list again even when all its IDs already completed.
 
+In [a 360-process comparison](benchmarks/log-output/README.md), 100
+tagged requests for 250,000 successful IDs produced 19,009,300 bytes
+of batch lines and 39,750,000 bytes of completion lines. Turning off
+only metadata kept all the searchable success reports. Turning off
+both settings still kept every loss report. The CPU cost fell, while
+the HTTP acceptance rate varied across runs.
+
 When metadata logging is off, the HTTP worker validates the tags, then
 drops them before the batch enters the queue. A malformed `meta` still
 gets a `400` response, and tags still count against the 512 KiB body
