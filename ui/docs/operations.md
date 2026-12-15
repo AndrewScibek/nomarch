@@ -24,8 +24,9 @@ reading metrics. It rejects redirects, invalid responses and incomplete
 scrapes. Browser refreshes read a snapshot from the UI. They never cause
 additional requests to Nomarch.
 
-See [refresh costs](performance.md) for the time and allocation
-measurements behind the five-minute, fifteen-minute and one-hour views.
+When the pipeline bytes match, the [collector](collector.md) reuses
+their decoded values and still checks the current process metrics.
+See [refresh costs](performance.md) for the work each browser tab adds.
 
 ## Startup options
 

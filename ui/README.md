@@ -132,8 +132,10 @@ against 36 webhook observations and one missing alert.
 The [capacity check](docs/walkthrough.md#compare-three-tracking-windows)
 compares a full rollout window, a signup pipeline with spare slots and
 an uncapped GitHub Actions pipeline.
-The [refresh benchmarks](docs/performance.md) measure the work behind
-each time range. The [report benchmarks](docs/report-reader.md) measure
+The [collector benchmarks](docs/collector.md) compare quiet and busy
+polls across 2, 32 and 128 pipelines. The [refresh benchmarks](docs/performance.md)
+measure the work behind each time range. The
+[report benchmarks](docs/report-reader.md) measure
 cached log reads and the cost of retaining the latest 500 losses.
 Rebuild after editing `web/`. Follow the
 [manual checks](docs/walkthrough.md#check-the-dashboard) or run the

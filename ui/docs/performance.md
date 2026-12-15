@@ -2,7 +2,9 @@
 
 [Quick start](../README.md) · [Local endpoints](operations.md#local-endpoints) · [Latest trial data](benchmarks/intervals.csv) · [Reading loss reports](report-reader.md)
 
-The latest [history comparison](intervals.md) measures how much
+[Reading a scrape](collector.md) and serving a browser tab are two
+different costs. One collector polls Nomarch even with no open tabs.
+The [history comparison](intervals.md) measures how much
 work the collector can share across browser tabs. In the eight-pipeline
 demo, one-hour requests took **167 µs with charts** and **29 µs for
 summaries**. The collector spent about 0.30 µs more per sample.
