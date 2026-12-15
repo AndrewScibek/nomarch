@@ -67,8 +67,9 @@ See [the failure investigation](../performance.md#why-the-verifier-checks-ids).
 | `start` | Intermediate build `2789bc7` |
 | `optimized` | Optimized release code `f984f3b`, merged in `7a88585` |
 
-The labels are fixed for this comparison. In particular, `master` means
-the earlier build, even when the current branch advances. All source
+The labels are fixed for this comparison. The build script still names
+the `83d0e54` executable `master`. A checkout of `main` uses that same
+name when replaying the old CSV files. All source
 came from local Git objects. A fresh clone can use `7a88585` to build
 the optimized binary. Only a test file changed between `f984f3b` and
 the merged release sources. The build script skips the optional

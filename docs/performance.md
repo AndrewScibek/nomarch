@@ -192,6 +192,8 @@ from local Git objects. The disposable upstream copy changes only its
 fixed bind address to honor `NOMARCH_BIND`. The optimized binary comes
 from the current checkout's HEAD. Use `7a88585` for the measured release
 code, which also includes a later concurrency test.
+In `bins`, `master` is the [name of the measured executable](benchmarks/README.md#builds).
+Run the commands from `main` to compare its current code.
 
 ```bash
 work=$(mktemp -d)
