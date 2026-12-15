@@ -161,6 +161,33 @@ func demoBatches(h *Histogram, batches uint64) {
 	h.Count += batches
 }
 
+// Each request names one service. Model a short period of smaller webhook
+// requests without changing the number of events the workers observe.
+func (s scenario) observations(added uint64, loss *Report, elapsed time.Duration) (updates, batches uint64) {
+	size := uint64(64)
+	if s.name == "webhook-delivery" && elapsed%(8*time.Minute) >= 6*time.Minute {
+		size = 8
+	}
+	var checkins uint64
+	for i, step := range s.steps {
+		count := added
+		if i == 0 {
+			count += added / 30 // Retries at the first service.
+		}
+		if loss != nil && slices.Contains(loss.Missing, step) {
+			count--
+		}
+		checkins += count
+		batches += (count + size - 1) / size
+	}
+	if loss != nil && s.name == "tenant-onboarding" {
+		// The optional welcome message uses its own service and request.
+		checkins++
+		batches++
+	}
+	return checkins - added, batches
+}
+
 func (d *Demo) Read(_ context.Context, at time.Time) (*Reading, error) {
 	d.tick++
 	phase := float64(d.tick) * d.step.Seconds() / 5
@@ -193,22 +220,18 @@ func (d *Demo) Read(_ context.Context, at time.Time) (*Reading, error) {
 			added = max(added, 1)
 		}
 		*slot = demoBatch{added: added, loss: loss}
-		updates := added*uint64(len(s.steps)-1) + added/30
+		elapsed := time.Duration(d.tick) * d.step
+		updates, batches := s.observations(added, loss, elapsed)
 		p.Added += added
 		p.Completed += added
 		if loss != nil {
 			p.Completed--
-			updates -= uint64(len(loss.Missing))
-			if s.name == "tenant-onboarding" {
-				updates++
-			}
 		}
 		p.Updated += updates
 		p.Tracked += added
 		p.Queued = min(added, uint64(math.Max(0, math.Floor(2*math.Sin(phase/3+shift)+surge*8))))
 		// A short backlog can fill a queue and drain between scrapes.
 		// The rejected requests never enter the active ID window.
-		elapsed := time.Duration(d.tick) * d.step
 		if elapsed/(4*time.Minute) != (elapsed-d.step)/(4*time.Minute) {
 			switch s.name {
 			case "webhook-delivery":
@@ -219,7 +242,7 @@ func (d *Demo) Read(_ context.Context, at time.Time) (*Reading, error) {
 				}
 			}
 		}
-		demoBatches(&p.Batch, (added+updates+63)/64)
+		demoBatches(&p.Batch, batches)
 		r.Pipelines[s.name] = &p
 		d.latest[s.name] = &p
 	}

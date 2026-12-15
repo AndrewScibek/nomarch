@@ -38,8 +38,17 @@ function countBars(data, metric) {
     const bar = bars.at(-1)
     if (p.gap) bar.gaps++
     else {
-      bar.count += p[metric]
+      if (metric !== 'batches') bar.count += p[metric]
       bar.samples++
+    }
+  }
+  if (metric === 'batches') {
+    const sizes = new Map(data.batchBars?.map(row => [row.through, row]))
+    for (const bar of bars) {
+      const row = sizes.get(bar.to)
+      bar.batches = row?.batches || 0
+      bar.checkins = row?.checkins || 0
+      bar.count = bar.batches ? bar.checkins / bar.batches : null
     }
   }
   return bars
@@ -48,13 +57,20 @@ function countBars(data, metric) {
 function describe(p) {
   if (p.metric) {
     // A range edge can include just a fraction of the first or last second.
-    const format = p.to - p.from < 1000 ? precise : full
+    const format = p.from % 1000 || p.to % 1000 ? precise : full
     const title = format.format(p.from) + ' – ' + format.format(p.to)
     if (!p.samples) return title + '\nSample gap'
+    const samples = p.samples + (p.samples === 1 ? ' sample' : ' samples') + (p.gaps ? ' · Partial data' : '')
+    if (p.metric === 'batches') {
+      if (!p.batches) return [title, 'No processed batches', samples].join('\n')
+      const totals = rateLabel.format(p.checkins) + (p.checkins === 1 ? ' check-in' : ' check-ins') +
+        ' in ' + rateLabel.format(p.batches) + (p.batches === 1 ? ' batch' : ' batches')
+      const mean = rateLabel.format(p.count) + (p.count === 1 ? ' check-in/batch' : ' check-ins/batch')
+      return [title, mean, totals, samples].join('\n')
+    }
     const unit = p.metric === 'incomplete' ? 'incomplete ID' + (p.count === 1 ? '' : 's')
       : (p.count === 1 ? 'batch' : 'batches') + ' refused or unconfirmed'
-    return [title, p.count + ' ' + unit, p.samples + (p.samples === 1 ? ' sample' : ' samples') +
-      (p.gaps ? ' · Partial data' : '')].join('\n')
+    return [title, p.count + ' ' + unit, samples].join('\n')
   }
   if (p.gap) return full.format(p.at) + ' · Sample gap'
   return [
@@ -109,7 +125,7 @@ function track(root, points, left, right, x, y, chart, previous, inspect) {
     for (const [j, key] of keys.entries()) {
       dots[j].setAttribute('cx', at)
       dots[j].setAttribute('cy', y(p[key]))
-      dots[j].setAttribute('visibility', p.gap || p.samples === 0 ? 'hidden' : 'visible')
+      dots[j].setAttribute('visibility', p.gap || p.samples === 0 || p[key] == null ? 'hidden' : 'visible')
     }
     label.textContent = describe(p)
     cursor.classList.toggle('inspectable', Boolean(inspect && p.count))
@@ -140,7 +156,15 @@ function track(root, points, left, right, x, y, chart, previous, inspect) {
     event.preventDefault()
     select(targets[event.key])
   }
-  cursor.onpointerleave = hide
+  // Releasing a touch sends pointerleave immediately. Keep the selected
+  // value visible until another tap, a blur or Escape.
+  cursor.onpointerleave = event => {
+    if (event.pointerType !== 'touch') hide()
+  }
+  cursor.onpointercancel = () => {
+    pressed = -1
+    hide()
+  }
   function columnAt(event) {
     const bounds = root.getBoundingClientRect()
     const pixel = event.clientX - bounds.left
@@ -156,12 +180,10 @@ function track(root, points, left, right, x, y, chart, previous, inspect) {
     pressed = -1
   }
   cursor.onpointerdown = cursor.onpointermove = event => {
+    if (event.type === 'pointerdown') cursor.focus({preventScroll: true})
     if (points[0].metric) {
       const i = columnAt(event)
-      if (event.type === 'pointerdown') {
-        pressed = i
-        cursor.focus({preventScroll: true})
-      }
+      if (event.type === 'pointerdown') pressed = i
       if (i < 0) hide()
       else select(i)
       return
@@ -186,15 +208,16 @@ function track(root, points, left, right, x, y, chart, previous, inspect) {
 function draw(root, data, previous, inspect) {
   const w = root.clientWidth, h = root.clientHeight
   const metric = root.dataset.metric
-  const bars = metric === 'incomplete' || metric === 'rejected'
+  const counts = metric === 'incomplete' || metric === 'rejected'
+  const bars = counts || metric === 'batches'
   const points = bars ? countBars(data, metric) : data.points
   if (!w || !h || !points.length) return
   const top = 11, bottom = h - 29, left = 47, right = w - 9
   const start = data.at - data.range
   const end = data.at
   const peak = Math.max(...points.map(p => bars ? p.count : Math.max(p.rate, p.completeRate)))
-  const divisions = bars ? Math.max(1, Math.min(4, peak)) : 4
-  const maximum = bars ? divisions * Math.max(1, Math.ceil(peak / divisions)) : ceiling(peak)
+  const divisions = counts ? Math.max(1, Math.min(4, peak)) : 4
+  const maximum = counts ? divisions * Math.max(1, Math.ceil(peak / divisions)) : ceiling(peak)
   const x = p => Math.max(left, left + (p.at - start) / (end - start) * (right - left))
   const y = value => bottom - value / maximum * (bottom - top)
   const chart = svg('svg', {width: w, height: h, 'aria-hidden': 'true'})
@@ -225,7 +248,7 @@ function draw(root, data, previous, inspect) {
       p.left = Math.min(right - width, Math.max(left, (x1 + x2 - width) / 2))
       p.right = p.left + width
       if (p.gaps) chart.append(svg('rect', {class: 'partial', x: p.left, y: top, width, height: bottom - top}))
-      if (p.samples) {
+      if (p.samples && p.count != null) {
         const height = p.count ? Math.max(2, bottom - y(p.count)) : 2
         chart.append(svg('rect', {class: p.count ? 'bar count' : 'zero',
           x: p.left, y: bottom - height, width, height, rx: 2}))

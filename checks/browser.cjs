@@ -316,7 +316,7 @@ function quietState(demo) {
     key, typeof value === 'number' && key !== 'seconds' ? 0 : value,
   ]))
   return {...demo, demo: false, log: {enabled: false, partial: false, count: 0}, gaps: 0,
-    intake: undefined, barPeriod: undefined,
+    intake: undefined, batchBars: undefined, barPeriod: undefined,
     summary: {...idle(demo.summary), p95: null, above: false}, lifetime: {...idle(demo.lifetime), added: 137},
     pipelines: demo.pipelines.map(row => ({...idle(row), p95: null, above: false})),
     points: demo.points.map(({at}) => ({at, rate: 0, completeRate: 0, incomplete: 0, rejected: 0})),
@@ -398,7 +398,12 @@ async function checkActivityBars(browser, origin, problems, demo) {
   const end = Math.floor(demo.at / 30000) * 30000
   fixture.at = end
   fixture.gaps = 2
-  Object.assign(fixture.summary, {incomplete: 5, queueFull: 1, limitRejected: 2, unavailable: 3})
+  Object.assign(fixture.summary, {incomplete: 5, queueFull: 1, limitRejected: 2, unavailable: 3,
+    added: 15, updated: 13, batches: 5})
+  fixture.batchBars = [
+    {through: end - 30000, checkins: 11, batches: 2},
+    {through: end, checkins: 17, batches: 3},
+  ]
   // A gap-only interval, a partial interval ending on the boundary
   // and a full interval with three samples. Counters on gap points
   // are deliberately nonzero to catch accidental inclusion.
@@ -448,9 +453,69 @@ async function checkActivityBars(browser, origin, problems, demo) {
   await page.mouse.move(last.x + last.width / 2, last.y)
   await page.locator('.tooltip').waitFor({state: 'visible'})
   assert.match(await slider.getAttribute('aria-valuetext'), /\.000 – .+\.125/)
+  await metric.selectOption('batches')
+  await page.getByText('5.6 check-ins/batch · 30s bars').waitFor()
+  assert.equal(await page.locator('.plot .bar').count(), 2)
+  assert.equal(await page.locator('.plot .partial').count(), 2)
+  assert.equal(await page.locator('.plot .zero').count(), 0)
+  await slider.press('Home')
+  assert.match(await slider.getAttribute('aria-valuetext'), /Sample gap/)
+  await slider.press('ArrowRight')
+  assert.match(await slider.getAttribute('aria-valuetext'), /5.5 check-ins\/batch\n11 check-ins in 2 batches\n1 sample · Partial data/)
+  await slider.press('ArrowRight')
+  assert.match(await slider.getAttribute('aria-valuetext'), /5.667 check-ins\/batch\n17 check-ins in 3 batches/)
+  await slider.press('End')
+  assert.match(await slider.getAttribute('aria-valuetext'), /No processed batches\n1 sample/)
+  assert.equal(await page.locator('.plot .ring').getAttribute('visibility'), 'hidden')
+  assert.match(page.url(), /#overview\?chart=batches$/)
+  await slider.press('Enter')
+  assert.equal(await page.locator('#inspect-tip').count(), 0)
+  await noOverflow(page, 'batch size at 320px')
+  await page.reload()
+  await page.locator('.plot .bar').first().waitFor()
+  assert.equal(await metric.inputValue(), 'batches')
   await metric.selectOption('throughput')
   assert.equal(await page.locator('.plot .partial').count(), 0)
   assert.equal(await slider.getAttribute('aria-valuemax'), '7')
+  await page.context().close()
+}
+
+async function checkBatchTouch(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  const edge = Math.floor(demo.at / 30000) * 30000
+  state.at = edge + 125
+  const first = state.at - state.range + 30000 - 125
+  state.points = [first, edge, state.at].map(at => ({at, rate: 1, completeRate: 1, rejected: 0, incomplete: 0}))
+  state.batchBars = [{through: first, checkins: 52, batches: 13}, {through: edge, checkins: 1, batches: 1}]
+  Object.assign(state.summary, {added: 53, batches: 14})
+  const {page} = await openPage(browser, origin, problems, {width: 320, height: 760}, {state, touch: true})
+  await page.goto(origin + '/#overview?chart=batches')
+  const slider = page.getByRole('slider')
+  const tooltip = page.locator('.tooltip')
+  await slider.scrollIntoViewIfNeeded()
+  const tapBar = async index => {
+    const bar = await page.locator('.plot .bar').nth(index).boundingBox()
+    await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + 2)
+    await tooltip.waitFor({state: 'visible'})
+    assert.equal(await slider.getAttribute('aria-valuetext'), await tooltip.innerText())
+  }
+  await tapBar(0)
+  assert.match(await tooltip.innerText(), /\.125 – .+\.000\n4 check-ins\/batch\n52 check-ins in 13 batches/)
+  const prior = await slider.elementHandle()
+  await loadState(page, '15m', '', () => page.evaluate(() => document.getElementById('refresh').click()))
+  await prior.waitForElementState('hidden')
+  await page.waitForFunction(() => document.activeElement.classList.contains('cursor') &&
+    document.querySelector('.tooltip')?.textContent.includes('52 check-ins'))
+  assert.equal(await tooltip.isVisible(), true)
+  await tapBar(1)
+  assert.match(await tooltip.innerText(), /\n1 check-in in 1 batch\n/)
+  await page.locator('.legend').tap()
+  await tooltip.waitFor({state: 'hidden'})
+  await slider.scrollIntoViewIfNeeded()
+  await tapBar(0)
+  await slider.press('Escape')
+  await tooltip.waitFor({state: 'hidden'})
+  await noOverflow(page, 'touch batch size interval')
   await page.context().close()
 }
 
@@ -846,6 +911,13 @@ async function main() {
     await rows.first().waitFor()
     assert.equal(await rows.count(), 1)
     assert.equal(await rows.first().getByRole('rowheader').innerText(), pipeline)
+    await loadState(page, '5m', pipeline, () => rows.first().getByRole('button').click())
+    const latest = await loadState(page, '5m', pipeline, () => page.locator('#batch-history').click())
+    await page.locator('.plot .bar').first().waitFor()
+    assert.equal(await page.locator('#chart-metric').inputValue(), 'batches')
+    assert.equal(new URLSearchParams(page.url().split('?')[1]).get('pipeline'), pipeline)
+    assert.equal(latest.batchBars.reduce((sum, row) => sum + row.batches, 0), latest.summary.batches)
+    assert.equal(latest.batchBars.reduce((sum, row) => sum + row.checkins, 0), latest.summary.added + latest.summary.updated)
     await loadState(page, '5m', pipeline, () => page.getByRole('button', {name: 'Resume automatic updates'}).click())
     await page.waitForResponse(r => isState(r, '5m', pipeline))
     await page.context().close()
@@ -864,6 +936,7 @@ async function main() {
     console.log('Batch lifetime and interval means, sparse rates, idle rows, mobile sorting and deep links passed')
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
+    await checkBatchTouch(browser, origin, problems, demo)
     await checkIntake(browser, origin, problems, demo)
     await checkReportInterval(browser, origin, problems, demo)
     await checkTwoLogs(browser, origin, problems, demo)
@@ -879,6 +952,10 @@ async function main() {
     assert.equal(await quiet.locator('#grafana').getAttribute('href'), null)
     assert.equal(await quiet.locator('#grafana').isVisible(), false)
     assert.equal(await quiet.locator('.totals dd').first().innerText(), '137')
+    await quiet.locator('#chart-metric').selectOption('batches')
+    await quiet.getByText('No processed batches', {exact: true}).waitFor()
+    assert.equal(await quiet.locator('.bar,.zero').count(), 0)
+    await quiet.locator('#chart-metric').selectOption('throughput')
     await checkReordering(quiet, fixture)
     await checkLowTraffic(quiet, fixture)
     await quiet.getByRole('link', {name: 'Loss reports'}).click()

@@ -188,6 +188,10 @@ def check_batches(target, address, log):
         for name, value in expected.items():
             if item[name] != value:
                 raise RuntimeError(f"Expected {name}={value}, saw {item[name]}")
+    bars = state.get("batchBars", [])
+    if (sum(bar["checkins"] for bar in bars) != 36 or sum(bar["batches"] for bar in bars) != 12
+            or any(bar["through"] > state["at"] for bar in bars)):
+        raise RuntimeError("Expected chart columns to match the observed batches and check-ins")
     reports = get(address, "/api/reports")
     if (len(reports) != 1 or reports[0]["id"] != attempts[-1]
             or reports[0]["pipeline"] != PIPELINE or reports[0]["missing"] != ["effect-committed"]):

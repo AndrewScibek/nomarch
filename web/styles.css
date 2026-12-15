@@ -140,7 +140,8 @@ select option {background:var(--panel)}
 .legend span {display:flex;align-items:center;gap:6px;white-space:nowrap}
 .legend span:before {content:"";width:14px;height:3px;background:var(--accent-line);border-radius:3px}
 .legend .done:before {background:var(--indigo-line)}
-.legend .count:before {background:var(--warning);width:8px;height:10px;border-radius:2px}
+.legend .count:before,.legend .size:before {width:8px;height:10px;border-radius:2px}
+.legend .count:before {background:var(--warning)}
 .chart,.recent {display:flex;flex-direction:column}
 .chart .card-head {flex-wrap:wrap}
 .chart-choice {display:flex;align-items:center;position:relative;width:fit-content}
@@ -164,6 +165,7 @@ select option {background:var(--panel)}
 circle.rate {fill:var(--accent-line)}
 circle.completeRate {fill:var(--indigo-line)}
 .plot .count {fill:var(--warning)}
+.plot[data-metric=batches] .count {fill:var(--accent-line)}
 .plot .bar {opacity:.85}
 .plot .zero {fill:var(--border)}
 .plot .partial {fill:var(--muted);fill-opacity:.08;stroke:var(--muted);stroke-width:1;stroke-dasharray:3 4}

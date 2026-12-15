@@ -90,6 +90,14 @@ type Totals struct {
 	Batches uint64 `json:"batches"`
 }
 
+// Keep the numerator and denominator together so unequal requests have
+// the right weight. At most 31 clock-aligned columns intersect a range.
+type BatchBar struct {
+	Through  int64  `json:"through"`
+	Checkins uint64 `json:"checkins"`
+	Batches  uint64 `json:"batches"`
+}
+
 type View struct {
 	Demo       bool        `json:"demo"`
 	At         int64       `json:"at"`
@@ -109,6 +117,7 @@ type View struct {
 	Lifetime   Totals      `json:"lifetime"`
 	Points     []Point     `json:"points"`
 	BarPeriod  int64       `json:"barPeriod,omitempty"`
+	BatchBars  []BatchBar  `json:"batchBars,omitempty"`
 	Intake     []IntakeRow `json:"intake,omitempty"`
 	Gaps       int         `json:"gaps"`
 	Log        LogInfo     `json:"log"`
@@ -117,12 +126,32 @@ type View struct {
 
 // Use the same right-closed intervals as the chart. A sample on a clock
 // boundary belongs to the interval ending there. Clip the newest bar.
-func (v *View) addIntake(at int64, changes []IntakeRow, positions map[string]int) {
+func (v *View) barEnd(at int64) int64 {
+	if v.BarPeriod == 0 {
+		v.BarPeriod = max(1000, (v.Interval+999)/1000*1000, v.Range/30)
+	}
 	through := at - at%v.BarPeriod
 	if through < at {
 		through += v.BarPeriod
 	}
-	through = min(v.At, through)
+	return min(v.At, through)
+}
+
+func (v *View) addBatches(at int64, checkins, batches uint64) {
+	if v.BatchBars == nil {
+		v.BatchBars = make([]BatchBar, 0, min(31, cap(v.Points)))
+	}
+	n := len(v.BatchBars)
+	if n == 0 || at > v.BatchBars[n-1].Through {
+		v.BatchBars = append(v.BatchBars, BatchBar{Through: v.barEnd(at)})
+	}
+	bar := &v.BatchBars[len(v.BatchBars)-1]
+	bar.Checkins += checkins
+	bar.Batches += batches
+}
+
+func (v *View) addIntake(at int64, changes []IntakeRow, positions map[string]int) {
+	through := v.barEnd(at)
 	for _, change := range changes {
 		index, ok := positions[change.Pipeline]
 		if !ok || v.Intake[index].Through != through {
@@ -334,10 +363,12 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			point.CompleteRate = float64(combined.Completed) / elapsed.Seconds()
 			point.Incomplete = combined.Incomplete
 			point.Rejected = combined.refused()
+			if combined.Batches != 0 || combined.checkins() != 0 {
+				v.addBatches(point.Time, combined.checkins(), combined.Batches)
+			}
 			if len(intake) > 0 {
 				if positions == nil {
 					positions = make(map[string]int)
-					v.BarPeriod = max(1000, (v.Interval+999)/1000*1000, v.Range/30)
 				}
 				v.addIntake(point.Time, intake, positions)
 			}

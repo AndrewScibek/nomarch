@@ -46,6 +46,8 @@ The check starts a temporary Nomarch instance and a matching dashboard.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
   and processing latency. Switch to [**Batches**](docs/operations.md#compare-batch-sizes)
   to compare request rates with the number of check-ins each batch carries.
+  Follow [Size history](docs/operations.md#see-when-batches-shrink) to
+  see when that number changed.
   Select a name to see its services and
   [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
 - **Loss reports** shows which services missed a check-in and
@@ -116,6 +118,8 @@ go vet ./...
 The tests use generated samples, temporary files and local test servers.
 With both binaries built, `python3 -B checks/live.py` runs all eight
 examples and exits after verifying the dashboard's counters and reports.
+Use `python3 -B checks/live.py --batches` to check the batch-size chart
+against 36 webhook observations and one missing alert.
 The [refresh benchmarks](docs/performance.md) measure the work behind
 each time range. The [report benchmarks](docs/report-reader.md) measure
 cached log reads and the cost of retaining the latest 500 losses.

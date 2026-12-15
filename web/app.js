@@ -174,6 +174,7 @@ function activityChart() {
     ['throughput', 'Throughput', s.added + s.updated + s.completed, 'No check-ins'],
     ['incomplete', 'Incomplete IDs', s.incomplete, 'No incomplete IDs'],
     ['rejected', 'Intake issues', refused(s), 'No intake issues'],
+    ['batches', 'Batch size', s.batches, 'No processed batches'],
   ]
   const picker = el('select', {id: 'chart-metric', 'aria-label': 'Chart metric', onchange: event => {
     chartMetric = event.target.value
@@ -191,9 +192,14 @@ function activityChart() {
     empty('Collecting samples', 'The chart needs two readings without a gap.', 'pulse')
   const unit = chartMetric === 'incomplete' ? 'ID' : 'batch'
   const plural = total === 1 ? '' : unit === 'ID' ? 's' : 'es'
+  const sizes = chartMetric === 'batches'
+  const mean = valid(s, batchMean(s))
+  const label = sizes
+    ? fmt(mean) + (mean === 1 ? ' check-in/batch' : ' check-ins/batch')
+    : fmt(valid(s, total)) + ' ' + unit + plural
   const legend = chartMetric === 'throughput'
     ? el('div', 'legend', el('span', 'volume', 'Check-ins/s'), el('span', 'done', 'Completed/s'))
-    : el('div', 'legend', el('span', 'count', fmt(valid(s, total)) + ' ' + unit + plural +
+    : el('div', 'legend', el('span', sizes ? 'size' : 'count', label +
       ' · ' + duration(countPeriod(data) / 1000) + ' bars'))
   const inspect = s.seconds > 0 && total > 0 && (chartMetric === 'incomplete'
     ? data.log.enabled && !data.log.problem && !reportProblem
@@ -444,7 +450,8 @@ function inspections() {
     ['Check-ins per batch', fmt(valid(s, batchMean(s)))], ['Processing time · p95', p95(s)],
     ['Waiting now', fmt(s.queued)], ['Queue full', fmt(valid(s, s.queueFull))],
     ['ID limit reached', fmt(valid(s, s.limitRejected))], ['Unavailable or unconfirmed', fmt(valid(s, s.unavailable))],
-  ]), icon('timer'))
+  ]), el('a', {id: 'batch-history', class: 'text-link', href: link('overview', selected, null, range, 'batches')},
+    'Size history', icon('arrow')))
   const movement = card('Event counts', list([
     ['Check-ins', fmt(checkins(s))], ['Check-ins per second', perSecond(valid(s, s.rate))],
     ['New IDs', fmt(valid(s, s.added))], ['Updates and retries', fmt(valid(s, s.updated))],
@@ -972,7 +979,7 @@ function link(next, pipeline = selected, interval = null, nextRange = range, met
   if (nextRange !== '15m') params.set('range', nextRange)
   if (next === 'pipelines' && pipelineView === 'batches') params.set('table', 'batches')
   if ((next === 'overview' || next === 'pipelines') && metric !== 'throughput') {
-    params.set('chart', metric === 'rejected' ? 'intake' : 'incomplete')
+    params.set('chart', metric === 'rejected' ? 'intake' : metric)
   }
   if (interval) {
     params.set('after', interval.from)
@@ -1009,7 +1016,7 @@ function route() {
   if (next === 'pipelines') pipelineView = options.get('table') === 'batches' ? 'batches' : 'events'
   if (next === 'overview' || next === 'pipelines') {
     const chart = options.get('chart')
-    chartMetric = chart === 'intake' ? 'rejected' : chart === 'incomplete' ? 'incomplete' : 'throughput'
+    chartMetric = chart === 'intake' ? 'rejected' : ['batches', 'incomplete'].includes(chart) ? chart : 'throughput'
   }
   const interval = next === 'reports' ? parseInterval(options) : null
   const intervalChanged = interval?.from !== reportWindow?.from || interval?.to !== reportWindow?.to

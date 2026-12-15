@@ -124,6 +124,25 @@ its own sort order while the page is open. Bookmark `#pipelines?table=batches`
 to return to this view. The [webhook walkthrough](walkthrough.md#check-the-size-of-a-batch)
 gives you exact counts to check against a running server.
 
+### See when batches shrink
+
+Choose **Size history** in **Batch processing**, or switch the chart on
+**Overview** to **Batch size**. Each bar is the mean for one interval.
+The legend gives the mean for the whole range. Hover, tap or use the arrow
+keys for the check-in count, processed batches and sample coverage.
+An interval with no processed batches has no mean. A dashed column
+marks a gap in the samples.
+
+Try the [webhook demo](http://127.0.0.1:18082/#overview?pipeline=webhook-delivery&chart=batches).
+The simulated workers normally send up to 64 check-ins per request.
+For two minutes in each eight-minute cycle, their limit drops to eight.
+The same flow of alerts takes more requests. Compare the valleys with
+**Throughput** to see why a steady check-in rate can hide a change in
+request volume. A bar spanning a transition mixes both batch sizes. The
+demo keeps observations from different services in separate requests.
+
+![The webhook chart has two dips from about 64 to eight check-ins per batch. A selected interval shows the counts behind its mean.](batch-size.png)
+
 ### Find when a problem started
 
 Open the **Throughput** menu on **Overview** or in a selected pipeline.
@@ -135,6 +154,7 @@ check-ins.
 | Throughput | Check-ins and completed IDs per second | Did all traffic stop, or just completions? |
 | Incomplete IDs | Reported expiries per bar | Select a bar and compare the UUIDs logged in those seconds with worker logs. |
 | Intake issues | Refused or unconfirmed batches per bar | Select a bar to see affected pipelines and rejection reasons. Check client responses before retrying. |
+| Batch size | Check-ins per processed batch | Did the sender change its flush timer, size limit or grouping by destination? |
 
 ![The 15-minute view shows 40 incomplete IDs grouped into 30-second bars. The table lists losses by pipeline.](incomplete.png)
 
@@ -149,9 +169,10 @@ coverage. A dashed column marks a gap. **Partial data** means the bar
 contains both valid and skipped intervals. Only valid intervals
 contribute to the total.
 
-One refused batch can contain many UUIDs. If the first check-in for an
-attempt never reaches Nomarch, that attempt cannot expire. Compare the
-two charts and check the client before concluding that a worker failed.
+One refused batch can contain many UUIDs. If no check-in for an attempt
+reaches Nomarch, that attempt cannot expire. Compare **Intake issues**
+with **Incomplete IDs** and check the client before concluding that a
+worker failed.
 Try the [live rejection example](walkthrough.md#trigger-a-real-capacity-rejection).
 
 ### Explain a refused batch
@@ -461,12 +482,15 @@ appears in `problem` while `at` remains the last good observation and
 `attempt` advances. The optional `grafana` link appears only after a
 successful live sample when `-grafana` is configured.
 
-When the selected range has refused or unconfirmed batches,
-`/api/state` includes `barPeriod` in milliseconds and an `intake`
-array. Each row gives one `pipeline`, its bar's inclusive end time
-`through` and counts for `queueFull`, `limitRejected` and `unavailable`.
-The newest bar ends at the last valid sample. Quiet ranges omit both
-fields.
+The optional `barPeriod` in `/api/state` is in milliseconds. Both chart
+arrays use `through` for the inclusive end of each bar. The last bar
+is clipped at the last successful sample. Empty arrays are omitted.
+
+- `batchBars` contains up to 31 rows with the selected pipelines' total
+  `checkins` and `batches` in each active interval. Divide the totals
+  only when `batches` is positive. Check `points` for sample gaps.
+- `intake` contains one row per affected `pipeline` and bar, with
+  `queueFull`, `limitRejected` and `unavailable` counts.
 
 With `-compare-reports`, `/api/state` includes the second reader's
 `comparison` status. A primary row in `/api/reports` can have a `match`
