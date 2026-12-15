@@ -323,6 +323,70 @@ function quietState(demo) {
   }
 }
 
+async function checkProcessHistory(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  const edge = Math.floor(state.at / 10000) * 10000
+  Object.assign(state, {at: edge + 125, range: 300000, barPeriod: 10000, points: [],
+    processBars: [
+      {through: edge - 10000, samples: 2, cpuIntervals: 2, cpuSeconds: 4, seconds: 10, rssSamples: 1, rss: 20971520},
+      {through: edge, samples: 1, cpuIntervals: 0, cpuSeconds: 0, seconds: 0, rssSamples: 1, rss: 0, gap: true},
+      {through: edge + 125, samples: 1, cpuIntervals: 1, cpuSeconds: 0, seconds: .125, rssSamples: 0, rss: 0},
+    ]})
+  const {page, hits} = await openPage(browser, origin, problems, {width: 1392, height: 1024}, {state, touch: true})
+  try {
+    const request = page.waitForRequest(r => isState(r, '5m'))
+    await page.goto(origin + '/#connection?range=5m')
+    assert.equal(new URL((await request).url()).searchParams.get('view'), 'process')
+    const cpu = page.getByRole('slider', {name: /average CPU usage/})
+    const memory = page.getByRole('slider', {name: /resident memory/})
+    await cpu.waitFor()
+    await page.getByRole('button', {name: 'Pause automatic updates'}).click()
+    await noOverflow(page, 'desktop process history')
+    assert.equal(await page.locator('#plot-cpu .zero').count(), 1)
+    assert.equal(await page.locator('#plot-memory .zero').count(), 1)
+    assert.equal(await page.locator('#plot-cpu .partial').count(), 1)
+    assert.equal(await page.locator('#plot-memory .partial').count(), 3)
+    await cpu.press('Home')
+    assert.match(await cpu.getAttribute('aria-valuetext'), /400 mCPU average\n2 intervals · 10 s observed$/)
+    await cpu.press('ArrowRight')
+    assert.match(await cpu.getAttribute('aria-valuetext'), /No CPU interval/)
+    await cpu.press('End')
+    assert.match(await cpu.getAttribute('aria-valuetext'), /0 mCPU average\n1 interval · 0.125 s observed/)
+    await memory.press('Home')
+    assert.match(await memory.getAttribute('aria-valuetext'), /20 MiB highest sample\n1 sample · Partial data/)
+    await memory.press('ArrowRight')
+    assert.match(await memory.getAttribute('aria-valuetext'), /0 MiB highest sample/)
+    const active = () => page.evaluate(() => document.activeElement.parentElement.id)
+    await page.setViewportSize({width: 320, height: 640})
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('.plot svg')).every(svg => +svg.getAttribute('width') < 320))
+    assert.equal(await active(), 'plot-memory')
+    assert.equal(await memory.getAttribute('aria-valuenow'), '2')
+    await noOverflow(page, 'mobile process history')
+    const old = await memory.elementHandle()
+    await page.evaluate(() => document.getElementById('refresh').click())
+    await page.waitForFunction(node => !node.isConnected, old)
+    assert.equal(await active(), 'plot-memory')
+    assert.equal(await memory.getAttribute('aria-valuenow'), '2')
+    await memory.press('End')
+    assert.match(await memory.getAttribute('aria-valuetext'), /No memory sample/)
+    await memory.press('Escape')
+    await page.locator('#plot-memory .tooltip').waitFor({state: 'hidden'})
+    const bar = page.locator('#plot-cpu rect.bar')
+    await bar.tap({force: true})
+    await page.locator('#plot-cpu .tooltip').waitFor()
+    assert.match(await cpu.getAttribute('aria-valuetext'), /400 mCPU/)
+    for (const row of state.processBars) Object.assign(row, {cpuIntervals: 0, cpuSeconds: 0, seconds: 0, rssSamples: 0, rss: 0})
+    await page.locator('#refresh').tap()
+    await page.getByText('No CPU interval', {exact: true}).waitFor()
+    await page.getByText('No memory sample', {exact: true}).waitFor()
+    assert.equal(await page.getByRole('slider').count(), 0)
+    assert.equal(hits.includes('/api/reports'), false)
+    await noOverflow(page, 'no process measurements')
+  } finally {
+    await page.context().close()
+  }
+}
+
 async function checkTotals(browser, origin, problems, demo) {
   const state = quietState(demo)
   state.interval = 60000
@@ -1316,8 +1380,15 @@ async function main() {
         assert.ok(state.points.length && state.batchBars.length)
       } else {
         assert.deepEqual(state.points, [])
-        for (const field of ['intake', 'batchBars', 'barPeriod']) assert.equal(field in state, false)
+        for (const field of ['intake', 'batchBars']) assert.equal(field in state, false)
+        if (section === 'connection') {
+          assert.equal(state.barPeriod, 30000)
+          assert.ok(state.processBars.length >= 30 && state.processBars.length <= 31)
+          await page.getByRole('slider', {name: /average CPU usage/}).waitFor()
+          await page.getByRole('slider', {name: /resident memory/}).waitFor()
+        } else assert.equal('barPeriod' in state, false)
       }
+      assert.equal('processBars' in state, section === 'connection')
     }
     const chart = page.getByRole('slider')
     await chart.focus()
@@ -1377,6 +1448,8 @@ async function main() {
     console.log('Server, file and mixed capacity sources, uncapped pipelines and calculator refresh passed')
     await checkLogging(browser, origin, problems, demo)
     console.log('Server and file logging settings, unconfirmed flags, refresh and lookup hints passed')
+    await checkProcessHistory(browser, origin, problems, demo)
+    console.log('Process averages, sampled memory, missing readings, chart focus, resize and touch passed')
     await checkTotals(browser, origin, problems, demo)
     console.log('Range and startup counts, gap warnings, unavailable intervals and mobile keyboard access passed')
     await checkSampleGaps(browser, origin, problems, demo)

@@ -1023,6 +1023,24 @@ function lossReports() {
   return [intervalFilter(), logComparison(), missingServices(), card('Incomplete events', [filter, result], header, 'report-panel'), el('p', 'muted', note)].filter(Boolean)
 }
 
+function processChart(metric) {
+  const cpu = metric === 'cpu'
+  const available = data.processBars.some(b => cpu ? b.cpuIntervals : b.rssSamples)
+  const title = cpu ? 'CPU usage' : 'Resident memory'
+  const unit = cpu ? 'Mean mCPU' : 'Peak MiB'
+  const legend = el('div', 'legend', el('span', metric, unit + ' · ' + duration(countPeriod(data) / 1000) + ' bars'))
+  if (!available) {
+    const hint = cpu ? 'CPU usage needs two consecutive readings from the same process.'
+      : 'The server supplied no resident memory samples in this range.'
+    return card(title, empty(cpu ? 'No CPU interval' : 'No memory sample', hint, 'pulse'), null, 'chart resource')
+  }
+  const graph = el('div', {id: 'plot-' + metric, class: 'plot', 'data-metric': metric,
+    'data-label': cpu ? 'average CPU usage' : 'highest sampled resident memory'})
+  const note = cpu ? '1,000 mCPU equals one core. Each bar averages the observed time.'
+    : 'Each bar shows the highest reading. A spike between scrapes can go unseen.'
+  return card(title, [graph, el('div', 'chart-actions', note)], legend, 'chart resource')
+}
+
 function connection() {
   const live = data.demo ? 'Generated sample data' : 'Nomarch HTTP API'
   const health = fault || data.problem ? 'Offline' : data.at ? 'Connected' : 'Starting'
@@ -1047,6 +1065,7 @@ function connection() {
         ['Observed pipelines', fmt(data.pipelines.length)], ['With service definitions', fmt(data.pipelines.filter(s => s.definition).length)],
         ['Valid time in range', duration(data.summary.seconds)],
       ]), icon('server'))),
+    data.processBars?.length ? el('div', 'pair', processChart('cpu'), processChart('memory')) : null,
     el('div', 'pair',
       data.at ? totals() : null,
       card('Individual reports', list(logRows))),
@@ -1055,7 +1074,7 @@ function connection() {
         el('p', '', 'Batch p95 estimates processor time from histogram buckets. It excludes queue wait and expiry. CPU and memory refer to the entire Nomarch process.'))),
     notice(data.demo ? 'Demo mode generates metrics and matching loss reports in memory. It never contacts a running Nomarch instance.' :
       'The collector only reads GET / and GET /metrics. Use -config for service definitions and -reports for individual losses. Restart the UI to change sources.'),
-  ]
+  ].filter(Boolean)
 }
 
 function notices() {
@@ -1137,7 +1156,7 @@ function render(intakeFocus) {
     contents = {overview, pipelines: inspections, reports: lossReports, connection}[page]()
   }
   $('content').replaceChildren(...contents)
-  plot($('plot'), data, cursor, $('inspect-tip') ? interval => {
+  plot($('content').querySelectorAll('.plot'), data, cursor, $('inspect-tip') ? interval => {
     if (interval.metric === 'rejected') openIntake(interval)
     else location.hash = link('reports', selected, interval)
   } : null)
@@ -1166,7 +1185,7 @@ async function load({intakeFocus} = {}) {
     const pipeline = page === 'connection' ? '' : selected
     const charts = page === 'overview' || (page === 'pipelines' && pipeline !== '')
     const params = new URLSearchParams({range, pipeline})
-    if (!charts) params.set('view', 'summary')
+    if (!charts) params.set('view', page === 'connection' ? 'process' : 'summary')
     const res = await fetch('/api/state?' + params, settings)
     if (request !== pending) return
     if (res.status === 404 && pipeline) {

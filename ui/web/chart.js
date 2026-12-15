@@ -65,11 +65,36 @@ export function latestIntake(data, reason = 'any') {
   return bars.findLast(bar => bar.count > 0)
 }
 
+// Each bar ends on the same boundary as the activity charts. A short
+// last bar keeps its full clock boundary as the keyboard cursor advances.
+function processBars(data, metric) {
+  const period = countPeriod(data)
+  const cpu = metric === 'cpu'
+  return data.processBars.map(row => {
+    const at = Math.ceil(row.through / period) * period
+    const samples = cpu ? row.cpuIntervals : row.rssSamples
+    const count = !samples ? null : cpu ? 1000 * row.cpuSeconds / row.seconds : row.rss / 1048576
+    return {at, metric, from: Math.max(at - period, data.at - data.range), to: row.through,
+      count, samples, seconds: row.seconds,
+      gaps: row.gap || samples < row.samples}
+  })
+}
+
 function describe(p) {
   if (p.metric) {
     // A range edge can include just a fraction of the first or last second.
     const format = p.from % 1000 || p.to % 1000 ? precise : full
     const title = format.format(p.from) + ' – ' + format.format(p.to)
+    if (p.metric === 'cpu' || p.metric === 'memory') {
+      const cpu = p.metric === 'cpu'
+      if (!p.samples) return title + (cpu ? '\nNo CPU interval' : '\nNo memory sample')
+      const value = p.count > 0 && p.count < .001 ? '<0.001' : rateLabel.format(p.count)
+      const reading = value + (cpu ? ' mCPU average' : ' MiB highest sample')
+      const unit = cpu ? ' interval' : ' sample'
+      const coverage = p.samples + unit + (p.samples === 1 ? '' : 's') +
+        (cpu ? ' · ' + rateLabel.format(p.seconds) + ' s observed' : '')
+      return [title, reading, coverage + (p.gaps ? ' · Partial data' : '')].join('\n')
+    }
     if (!p.samples) return title + '\nSample gap'
     const samples = p.samples + (p.samples === 1 ? ' sample' : ' samples') + (p.gaps ? ' · Partial data' : '')
     if (p.metric === 'batches') {
@@ -98,7 +123,7 @@ function describe(p) {
 export function cursorState() {
   const cursor = document.activeElement
   if (!cursor?.classList.contains('cursor')) return null
-  return {at: Number(cursor.dataset.at), hidden: cursor.parentElement.querySelector('.tooltip').hidden}
+  return {id: cursor.parentElement.id, at: Number(cursor.dataset.at), hidden: cursor.parentElement.querySelector('.tooltip').hidden}
 }
 
 function track(root, points, left, right, x, y, chart, previous, inspect) {
@@ -115,8 +140,8 @@ function track(root, points, left, right, x, y, chart, previous, inspect) {
   cursor.className = 'cursor'
   cursor.tabIndex = 0
   cursor.setAttribute('role', 'slider')
-  cursor.setAttribute('aria-label', points[0].metric ? 'Inspect an interval with the left and right arrows'
-    : 'Inspect a sample with the left and right arrows')
+  const labelText = root.dataset.label || (points[0].metric ? 'an interval' : 'a sample')
+  cursor.setAttribute('aria-label', 'Inspect ' + labelText + ' with the left and right arrows')
   if (inspect) cursor.setAttribute('aria-describedby', 'inspect-tip')
   cursor.setAttribute('aria-valuemin', 1)
   cursor.setAttribute('aria-valuemax', points.length)
@@ -220,8 +245,9 @@ function draw(root, data, previous, inspect) {
   const w = root.clientWidth, h = root.clientHeight
   const metric = root.dataset.metric
   const counts = metric === 'incomplete' || metric === 'rejected'
-  const bars = counts || metric === 'batches'
-  const points = bars ? countBars(data, metric) : data.points
+  const process = metric === 'cpu' || metric === 'memory'
+  const bars = counts || metric === 'batches' || process
+  const points = process ? processBars(data, metric) : bars ? countBars(data, metric) : data.points
   if (!w || !h || !points.length) return
   const top = 11, bottom = h - 29, left = 47, right = w - 9
   const start = data.at - data.range
@@ -232,12 +258,6 @@ function draw(root, data, previous, inspect) {
   const x = p => Math.max(left, left + (p.at - start) / (end - start) * (right - left))
   const y = value => bottom - value / maximum * (bottom - top)
   const chart = svg('svg', {width: w, height: h, 'aria-hidden': 'true'})
-  const gradient = svg('linearGradient', {id: 'volume', x1: 0, y1: 0, x2: 0, y2: 1})
-  gradient.append(svg('stop', {offset: '0%', 'stop-color': 'currentColor', 'stop-opacity': '.19'}),
-    svg('stop', {offset: '100%', 'stop-color': 'currentColor', 'stop-opacity': '.01'}))
-  const defs = svg('defs', {})
-  defs.append(gradient)
-  chart.append(defs)
   for (let i = 0; i <= divisions; i++) {
     const value = maximum * i / divisions
     chart.append(svg('line', {class: 'grid-line', x1: left, x2: right, y1: y(value), y2: y(value)}),
@@ -269,6 +289,12 @@ function draw(root, data, previous, inspect) {
     track(root, points, left, right, x, y, chart, previous, inspect)
     return
   }
+  const gradient = svg('linearGradient', {id: 'volume', x1: 0, y1: 0, x2: 0, y2: 1})
+  gradient.append(svg('stop', {offset: '0%', 'stop-color': 'currentColor', 'stop-opacity': '.19'}),
+    svg('stop', {offset: '100%', 'stop-color': 'currentColor', 'stop-opacity': '.01'}))
+  const defs = svg('defs', {})
+  defs.append(gradient)
+  chart.append(defs)
   const groups = [[]]
   for (const point of points) {
     if (point.gap) {
@@ -297,15 +323,20 @@ function draw(root, data, previous, inspect) {
 }
 
 let resize
-export function plot(root, data, previous, inspect) {
+export function plot(roots, data, previous, inspect) {
   resize?.disconnect()
-  if (!root) return
-  draw(root, data, previous, inspect)
-  resize = new ResizeObserver(() => {
-    const svg = root.querySelector('svg')
-    if (!svg || root.clientWidth !== Number(svg.getAttribute('width')) || root.clientHeight !== Number(svg.getAttribute('height'))) {
-      draw(root, data, cursorState(), inspect)
+  if (!roots?.length) return
+  const cursorFor = (root, state) => state && (state.id || 'plot') === root.id ? state : null
+  resize = new ResizeObserver(entries => {
+    for (const {target: root} of entries) {
+      const svg = root.querySelector('svg')
+      if (!svg || root.clientWidth !== Number(svg.getAttribute('width')) || root.clientHeight !== Number(svg.getAttribute('height'))) {
+        draw(root, data, cursorFor(root, cursorState()), inspect)
+      }
     }
   })
-  resize.observe(root)
+  for (const root of roots) {
+    draw(root, data, cursorFor(root, previous), inspect)
+    resize.observe(root)
+  }
 }

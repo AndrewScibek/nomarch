@@ -26,7 +26,7 @@ func (s *sample) gapReason(prev *sample) string {
 // a gap the sets of names and bucket boundaries must match to use this
 // shortcut. Otherwise the view must replay the individual pipelines.
 func (s *sample) index(prev *sample, interval time.Duration) {
-	s.gap = s.missed || s.At.Sub(prev.At) > interval*2 || s.Started != prev.Started
+	s.gap = s.missed || s.At.Sub(prev.At) > maxSampleDelay(interval) || s.Started != prev.Started
 	if len(s.Pipelines) != len(prev.Pipelines) {
 		return
 	}

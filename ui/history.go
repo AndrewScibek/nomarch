@@ -10,6 +10,10 @@ import (
 
 const retention = time.Hour
 
+// An interval ending inside the window needs its preceding reading,
+// even when it arrived up to two poll periods before the cutoff.
+func maxSampleDelay(interval time.Duration) time.Duration { return 2 * interval }
+
 type sample struct {
 	*Reading
 	missed   bool   // at least one collection attempt failed before this reading
@@ -48,7 +52,7 @@ func (h *History) record(t time.Time, value *Reading, err error) {
 	}
 	h.entries = append(h.entries, s)
 	h.problem = ""
-	cutoff := value.At.Add(-retention - h.interval)
+	cutoff := value.At.Add(-retention - maxSampleDelay(h.interval))
 	for len(h.entries) > 0 && h.entries[0].At.Before(cutoff) {
 		h.entries[0] = nil
 		h.entries = h.entries[1:]
@@ -143,6 +147,8 @@ type View struct {
 	RecentGaps []SampleGap `json:"recentGaps,omitempty"`
 	Log        LogInfo     `json:"log"`
 	Comparison *LogInfo    `json:"comparison,omitempty"`
+
+	ProcessBars []ProcessBar `json:"processBars,omitempty"`
 }
 
 func (v *View) skip(point *Point, from time.Time, reason, pipeline string) {
@@ -300,6 +306,13 @@ func compatible(now, prev *Histogram) bool {
 }
 
 func (h *History) view(window time.Duration, selected string, config map[string]*Definition, charts bool) View {
+	v, _ := h.snapshot(window, selected, config, charts)
+	return v
+}
+
+// Return the same immutable samples used for the summary so process charts
+// cannot advance one scrape ahead of the rest of the Connection page.
+func (h *History) snapshot(window time.Duration, selected string, config map[string]*Definition, charts bool) (View, []*sample) {
 	h.mu.RLock()
 	v := View{Interval: h.interval.Milliseconds(), Range: window.Milliseconds(), Problem: h.problem, Pipelines: []Row{}, Points: []Point{}}
 	if !h.lastAttempt.IsZero() {
@@ -307,7 +320,7 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	}
 	if len(h.entries) == 0 {
 		h.mu.RUnlock()
-		return v
+		return v, nil
 	}
 	// Copy only samples in the selected range and the predecessor needed
 	// for the first delta. Use the same end timestamp and ms precision as
@@ -350,8 +363,8 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	slices.SortFunc(v.Pipelines, func(a, b Row) int { return strings.Compare(a.Name, b.Name) })
 	if n := len(entries); n > 1 {
 		a, b := entries[n-2], entries[n-1]
-		if a.CPU != nil && b.CPU != nil && *b.CPU >= *a.CPU && !b.gap {
-			use := (*b.CPU - *a.CPU) / b.At.Sub(a.At).Seconds()
+		if cpu, seconds := b.cpuSince(a); seconds > 0 {
+			use := cpu / seconds
 			v.Cores = &use
 		}
 	}
@@ -361,7 +374,7 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 		v.Pipelines[i].finish(bounds)
 	}
 	v.Summary.finish(bounds)
-	return v
+	return v, entries
 }
 
 // Rebuild each interval when a reading is missing or a counter or

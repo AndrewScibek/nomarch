@@ -105,12 +105,23 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := query.Get("view")
-	if view != "" && view != "full" && view != "summary" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Choose full or summary"})
+	selected := query.Get("pipeline")
+	var v View
+	switch view {
+	case "", "full", "summary":
+		v = d.history.view(window, selected, d.config, view != "summary")
+	case "process":
+		if selected != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Process history covers all pipelines"})
+			return
+		}
+		var entries []*sample
+		v, entries = d.history.snapshot(window, "", d.config, false)
+		v.addProcess(entries)
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Choose full, summary or process"})
 		return
 	}
-	selected := query.Get("pipeline")
-	v := d.history.view(window, selected, d.config, view != "summary")
 	if len(v.Pipelines) != 0 && v.Selected != selected {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Unknown pipeline"})
 		return
