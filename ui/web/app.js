@@ -703,10 +703,19 @@ function otherLog(match) {
 }
 
 function showDetail(title, body) {
+  const opener = document.activeElement
+  const scope = location.hash
   $('dialogTitle').textContent = title
   $('detailBody').replaceChildren(...body)
   $('detail').showModal()
   $('detail').scrollTop = 0
+  // A refresh that was already in flight can replace the opener. Let
+  // native focus restoration win unless the original control disappeared.
+  if (opener?.id) $('detail').addEventListener('close', () => {
+    if (!opener.isConnected && location.hash === scope && document.activeElement === document.body) {
+      $(opener.id)?.focus({preventScroll: true})
+    }
+  }, {once: true})
 }
 
 function openGaps() {

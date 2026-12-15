@@ -490,6 +490,27 @@ async function checkTimings(browser, origin, problems, demo) {
   await page.keyboard.press('Escape')
   await dialog.waitFor({state: 'hidden'})
   assert.equal(await page.evaluate(() => document.activeElement.id), 'batch-times')
+
+  // An update already in flight can replace the opener under a modal.
+  // Freeze the comparison and put Escape back on the new button.
+  let release
+  const hold = new Promise(ok => { release = ok })
+  await page.route(url => url.pathname === '/api/state', async route => {
+    await hold
+    await route.fulfill({json: state})
+  }, {times: 1})
+  await Promise.all([page.waitForRequest(r => isState(r, '15m')), page.locator('#refresh').click()])
+  const opener = await show.elementHandle()
+  await show.press('Enter')
+  await choice.press('End')
+  state.timings.atMost[4] = 20000
+  await loadState(page, '15m', '', release)
+  await opener.waitForElementState('hidden')
+  await result('1 of 20,000', '<0.01%', 1)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.getElementById('detailBody').childElementCount)
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'batch-times')
+
   const reopen = async () => {
     await page.reload()
     await show.click()
