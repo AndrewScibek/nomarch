@@ -134,7 +134,8 @@ matrix and a Kubernetes rollout, with a repeated-burst memory test.
 
 The [Grafana example](grafana.md) includes a dashboard and a Prometheus
 configuration. Use the pipeline filter to narrow an incident before
-looking up individual event reports.
+looking up individual event reports. The [alert examples](alerts.md)
+include offline tests for counter resets, missed steps and recovery.
 
 Scrape `GET /metrics` on the same listener. Pipeline series use only the
 configured `pipeline` name. IDs, metadata and unknown route names never

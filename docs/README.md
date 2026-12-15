@@ -21,6 +21,8 @@ take the same idea into distributed applications and delivery systems.
   and rollouts. Compare live memory with what remains after expiry.
 - [Import a Grafana dashboard](grafana.md) and watch a SaaS signup, a
   GitHub Actions run and a Kubernetes rollout miss different steps.
+- [Try six Prometheus alerts](alerts.md) for failed scrapes, rejected
+  requests, missed CI checks and sustained application losses.
 - [Follow an event through the tracker](design.md) to see how the queue,
   UUID index, bitmask and deadline interact.
 - [Compare performance](performance.md) and reproduce the CPU, memory and

@@ -5,6 +5,8 @@
 Use the dashboard to find **which pipeline** is losing check-ins and
 **when** it started. Then look in Nomarch's log for the affected UUIDs
 and missing services. Event IDs stay out of Prometheus labels.
+For an example that distinguishes one missed CI check from sustained
+SaaS losses, [try the optional Prometheus alerts](alerts.md).
 
 ```mermaid
 flowchart LR
