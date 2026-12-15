@@ -8,8 +8,8 @@ use uuid_simd::{format_hyphenated, AsOut, AsciiCase};
 // even when an expiry tick reports an entire window's worth of losses.
 const CHUNK: usize = 64 * 1024;
 
-// A prime number of slots lets optional bits anywhere in a 32-bit mask
-// change the slot. Always compare the whole mask before reusing its text.
+// A prime slot count lets any bit distinguish two otherwise equal masks.
+// Always compare the entire mask before reusing a line.
 const SUFFIXES: usize = 7;
 #[derive(Default)]
 struct Suffix {
@@ -20,7 +20,9 @@ struct Suffix {
 pub(super) struct Reports<'a, W> {
     pipeline: &'a Pipeline,
     required: u32,
-    missing: Vec<&'a str>,
+    complete: String,
+    incomplete: String,
+    quoted_names: Vec<String>,
     sink: W,
     bytes: Vec<u8>,
     second: Option<i64>,
@@ -28,12 +30,46 @@ pub(super) struct Reports<'a, W> {
     suffixes: [Suffix; SUFFIXES],
 }
 
+// Format four bytes in display order. All 32 positions, including the
+// leading zeroes, are part of the existing report format.
+fn mask_digits(mask: u32) -> [u8; 32] {
+    const BITS: [[u8; 8]; 256] = {
+        let mut table = [[b'0'; 8]; 256];
+        let mut value = 0;
+        while value < 256 {
+            let mut bit = 0;
+            while bit < 8 {
+                table[value][7 - bit] += ((value >> bit) & 1) as u8;
+                bit += 1;
+            }
+            value += 1;
+        }
+        table
+    };
+    let mut digits = [0; 32];
+    for (chunk, byte) in digits
+        .as_chunks_mut::<8>()
+        .0
+        .iter_mut()
+        .zip(mask.to_be_bytes())
+    {
+        *chunk = BITS[byte as usize];
+    }
+    digits
+}
+
 impl<'a, W: Write> Reports<'a, W> {
     pub(super) fn new(pipeline: &'a Pipeline, sink: W) -> Self {
         Self {
             pipeline,
             required: pipeline.required_services_mask(),
-            missing: Vec::new(),
+            complete: format!(" completed pipeline {:?} : 0b", pipeline.name),
+            incomplete: format!(" did not complete pipeline {:?} : 0b", pipeline.name),
+            quoted_names: pipeline
+                .services
+                .iter()
+                .map(|s| format!("{:?}", s.name))
+                .collect(),
             sink,
             // Reserve before growing the window. A long-lived allocation at
             // the top of the heap during the first loss burst can pin freed
@@ -45,34 +81,44 @@ impl<'a, W: Write> Reports<'a, W> {
         }
     }
 
+    // Keep cold formatting work out of the common cache-hit path in line().
+    #[inline(never)]
     fn format_suffix(&mut self, mask: u32, slot: usize) {
-        let cached = &mut self.suffixes[slot];
-        cached.mask = Some(mask);
-        cached.text.clear();
-        if mask & self.required == self.required {
-            writeln!(
-                cached.text,
-                " completed pipeline {:?} : {mask:#034b}",
-                self.pipeline.name
-            )
-            .unwrap();
+        let mut missing = self.required & !mask;
+        let prefix = if missing == 0 {
+            &self.complete
         } else {
-            self.missing.clear();
-            self.missing.extend(
-                self.pipeline
-                    .services
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, service)| service.required && mask & (1 << index) == 0)
-                    .map(|(_, service)| service.name.as_str()),
-            );
-            writeln!(
-                cached.text,
-                " did not complete pipeline {:?} : {mask:#034b} missing {:?}",
-                self.pipeline.name, self.missing
-            )
-            .unwrap();
+            &self.incomplete
+        };
+        let cached = &mut self.suffixes[slot];
+        let digits = mask_digits(mask);
+        if let Some(prev) = cached.mask.replace(mask) {
+            if self.required & !prev == missing {
+                // An optional worker changed the mask but the list of
+                // required names in this slot is still correct.
+                cached.text[prefix.len()..prefix.len() + 32].copy_from_slice(&digits);
+                return;
+            }
         }
+        cached.text.clear();
+        cached.text.extend_from_slice(prefix.as_bytes());
+        cached.text.extend_from_slice(&digits);
+        if missing != 0 {
+            cached.text.extend_from_slice(b" missing [");
+            loop {
+                let index = missing.trailing_zeros() as usize;
+                cached
+                    .text
+                    .extend_from_slice(self.quoted_names[index].as_bytes());
+                missing &= missing - 1;
+                if missing == 0 {
+                    break;
+                }
+                cached.text.extend_from_slice(b", ");
+            }
+            cached.text.push(b']');
+        }
+        cached.text.push(b'\n');
     }
 
     pub(super) fn completion(&mut self, id: Uuid, mask: u32) {
@@ -82,16 +128,21 @@ impl<'a, W: Write> Reports<'a, W> {
         }
     }
 
+    #[inline(never)]
+    fn stamp(&mut self) {
+        let now = jiff::Timestamp::now();
+        if self.second != Some(now.as_second()) {
+            self.prefix.clear();
+            write!(self.prefix, "[{now:.0} INFO  nomarch::processor] event id ").unwrap();
+            self.second = Some(now.as_second());
+        }
+    }
+
     pub(super) fn line(&mut self, id: Uuid, mask: u32) {
         // Timestamp a chunk when its first line is ready. Every flush,
         // including the last one in a batch, starts a fresh clock sample.
         if self.bytes.is_empty() {
-            let now = jiff::Timestamp::now();
-            if self.second != Some(now.as_second()) {
-                self.prefix.clear();
-                write!(self.prefix, "[{now:.0} INFO  nomarch::processor] event id ").unwrap();
-                self.second = Some(now.as_second());
-            }
+            self.stamp();
         }
         // Optional branches can alternate on consecutive lines. The mask
         // determines both the completion text and any missing service names.
@@ -171,6 +222,63 @@ mod tests {
                 _ => format!("event id {id} completed pipeline \"example\" : {mask:#034b}"),
             };
             assert_eq!(record, expected);
+        }
+    }
+
+    #[test]
+    fn varied_masks_match_the_original_debug_format_in_service_order() {
+        use crate::pipeline::Service;
+        let pipeline = Pipeline {
+            name: "fan-out\n\"α\"\\beta".into(),
+            max_seconds_to_reach_end: 2,
+            max_tracked_events: None,
+            log_completions: true,
+            services: (0..32)
+                .map(|i| Service {
+                    name: format!("worker {i}\n\\\t\"🚀\u{0000}"),
+                    required: i % 4 != 2,
+                    children: Vec::new(),
+                })
+                .collect(),
+        };
+        let required = pipeline.required_services_mask();
+        let mut reports = Reports::new(&pipeline, Vec::new());
+        // Exercise the top bit, optional-only changes and different sets
+        // of required names competing for the same cache slot.
+        let masks = IntoIterator::into_iter([
+            required,
+            required | 0x444, // Optional bits 2, 6 and 10 add a multiple of 7.
+            u32::MAX,
+            required ^ 1,
+            required ^ 8,
+            required ^ 1,
+            1 << 31,
+            1,
+            0,
+        ])
+        .chain((0_u32..4096).map(|i| i.wrapping_mul(0x9e3779b9)));
+        for mask in masks {
+            reports.line(Uuid::nil(), mask);
+            reports.flush();
+            let output = std::str::from_utf8(&reports.sink).unwrap();
+            let names: Vec<_> = pipeline
+                .services
+                .iter()
+                .enumerate()
+                .filter(|(i, s)| s.required && mask & (1 << i) == 0)
+                .map(|(_, s)| s.name.as_str())
+                .collect();
+            let expected = if names.is_empty() {
+                format!(" completed pipeline {:?} : {mask:#034b}\n", pipeline.name)
+            } else {
+                format!(
+                    " did not complete pipeline {:?} : {mask:#034b} missing {names:?}\n",
+                    pipeline.name
+                )
+            };
+            assert!(output.ends_with(&expected), "{:#034b}: {}", mask, output);
+            assert_eq!(output.lines().count(), 1);
+            reports.sink.clear();
         }
     }
 
