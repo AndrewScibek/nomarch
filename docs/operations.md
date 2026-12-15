@@ -167,12 +167,17 @@ counters update at the failure. Use several scrapes for rates.
 | Did any IDs expire incomplete outside warmup? | `increase(nomarch_events_incomplete_total[5m]) > 0` |
 | How many incomplete IDs were suppressed during startup? | `increase(nomarch_events_suppressed_total[5m])` |
 | How many IDs occupy slots, including completed IDs? | `nomarch_tracked_events` |
+| What is the current ID limit, with zero meaning uncapped? | `nomarch_tracking_limit_events` |
+| How many seconds does the running process keep each ID? | `nomarch_tracking_window_seconds` |
 | How many batches are waiting? | `nomarch_queued_batches` |
 | Is individual completion logging enabled? | `nomarch_completion_logging_enabled` |
 | Can tagged batches print their UUIDs and metadata? | `nomarch_metadata_logging_enabled` |
 | How long do 95% of batches take to process, in seconds? | `histogram_quantile(0.95, rate(nomarch_batch_processing_seconds_bucket[5m]))` |
 | How many CPU cores does the process use on Linux? | `rate(process_cpu_seconds_total[5m])` |
 | What is its resident memory on Linux? | `process_resident_memory_bytes` |
+
+Read the [capacity gauges](capacity.md#confirm-the-running-settings)
+per instance. Older releases can omit either setting.
 
 Both logging gauges describe the settings read at startup. A value of
 `1` means enabled, `0` means disabled and a missing gauge means unknown.

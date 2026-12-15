@@ -34,6 +34,45 @@ Shortening a window frees slots sooner but can flag slow workers.
 Check the end-to-end time for the slowest required branch, including
 queue waits and retries, before changing the deadline.
 
+## Confirm the running settings
+
+Check `nomarch_tracking_window_seconds` and
+`nomarch_tracking_limit_events` for each instance and pipeline. A
+positive limit counts distinct IDs. A zero limit means the window
+alone determines retention. A missing series leaves the setting unknown,
+as on earlier releases. These settings are available at startup. The
+separate `nomarch_tracked_events` gauge updates about once a second.
+
+For example, three completed runs can occupy all three slots for a full
+minute. The success counter has already risen by three. The first slot
+opens when the first ID expires. A fourth run that arrives before then
+can still receive an [ID-limit rejection](operations.md#responses).
+
+To show the percentage occupied on capped pipelines, filter out zero
+limits **before** dividing. Prometheus pairs the values by the target
+and pipeline labels. Keep the instance label so one idle replica cannot
+hide another replica at capacity.
+
+```promql
+100 * nomarch_tracked_events / (nomarch_tracking_limit_events > 0)
+```
+
+For the remaining slots at the last scrape, use the same filter.
+
+```promql
+(nomarch_tracking_limit_events > 0) - nomarch_tracked_events
+```
+
+These readings describe the most recent observation. New work may
+already be waiting when a client sends the next batch. Prometheus
+stores these gauge values as floating-point numbers. Check unusually
+large integer limits directly in the configuration if exact digits matter.
+
+In [Nomarch UI](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#where-the-limit-comes-from),
+choose **Pipelines**, select a name and inspect **ID capacity**. The UI
+uses the measured settings when available. If the local file differs,
+it shows which values came from the file.
+
 ## Read the dashboard during and after a burst
 
 Select one instance in [Grafana](grafana.md). Compare its pipeline
