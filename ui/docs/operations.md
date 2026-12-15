@@ -721,10 +721,6 @@ event UUIDs, search terms, report contents and local file paths.
 
 ## Local endpoints
 
-To print the selected counters from a shell, use
-[Nomarch Stats](../../stats/README.md). It requests the summary view
-once and omits configuration, logs and the Grafana URL.
-
 | Request | Response |
 | --- | --- |
 | `GET /healthz` | UI liveness. The server can be healthy while Nomarch is unreachable. |

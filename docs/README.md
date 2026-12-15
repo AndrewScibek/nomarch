@@ -30,8 +30,6 @@ and [connect an existing client](operations.md#http-api).
 
 ## Guides
 
-- [Read a snapshot in the terminal](../stats/README.md). Follow a GitHub
-  Actions retry and save the rollout counters as JSON in a CI job.
 - [Connect your own workers](use-cases.md#connect-your-own-workers) with a
   small Python client and the [HTTP API](operations.md#http-api).
 - [Follow a release from GitHub Actions to Kubernetes](release-path.md).

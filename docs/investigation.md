@@ -15,7 +15,6 @@ UUID that needs investigation.
 | Starting point | First check | What it tells you |
 | --- | --- | --- |
 | An alert for incomplete IDs | In Grafana, select one job, one instance and the affected pipeline. Compare the time of the spike with queue depth and rejections. | Whether the server was rejecting requests while the work was in flight. |
-| A CI job log | Save a [Stats snapshot](../stats/README.md#keep-a-deployment-snapshot) with the chosen pipeline and time range. | Whether there was observed traffic, a gap or a refusal during the rollout. |
 | A recent burst of losses | In Nomarch UI, open **Overview → Incomplete IDs**. Select a bar, then choose the missing service. | Which observed IDs expired in that interval without that check-in. |
 | HTTP 503 with `pipeline event limit reached` | In [**Pipelines → Capacity**](../ui/docs/operations.md#compare-id-capacity), select the **ID refusals** count, then press Enter. | Which interval saw the last ID-limit refusal, even if slots have since reopened. |
 | A specific release attempt | With UUID lookup enabled, search the primary log for its UUID. | Which [release stages](release-path.md) logged completion or expiry for that attempt. |
