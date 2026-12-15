@@ -254,6 +254,8 @@ def run(directory, args, config):
                     fragment = applications(server, target, address, config, args.show_limit)
             if args.keep_open:
                 print(f"Open http://{address}/{fragment}")
+                if (ROOT.parent / "stats/nomarch-stats").is_file():
+                    print(f"At the repository root, run ./stats/nomarch-stats -ui http://{address}")
                 print("Press Ctrl+C to stop both processes and remove the example files.", flush=True)
                 try:
                     while server.poll() is None and ui.poll() is None:

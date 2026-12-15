@@ -1,5 +1,6 @@
 # Binaries for programs and plugins
 /stats
+/nomarch-stats
 *.exe
 *.exe~
 *.dll
