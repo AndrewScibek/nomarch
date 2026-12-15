@@ -1,7 +1,25 @@
 import io
+import json
 import unittest
 
-from compare import verify
+from compare import encode_batch, LAYOUTS, verify
+
+
+class LayoutTests(unittest.TestCase):
+    def test_all_layouts_preserve_the_service_and_ordered_ids(self):
+        ids = ["00000000-0000-0000-0000-000000000001",
+               "00000000-0000-0000-0000-000000000002"]
+        bodies = {name: encode_batch("a", ids, name) for name in LAYOUTS}
+        self.assertEqual(len(set(bodies.values())), len(LAYOUTS))
+        for layout, body in bodies.items():
+            data = json.loads(body)
+            if layout.startswith("meta"):
+                self.assertEqual(data.pop("meta"), {"tags": ["job[1]", "test"]})
+                self.assertEqual(body.index(b'"meta"') < body.index(b'"events"'), layout == "meta-first")
+            self.assertEqual(data, {"pipeline": "active", "service": "a", "events": ids})
+        self.assertIn(b'\n', bodies["pretty"])
+        self.assertIn(b'", "', bodies["spaced"])
+        self.assertNotIn(b" ", bodies["compact"])
 
 
 FIRST = b"00000000-0000-4000-8000-000000000001"

@@ -20,6 +20,23 @@ import time
 import uuid
 
 
+LAYOUTS = ("compact", "spaced", "pretty", "meta-first", "meta-last")
+
+
+def encode_batch(service, events, layout):
+    payload = {"pipeline": "active", "service": service, "events": events}
+    if layout == "pretty":
+        return json.dumps(payload, indent=2).encode()
+    if layout == "spaced":
+        return json.dumps(payload).encode()
+    meta = {"tags": ["job[1]", "test"]}
+    if layout == "meta-first":
+        payload = {"meta": meta, **payload}
+    elif layout == "meta-last":
+        payload["meta"] = meta
+    return json.dumps(payload, separators=(",", ":")).encode()
+
+
 def workload(args):
     rng = random.Random(42)
     ids = [str(uuid.UUID(int=rng.getrandbits(128))) for _ in range(args.events)]
@@ -28,10 +45,7 @@ def workload(args):
         raise ValueError("duplicate input UUID")
 
     def body(service, batch):
-        return json.dumps(
-            {"pipeline": "active", "service": service, "events": batch},
-            separators=(",", ":"),
-        ).encode()
+        return encode_batch(service, batch, args.layout)
 
     bodies = []
     for start in range(0, len(ids), args.batch):
@@ -263,6 +277,8 @@ def main():
                         default="complete")
     parser.add_argument("--events", type=int, default=100000)
     parser.add_argument("--batch", type=int, default=2500)
+    parser.add_argument("--layout", choices=LAYOUTS, default="compact",
+                        help="JSON formatting or position of a nonempty metadata array")
     parser.add_argument("--window", type=int, default=2)
     parser.add_argument("--trials", type=int, default=3, help="fresh processes per binary")
     parser.add_argument("--cycles", type=int, default=1, help="bursts per process")
@@ -279,6 +295,8 @@ def main():
     if len(set(args.binaries)) != len(args.binaries):
         parser.error("specify each binary once")
     bodies, expected = workload(args)
+    if any(len(body) > 512 * 1024 for body in bodies):
+        parser.error("a JSON body exceeds 512 KiB, reduce --batch")
     results = {binary: [] for binary in args.binaries}
     writer = csv.writer(sys.stdout, lineterminator="\n")
     header = True

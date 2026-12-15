@@ -249,6 +249,42 @@ async fn json_media_types_and_large_batches_preserve_atomic_validation() {
 }
 
 #[actix_web::test]
+async fn preserves_metadata_and_validates_the_last_pretty_printed_id_before_admission() {
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let send = |body: String| {
+        post_events()
+            .insert_header(("content-type", "application/json"))
+            .set_payload(body)
+            .to_request()
+    };
+    let ids: Vec<_> = (0..128).map(Uuid::from_u128).collect();
+    let mut payload = json!({
+        "pipeline": "demo", "service": "end", "events": ids,
+        "meta": {"tags": ["branch[2]", "deploy"]}
+    });
+    let body = serde_json::to_string_pretty(&payload).unwrap();
+    assert_eq!(
+        test::call_service(&app, send(body)).await.status(),
+        StatusCode::OK
+    );
+    let batch = receiver.try_recv().unwrap();
+    assert_eq!(batch.events, ids);
+    assert_eq!(batch.meta["tags"], ["branch[2]", "deploy"]);
+
+    payload["events"][ids.len() - 1] = json!("not-a-uuid");
+    let body = serde_json::to_string_pretty(&payload).unwrap();
+    let expected = serde_json::from_str::<request::EventRequest>(&body).unwrap_err();
+    assert!(expected.line() > ids.len());
+    let response = test::call_service(&app, send(body)).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let error: serde_json::Value = test::read_body_json(response).await;
+    assert_eq!(error["line"], expected.line());
+    assert_eq!(error["column"], expected.column());
+    assert!(receiver.is_empty());
+}
+
+#[actix_web::test]
 async fn enforces_decoded_limit_for_fragmented_and_compressed_bodies() {
     use actix_web::dev::Payload;
     use flate2::{write::GzEncoder, Compression};
