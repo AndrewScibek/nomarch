@@ -13,7 +13,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
+	"unicode"
 
 	dto "github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
@@ -58,6 +60,8 @@ type Pipeline struct {
 	Batch   Histogram
 }
 
+// Pipelines and their histogram slices are immutable once a source returns
+// a reading. Several adjacent readings can share the same pipeline values.
 type Reading struct {
 	At        time.Time
 	Version   string
@@ -72,8 +76,10 @@ type Source interface {
 }
 
 type Live struct {
-	base   string
-	client *http.Client
+	base    string
+	client  *http.Client
+	metrics scrapeCache
+	spare   atomic.Pointer[bytes.Buffer]
 }
 
 // The operator chooses a single upstream at startup. Browser requests cannot
@@ -89,7 +95,8 @@ func NewLive(address string, timeout time.Duration) (*Live, error) {
 	}, nil
 }
 
-func (s *Live) get(ctx context.Context, path string, limit int64) ([]byte, error) {
+// The response is valid until the next call using the same buffer.
+func (s *Live) get(ctx context.Context, path string, limit int64, buf *bytes.Buffer) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+path, nil)
 	if err != nil {
 		return nil, errors.New("invalid upstream address")
@@ -105,15 +112,27 @@ func (s *Live) get(ctx context.Context, path string, limit int64) ([]byte, error
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("Nomarch returned HTTP %d for %s", res.StatusCode, path)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || int64(len(body)) > limit {
+	buf.Reset()
+	n, err := buf.ReadFrom(io.LimitReader(res.Body, limit+1))
+	if err != nil || n > limit {
 		return nil, fmt.Errorf("invalid or oversized response from %s", path)
 	}
-	return body, nil
+	return buf.Bytes(), nil
 }
 
 func (s *Live) Read(ctx context.Context, at time.Time) (*Reading, error) {
-	health, err := s.get(ctx, "/", 64<<10)
+	// There is one regular collector. Lend its spare buffer to a single
+	// read at a time and avoid retaining an unusually large response.
+	buf := s.spare.Swap(nil)
+	if buf == nil {
+		buf = new(bytes.Buffer)
+	}
+	defer func() {
+		if buf.Cap() <= maxReusableBytes {
+			s.spare.Store(buf)
+		}
+	}()
+	health, err := s.get(ctx, "/", 64<<10, buf)
 	if err != nil {
 		return nil, err
 	}
@@ -125,11 +144,11 @@ func (s *Live) Read(ctx context.Context, at time.Time) (*Reading, error) {
 	if json.Unmarshal(health, &h) != nil || h.Service != "nomarch" || h.Status != "pass" {
 		return nil, errors.New("the upstream did not return a passing Nomarch health response")
 	}
-	body, err := s.get(ctx, "/metrics", 8<<20)
+	body, err := s.get(ctx, "/metrics", 8<<20, buf)
 	if err != nil {
 		return nil, err
 	}
-	data, err := decodeMetrics(body)
+	data, err := s.metrics.decode(body)
 	if err != nil {
 		return nil, err
 	}
@@ -177,11 +196,15 @@ func validateCounts(data []byte) error {
 		default:
 			continue
 		}
-		fields := bytes.Fields(line[bytes.LastIndexByte(line, '}')+1:])
-		if len(fields) == 0 {
+		// Only the first field holds the count. A timestamp can follow it.
+		value := bytes.TrimSpace(line[bytes.LastIndexByte(line, '}')+1:])
+		if len(value) == 0 {
 			return errors.New("missing processing histogram count")
 		}
-		n, err := strconv.ParseFloat(string(fields[0]), 64)
+		if stop := bytes.IndexFunc(value, unicode.IsSpace); stop >= 0 {
+			value = value[:stop]
+		}
+		n, err := strconv.ParseFloat(string(value), 64)
 		if err != nil || !validCount(n) {
 			return errors.New("invalid processing histogram count")
 		}
@@ -194,6 +217,11 @@ func bucketData(h *dto.Histogram) (Histogram, error) {
 		return Histogram{}, errors.New("missing processing histogram")
 	}
 	buckets := Histogram{Count: h.GetSampleCount()}
+	if finite := len(h.GetBucket()) - 1; finite > 0 {
+		// The final +Inf bucket must equal Count and is never plotted.
+		buckets.Bounds = make([]float64, 0, finite)
+		buckets.Cumulative = make([]uint64, 0, finite)
+	}
 	var last uint64
 	bound := 0.
 	for i, bucket := range h.GetBucket() {
@@ -227,18 +255,8 @@ var metricNames = append(slices.Clone(requiredMetrics),
 	"nomarch_completion_logging_enabled", "nomarch_metadata_logging_enabled",
 	"nomarch_tracking_limit_events", "nomarch_tracking_window_seconds")
 
-func decodeMetrics(data []byte) (*Reading, error) {
-	if err := validateCounts(data); err != nil {
-		return nil, err
-	}
-	// The Prometheus parser also handles Unicode, escaped
-	// pipeline labels and histogram bucket labels in either order.
-	parser := expfmt.NewTextParser(model.UTF8Validation)
-	families, err := parser.TextToMetricFamilies(bytes.NewReader(data))
-	if err != nil {
-		return nil, errors.New("could not parse the Prometheus response")
-	}
-	result := &Reading{Pipelines: make(map[string]*Pipeline)}
+func processReading(families map[string]*dto.MetricFamily) *Reading {
+	result := &Reading{}
 	for _, name := range []string{"process_cpu_seconds_total", "process_resident_memory_bytes", "process_start_time_seconds"} {
 		metrics := families[name].GetMetric()
 		if len(metrics) != 1 {
@@ -261,6 +279,22 @@ func decodeMetrics(data []byte) (*Reading, error) {
 			result.Started = n
 		}
 	}
+	return result
+}
+
+func decodeMetrics(data []byte) (*Reading, error) {
+	if err := validateCounts(data); err != nil {
+		return nil, err
+	}
+	// The Prometheus parser also handles Unicode, escaped
+	// pipeline labels and histogram bucket labels in either order.
+	parser := expfmt.NewTextParser(model.UTF8Validation)
+	families, err := parser.TextToMetricFamilies(bytes.NewReader(data))
+	if err != nil {
+		return nil, errors.New("could not parse the Prometheus response")
+	}
+	result := processReading(families)
+	result.Pipelines = make(map[string]*Pipeline)
 	seen := make(map[string]uint32)
 	for metricIndex, name := range metricNames {
 		for _, sample := range families[name].GetMetric() {
