@@ -185,16 +185,25 @@ summary format. Reports outside the measured interval failed the trial.
 
 ## Reproduce the comparison
 
-To recalculate and test the saved results, run the following from the
-repository root with Python 3.10 or newer. The tests build the eleven
-request sequences in memory. No server is needed.
+Run these commands from the repository root with Python 3.10 or newer.
+The first two recalculate the saved results and check the diagram with
+no server or Git history. The tests also rebuild all eleven request
+sequences in memory and compare their fingerprints with every saved row.
 
 ```sh
 study=docs/benchmarks/integrated
-python3 -B -m unittest discover -s "$study"
 python3 -B "$study/summarize.py"
 python3 -B "$study/paired.py" | cmp - "$study/cpu.svg"
+python3 -B -m unittest discover -s "$study"
 ```
+
+The tests and fresh runs use the exact `scripts/compare.py` from
+`edb7d3b`. They check its SHA-256 digest before loading it. If the
+working copy differs, they read the recorded file from local Git
+history without switching branches or downloading anything.
+[Restore a missing revision](../README.md#rebuild-a-recorded-revision)
+if needed. Use `--runner PATH` only when deliberately testing a
+different copy of the verifier.
 
 For a fresh run use Bash, Linux with per-thread `schedstat` and
 `taskset`, a complete Git checkout and a stable Rust toolchain.
@@ -208,7 +217,8 @@ separately from the CSVs.
 set -euo pipefail
 study=docs/benchmarks/integrated
 dir=$(mktemp -d)
-scripts/build-comparison.sh "$dir/bin" --integrated
+git show c1fab4817bb7d2f62320dde566a90fe68d7dedad:scripts/build-comparison.sh > "$dir/build.sh"
+sh "$dir/build.sh" "$dir/bin" --integrated
 mkdir "$dir/rounds"
 for n in {1..12}; do
   taskset -c 12 nice -n 8 python3 -B "$study/run.py" "$n" "$dir/bin" \

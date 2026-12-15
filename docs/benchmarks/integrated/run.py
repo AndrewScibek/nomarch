@@ -4,10 +4,13 @@ import argparse
 import csv
 import hashlib
 import importlib.util
+import os
 from pathlib import Path
 import random
 import re
+import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 from typing import NamedTuple
 
@@ -47,6 +50,8 @@ REVISIONS = {
 }
 BUILDS = tuple(REVISIONS)
 BASE = Path(__file__).resolve().parent
+LOCAL_RUNNER = BASE.parents[2] / "scripts/compare.py"
+RUNNER_SHA256 = "68b5abed4d67c8a49bf8c023576a0c0738cd03b1da0242e2770b1eef72dc9edd"
 
 
 def variants(case):
@@ -65,7 +70,36 @@ def sequence(number):
             yield case, labels[(i + offset) % 4]
 
 
-def engine(path):
+def recorded_runner():
+    if LOCAL_RUNNER.is_file():
+        source = LOCAL_RUNNER.read_bytes()
+        if hashlib.sha256(source).hexdigest() == RUNNER_SHA256:
+            return source
+    revision = REVISIONS["candidate"]
+    try:
+        source = subprocess.check_output(
+            ["git", "cat-file", "blob", f"{revision}:scripts/compare.py"],
+            cwd=BASE, stderr=subprocess.PIPE,
+            env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""},
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise RuntimeError(
+            f"Need scripts/compare.py from {revision}. See 'Rebuild a recorded revision' "
+            "in docs/benchmarks/README.md."
+        ) from error
+    if hashlib.sha256(source).hexdigest() != RUNNER_SHA256:
+        raise ValueError("unexpected comparison runner digest")
+    return source
+
+
+def engine(path=None):
+    if path is None:
+        # Load the verified bytes, independent of local edits and cached bytecode.
+        source = recorded_runner()
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "compare.py"
+            script.write_bytes(source)
+            return engine(script)
     spec = importlib.util.spec_from_file_location("comparison", path)
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
@@ -143,6 +177,6 @@ if __name__ == "__main__":
     parser.add_argument("round", type=int, choices=ROUNDS)
     parser.add_argument("directory", type=Path, help="output of build-comparison.sh with --integrated")
     parser.add_argument("--case", choices=CASES, help="run only one group of four processes")
-    parser.add_argument("--runner", type=Path, default=BASE.parents[2] / "scripts/compare.py")
+    parser.add_argument("--runner", type=Path, help="use a custom comparison script instead of the recorded one")
     parser.add_argument("--server-cpus", required=True, help="Linux CPU list for each server")
     run(parser.parse_args())

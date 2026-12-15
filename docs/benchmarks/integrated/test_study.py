@@ -5,10 +5,11 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from run import (BASE, CASES, COMMON, REVISIONS, ROUNDS, build_hashes, check_binaries,
                  engine, prepare, sequence, variants)
-from summarize import MEASURES, check, pairs
+from summarize import MEASURES, check, pairs, read
 
 
 def digest(text):
@@ -73,18 +74,38 @@ class StudyTrials(unittest.TestCase):
                 self.assertEqual(total, 3)
                 self.assertEqual(sum(o.index(a) < o.index(b) for o in orders), 6)
 
-    def test_request_counts_are_generated_from_the_same_masks(self):
-        runner = engine(BASE.parents[2] / "scripts/compare.py")
-        fingerprints = set()
-        for spec in CASES.values():
+    def test_rejects_incorrect_runner_before_import(self):
+        local = self.directory / "compare.py"
+        local.write_text("raise AssertionError('unverified source ran')\n")
+        with patch("run.LOCAL_RUNNER", local), patch("run.subprocess.check_output") as git:
+            git.return_value = local.read_bytes()
+            with self.assertRaisesRegex(ValueError, "runner digest"):
+                engine()
+            git.side_effect = FileNotFoundError
+            with self.assertRaisesRegex(RuntimeError, "edb7d3b"):
+                engine()
+
+    def test_explicit_runner_uses_only_the_supplied_file(self):
+        custom = self.directory / "variant.py"
+        custom.write_text("label = 'variant'\n")
+        with patch("run.subprocess.check_output") as git:
+            self.assertEqual(engine(custom).label, "variant")
+            git.assert_not_called()
+
+    def test_request_counts_and_fingerprints_match_the_recording(self):
+        runner = engine()
+        recorded = {(r["case"], r["requests_sha256"]) for r in read(BASE / "trials.csv")}
+        fingerprints = {}
+        for case, spec in CASES.items():
             options, bodies, expected, signature = prepare(runner, spec, "0", Path("ancestor"))
             self.assertIsInstance(bodies, tuple)
             self.assertTrue(all(isinstance(body, bytes) for body in bodies))
             self.assertTrue(options.align)
             self.assertIsNone(options.logging)
             self.assertEqual((len(bodies), len(expected)), (spec.posts, spec.events))
-            fingerprints.add(signature)
-        self.assertEqual(len(fingerprints), len(CASES))
+            fingerprints[case] = signature
+        self.assertEqual(set(fingerprints.items()), recorded)
+        self.assertEqual(len(set(fingerprints.values())), len(CASES))
 
     def test_summary_compares_matching_rounds(self):
         rows = list(samples())
