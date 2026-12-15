@@ -244,6 +244,10 @@ combining updates, or probe the latest version directly.
 
 ## CI/CD
 
+[Follow four attempts to ship v42](release-path.md) from GitHub Actions
+through a published ZIP to a Kubernetes route. The example uses one UUID
+per attempt so you can tell which release reached each stage.
+
 ### release-candidate
 
 Both published ZIPs match the SHA-256 digests recorded at build time.
@@ -340,6 +344,10 @@ to see why different workers checking in through one Service can
 produce two loss reports for the same successful attempt.
 
 ### k8s-rollout
+
+To try a ready Deployment with a route that still serves the old version,
+run the [local release example](release-path.md#try-it-locally). It needs
+no cluster.
 
 Assign a UUID to one deployment attempt. Report `applied` after the API
 accepts the change. Capture the revision for **that** change in the

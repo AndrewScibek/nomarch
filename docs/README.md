@@ -15,6 +15,8 @@ take the same idea into distributed applications and delivery systems.
 
 - [Connect your own workers](use-cases.md#connect-your-own-workers) with a
   small Python client and the [HTTP API](operations.md#http-api).
+- [Follow a release from GitHub Actions to Kubernetes](release-path.md).
+  See why three attempts stop at different steps before v42 reaches the route.
 - [Retry a check-in after a sender restart](outbox.md). Commit a ticket
   and its pending report together, then resend a batch without opening
   extra tickets.
