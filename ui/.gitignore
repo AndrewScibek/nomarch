@@ -1,0 +1,9 @@
+/nomarch-ui
+/dist/
+/bin/
+.env
+.env.*
+*.log
+*.local.json
+node_modules/
+test-results/

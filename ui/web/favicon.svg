@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Nomarch">
+  <rect width="40" height="40" rx="11" fill="#0f7668"/>
+  <path d="M10 29V11l20 18V11" fill="none" stroke="#c4fae8" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.5"/>
+  <circle cx="10" cy="11" r="3.6" fill="#fff"/><circle cx="30" cy="29" r="3.6" fill="#fff"/>
+  <circle cx="10" cy="29" r="2.7" fill="#a1f5d5"/><circle cx="30" cy="11" r="2.7" fill="#a1f5d5"/>
+</svg>
