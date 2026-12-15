@@ -2,6 +2,21 @@
 
 [Use cases](use-cases.md) · [Run the example](../README.md) · [Tracker design](design.md) · [Operations](operations.md)
 
+## Which numbers apply to my deployment?
+
+If you run the server from the combined repository at `41c32d1`, see
+the [comparison across eleven workloads](benchmarks/integrated/README.md).
+Ordered batches with two short tags used 18.6% less CPU per check-in
+on the candidate, with 2.7% higher peak resident memory. With one ID
+per POST, the paired CPU change was +1.3%. The [chart](benchmarks/integrated/cpu.svg)
+shows how much the results varied across twelve rounds.
+
+For workers sending tags you plan to discard, see the [separate decoder
+measurements](benchmarks/tag-validation/README.md). For new installations
+the original comparison below explains the changes since the archived
+version. The [benchmark index](benchmarks/README.md) also covers logging
+cost, batching choices and the dashboard.
+
 ## What changed
 
 The comparison uses the `badtuple/nomarch` snapshot `9d4a6b0` preserved in
