@@ -6,24 +6,28 @@ use actix_web::{
     mime, web, HttpMessage, HttpRequest, HttpResponse, ResponseError,
 };
 use futures_util::TryStreamExt;
-use serde::Deserialize;
+use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, value::RawValue};
 use std::collections::HashMap;
 use uuid::Uuid;
 use uuid_simd::UuidExt;
 
+mod metadata;
+type Tags = HashMap<String, Vec<String>>;
+
 #[derive(Deserialize, Debug, PartialEq)]
-pub(super) struct EventRequest<T = Vec<Uuid>> {
+pub(super) struct EventRequest<T = Vec<Uuid>, M = Tags> {
     pub pipeline: String,
     pub service: String,
     #[serde(default)]
-    pub meta: HashMap<String, Vec<String>>,
+    pub meta: M,
     pub events: T,
 }
 
 pub(super) async fn read(
     request: &HttpRequest,
     payload: web::Payload,
+    keep_metadata: bool,
 ) -> Result<EventRequest, JsonPayloadError> {
     // Preserve Actix's JSON media types, decompression and size errors.
     if !matches!(request.mime_type(), Ok(Some(m)) if m.subtype() == mime::JSON || m.suffix() == Some(mime::JSON))
@@ -59,7 +63,8 @@ pub(super) async fn read(
     }
     // Most small requests arrive in one piece. Parse those in place, after
     // seeing EOF, with no additional payload allocation or copy.
-    parse(if joined.is_empty() { &first } else { &joined }).map_err(JsonPayloadError::Deserialize)
+    let body: &[u8] = if joined.is_empty() { &first } else { &joined };
+    parse_for(body, keep_metadata).map_err(JsonPayloadError::Deserialize)
 }
 
 pub(super) fn error_response(error: JsonPayloadError) -> HttpResponse {
@@ -73,8 +78,27 @@ pub(super) fn error_response(error: JsonPayloadError) -> HttpResponse {
     HttpResponse::build(status).json(body)
 }
 
+fn parse_for(body: &[u8], keep_metadata: bool) -> serde_json::Result<EventRequest> {
+    if keep_metadata {
+        return parse(body);
+    }
+    let checked = decode::<metadata::Validated>(body)?;
+    Ok(EventRequest {
+        pipeline: checked.pipeline,
+        service: checked.service,
+        meta: Tags::new(),
+        events: checked.events,
+    })
+}
+
 fn parse(body: &[u8]) -> serde_json::Result<EventRequest> {
-    match compact(body) {
+    decode(body)
+}
+
+fn decode<M: Default + DeserializeOwned>(
+    body: &[u8],
+) -> serde_json::Result<EventRequest<Vec<Uuid>, M>> {
+    match compact::<M>(body) {
         Some(request) => Ok(request),
         None => serde_json::from_slice(body),
     }
@@ -88,7 +112,7 @@ fn skip_whitespace(mut input: &[u8]) -> &[u8] {
     input
 }
 
-fn compact(body: &[u8]) -> Option<EventRequest> {
+fn compact<M: Default + DeserializeOwned>(body: &[u8]) -> Option<EventRequest<Vec<Uuid>, M>> {
     // Bound the search and scratch copy. A small batch or large metadata
     // can use the general decoder without restrictions.
     const EDGE: usize = 512;
@@ -108,7 +132,7 @@ fn compact(body: &[u8]) -> Option<EventRequest> {
     // Parse the original fields with the candidate array reduced to []. A
     // bracket may belong to a string, nested object or ignored field. Only
     // decode UUIDs if Serde borrowed these exact bytes for the events field.
-    let header: EventRequest<&RawValue> = serde_json::from_slice(&envelope[..end]).ok()?;
+    let header: EventRequest<&RawValue, M> = serde_json::from_slice(&envelope[..end]).ok()?;
     if !std::ptr::eq(header.events.get().as_bytes(), &envelope[open..open + 2]) {
         return None;
     }
@@ -154,6 +178,60 @@ fn finish_array(mut values: &[u8], events: &mut Vec<Uuid>) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn compare_ignored_tags(body: &[u8]) {
+        let expected = serde_json::from_slice::<EventRequest>(body)
+            .map(|mut decoded| {
+                decoded.meta.clear();
+                decoded
+            })
+            .map_err(|e| (e.classify(), e.line(), e.column()));
+        let actual = parse_for(body, false).map_err(|e| (e.classify(), e.line(), e.column()));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn discarding_tags_checks_every_string_and_preserves_error_positions() {
+        for batch in [format!(r#""{}""#, Uuid::nil()), array()] {
+            for meta in [
+                r#"{}"#,
+                r#"{"a":[],"b":["","x"],"a":["again"]}"#,
+                r#"{"\u03bb":["\n","hello 🦆","\ud800\udc00"]}"#,
+                r#"{"k":["bad\uD800"]}"#,
+                r#"{"k":["x"],"k":["x",false]}"#,
+                r#"{"k":["x",false],"k":["x"]}"#,
+                r#"{"k":["ok",{}]}"#,
+                r#"{"k":[["a"]]}"#,
+                r#"{"k":[null]}"#,
+                r#"{"k":"x"}"#,
+                r#"{"k":null}"#,
+                r#"{"a":["x"],"k":123.5}"#,
+                r#"{"key\q":[]}"#,
+                "[]",
+                "null",
+                "false",
+                "0",
+            ] {
+                let fields = format!(r#""pipeline":"p","service":"s","events":[{batch}]"#);
+                for body in [
+                    format!("{{\n\"meta\":{meta},\n{fields}}}"),
+                    format!("{{{fields},\n\"meta\":{meta}}}"),
+                    format!(r#"["p","s",{meta},[{batch}]]"#),
+                ] {
+                    compare_ignored_tags(body.as_bytes());
+                }
+            }
+        }
+        let mut body = br#"{"pipeline":"p","service":"s","meta":{"k":["x"]},"events":[]}"#.to_vec();
+        for i in 0..body.len() {
+            let original = body[i];
+            for byte in [0, 0x80, 0xff, b'"', b'\\', b'[', b']'] {
+                body[i] = byte;
+                compare_ignored_tags(&body);
+            }
+            body[i] = original;
+        }
+    }
 
     #[test]
     fn accepts_all_uuid_forms_and_json_escapes() {
@@ -279,7 +357,7 @@ mod tests {
             ),
         ] {
             let bytes = json.as_bytes();
-            assert!(compact(bytes).is_none());
+            assert!(compact::<Tags>(bytes).is_none());
             assert_eq!(parse(bytes).ok(), serde_json::from_slice(bytes).ok());
         }
     }

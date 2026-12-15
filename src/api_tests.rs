@@ -21,7 +21,7 @@ fn fixture() -> (web::Data<Routes>, Receiver<EventBatch>) {
         PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap(),
     );
     (
-        web::Data::new(HashMap::from([("demo".to_string(), route)])),
+        web::Data::new(Routes::new(HashMap::from([("demo".to_string(), route)]))),
         receiver,
     )
 }
@@ -32,7 +32,7 @@ fn post_events() -> test::TestRequest {
 
 #[actix_web::test]
 async fn metadata_logging_is_a_per_pipeline_choice_after_full_validation() {
-    let mut routes = Routes::new();
+    let mut routes = HashMap::new();
     let registry = web::Data::new(metrics::registry().unwrap());
     let (sender, receiver) = bounded(1);
     for (name, enabled) in [
@@ -59,7 +59,7 @@ async fn metadata_logging_is_a_per_pipeline_choice_after_full_validation() {
     let app = test::init_service(
         App::new()
             .app_data(registry)
-            .app_data(web::Data::new(routes))
+            .app_data(web::Data::new(Routes::new(routes)))
             .configure(api),
     )
     .await;
@@ -94,6 +94,44 @@ async fn metadata_logging_is_a_per_pipeline_choice_after_full_validation() {
             assert!(receiver.is_empty());
         }
     }
+}
+
+#[actix_web::test]
+async fn no_metadata_output_still_rejects_a_malformed_last_tag_before_admission() {
+    let (sender, receiver) = bounded(1);
+    let pipeline = serde_json::from_value(json!({
+        "name":"quiet", "max_seconds_to_reach_end":10, "log_metadata":false,
+        "services":[{"name":"a","children":[],"required":true}]
+    }))
+    .unwrap();
+    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap();
+    let route = Route::new(&pipeline, sender, metrics);
+    let routes = Routes::new(HashMap::from([(pipeline.name, route)]));
+    assert!(!routes.keep_metadata);
+    let app = test::init_service(App::new().app_data(web::Data::new(routes)).configure(api)).await;
+    let mut payload = json!({
+        "pipeline":"quiet", "service":"a", "events":[ID],
+        "meta":{"tags":vec!["build\u{2192}test"; 8192]}
+    });
+    let response = test::call_service(&app, post_events().set_json(&payload).to_request()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let batch = receiver.try_recv().unwrap();
+    assert_eq!(batch.events, vec![Uuid::parse_str(ID).unwrap()]);
+    assert!(batch.meta.is_none());
+
+    payload["meta"]["tags"][8191] = json!(42);
+    let body = serde_json::to_string_pretty(&payload).unwrap();
+    let reference = serde_json::from_str::<request::EventRequest>(&body).unwrap_err();
+    let bad = post_events()
+        .insert_header(("content-type", "application/json"))
+        .set_payload(body)
+        .to_request();
+    let response = test::call_service(&app, bad).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let error: serde_json::Value = test::read_body_json(response).await;
+    assert_eq!(error["line"], reference.line());
+    assert_eq!(error["column"], reference.column());
+    assert!(receiver.is_empty());
 }
 
 #[actix_web::test]
@@ -196,7 +234,7 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
     let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap();
     let (sender, worker) = processor::start(pipeline.clone(), metrics.clone());
     let route = Route::new(&pipeline, sender, metrics.clone());
-    let routes = web::Data::new(Routes::from([(pipeline.name, route)]));
+    let routes = web::Data::new(Routes::new(HashMap::from([(pipeline.name, route)])));
     let app = test::init_service(App::new().app_data(routes).configure(api)).await;
     let b = Uuid::from_u128(2).to_string();
     let c = Uuid::from_u128(3).to_string();
@@ -221,7 +259,7 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
 #[actix_web::test]
 async fn scrape_identifies_configured_limits_and_time_only_retention_before_traffic() {
     let registry = web::Data::new(metrics::registry().unwrap());
-    let mut routes = Routes::new();
+    let mut routes = HashMap::new();
     for (name, window, limit) in [
         ("capped", 90, Some(123_456)),
         ("uncapped", 3_600, None),
@@ -237,7 +275,7 @@ async fn scrape_identifies_configured_limits_and_time_only_retention_before_traf
     }
     let app = test::init_service(
         App::new()
-            .app_data(web::Data::new(routes))
+            .app_data(web::Data::new(Routes::new(routes)))
             .app_data(registry)
             .configure(api),
     )
@@ -297,7 +335,7 @@ async fn scrape_reports_queue_pressure_without_request_data() {
     let other = PipelineMetrics::new(&registry, &config("other")).unwrap();
     let (sender, receiver) = bounded(1);
     let route = Route::new(&pipeline, sender, metrics);
-    let routes = web::Data::new(Routes::from([("demo".into(), route)]));
+    let routes = web::Data::new(Routes::new(HashMap::from([("demo".into(), route)])));
     let app = test::init_service(
         App::new()
             .app_data(routes)

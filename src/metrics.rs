@@ -156,7 +156,7 @@ fn precise_cpu(samples: &mut [prometheus::proto::MetricFamily]) {
 
 #[get("/metrics")]
 async fn scrape(routes: web::Data<Routes>, registry: web::Data<Registry>) -> HttpResponse {
-    for route in routes.values() {
+    for route in routes.pipelines.values() {
         route.metrics.queued.set(route.sender.len() as i64);
     }
     let encoder = TextEncoder::new();
