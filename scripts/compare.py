@@ -119,6 +119,11 @@ def sample(pid, clock):
 
 
 def send(conn, bodies, log, args):
+    if args.align:
+        # A legacy processor can drop reports when an unordered group
+        # contains two integer timestamps. Give every binary the same
+        # 900 ms before the next wall-clock boundary. Still verify all IDs.
+        time.sleep((0.1 - time.time()) % 1)
     latencies = []
     offset = os.fstat(log.fileno()).st_size
     start = time.perf_counter_ns()
@@ -176,7 +181,7 @@ def measure(args, binary, bodies, expected):
         conn = http.client.HTTPConnection(address, port, timeout=10)
         try:
             # Upstream suppresses completions as well as losses during startup.
-            time.sleep(0.7 if args.mode == "ingest" else args.window + 2)
+            time.sleep(0.35 if args.mode == "ingest" else args.window + 2)
             if server.poll() is not None:
                 log.seek(0)
                 errors.seek(0)
@@ -263,6 +268,8 @@ def main():
     parser.add_argument("--cycles", type=int, default=1, help="bursts per process")
     parser.add_argument("--allow-shutdown-stderr", action="append", default=[], type=Path,
                         metavar="BINARY", help="record shutdown diagnostics for a legacy binary")
+    parser.add_argument("--align", action="store_true",
+                        help="start each burst 100 ms into a wall-clock second")
     parser.add_argument("--server-cpus", help="optional taskset CPU list for each server")
     args = parser.parse_args()
     if min(args.events, args.batch, args.window, args.trials, args.cycles) < 1 or args.batch > 13000:
