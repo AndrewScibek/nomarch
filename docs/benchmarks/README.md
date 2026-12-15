@@ -2,6 +2,8 @@
 
 [Results and limitations](../performance.md) · [Runner](../../scripts/compare.py) · [Build script](../../scripts/build-comparison.sh)
 
+To see how much log volume and CPU each output costs, compare the
+[four logging policies](log-output/README.md) on the same release.
 For a comparison of allocator settings on one release, see the separate
 [glibc experiment](glibc/README.md) and its per-burst readings.
 For different ways to send the same webhook traffic, see the

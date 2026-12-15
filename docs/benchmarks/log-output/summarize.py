@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import math
 from pathlib import Path
 import re
 from statistics import median, quantiles
@@ -39,13 +38,19 @@ def pair_stats(pairs):
             low, high, sum(r < 0 for r in ratios))
 
 
+def post_count(row):
+    # A and B each have their own final partial batch.
+    events, batch = int(row["events"]), int(row["batch"])
+    return ((events + batch - 1) // batch) * (1 if row["mode"] == "missing" else 2)
+
+
 def report(rows):
     runs = {(r["case"], r["treatment"], int(r["round"])): r for r in rows}
     checkins = posts = completions = losses = 0
     for row in rows:
         n = int(row["checkins"])
         checkins += n
-        posts += math.ceil(n / int(row["batch"]))
+        posts += post_count(row)
         if row["mode"] == "missing":
             losses += n
         else:
@@ -58,7 +63,8 @@ def report(rows):
             first = runs[case, treatment, 1]
             reports, tags = map(int, (first["report_bytes"], first["metadata_bytes"]))
             print(f"  {treatment:12} {reports:>10,} report bytes, {tags:>10,} metadata bytes")
-        for control, treatment in [("all", t) for t in TREATMENTS[1:]] + [("losses", "omit")]:
+        contrasts = [("all", t) for t in TREATMENTS[1:]]
+        for control, treatment in contrasts + [("losses", "omit"), ("repeat", "losses")]:
             print(f"{control} -> {treatment}")
             for field in FIELDS:
                 pairs = [(float(runs[case, control, n][field]), float(runs[case, treatment, n][field]))
