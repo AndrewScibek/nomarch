@@ -53,7 +53,8 @@ if your working directories have different names.
 - [Import a Grafana dashboard](grafana.md) and watch a SaaS signup, a
   GitHub Actions run and a Kubernetes rollout miss different steps.
 - [Find the delivery behind a spike](investigation.md). Use the private
-  Nomarch UI to connect a missing ticket to a specific alert UUID.
+  Nomarch UI to connect a missing ticket to a specific alert UUID and
+  [explain gaps in a chart](investigation.md#a-gap-in-the-chart).
 - [Try six Prometheus alerts](alerts.md) for failed scrapes, rejected
   requests, missed CI checks and sustained application losses.
 - [Follow an event through the tracker](design.md) to see how the queue,

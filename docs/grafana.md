@@ -103,6 +103,7 @@ IDs appear a window later.
 | The same check-in rate takes more batches per second | Compare **Check-ins per batch** with the sender's size limit and flush timer. |
 | ID-limit rejections with a low queue | Compare tracked IDs with `max_tracked_events`. Completed IDs occupy slots until expiry. |
 | Expiries without a matching loss spike | Every live ID expires, including successes. Check the separate suppression and incomplete rates. |
+| A [gap in Nomarch UI](investigation.md#a-gap-in-the-chart) while Grafana still shows traffic | Compare the two polling schedules and the exact job and instance. Check for a restart, a missed UI poll or a reset in one pipeline. |
 | Blank processing percentiles | Check scrape health and the processed batch rate. There is no current percentile while idle. |
 
 An unavailable reply can mean admission is uncertain. Follow the
