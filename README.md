@@ -35,6 +35,8 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   **Throughput** menu to [find a burst of incomplete IDs or intake
   issues](docs/operations.md#find-when-a-problem-started). Hover over the
   chart or focus it and press the arrow keys. Use Home and End to jump.
+  Select an **Incomplete IDs** bar to [inspect reports from those
+  seconds](docs/operations.md#open-the-reports-behind-a-spike).
   Without a report file, the panel beside the chart shows totals since
   Nomarch started. Pick a pipeline to narrow those totals.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
@@ -48,7 +50,7 @@ The check starts a temporary Nomarch instance and a matching dashboard.
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
   memory, server totals and the report reader's status.
 
-The pipeline and time range are in the URL fragment. Search terms and
+The pipeline, time range and any pinned interval are in the URL fragment. Search terms and
 individual IDs stay out of the address. Pause holds automatic updates in
 one tab. The collector continues sampling.
 
@@ -78,6 +80,7 @@ The browser cannot change the source, trigger a replay or send events.
 Already collecting Nomarch metrics in Grafana? Supply the dashboard URL
 with [`-grafana`](docs/operations.md#open-the-same-range-in-grafana).
 The link beside the page title opens the same pipeline and time range.
+With an interval pinned, Grafana shows the surrounding time range.
 An individual report links to its own pipeline without sending the UUID.
 
 See the [live walkthrough](docs/walkthrough.md) for a two-UUID reproduction

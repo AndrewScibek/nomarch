@@ -74,7 +74,7 @@ export function cursorState() {
   return {at: Number(cursor.dataset.at), hidden: cursor.parentElement.querySelector('.tooltip').hidden}
 }
 
-function track(root, points, left, right, x, y, chart, previous) {
+function track(root, points, left, right, x, y, chart, previous, inspect) {
   const guide = svg('g', {visibility: 'hidden'})
   const arrow = svg('line', {y1: 7, y2: '87%', class: 'guide'})
   const keys = points[0].metric ? ['count'] : ['rate', 'completeRate']
@@ -90,6 +90,7 @@ function track(root, points, left, right, x, y, chart, previous) {
   cursor.setAttribute('role', 'slider')
   cursor.setAttribute('aria-label', points[0].metric ? 'Inspect an interval with the left and right arrows'
     : 'Inspect a sample with the left and right arrows')
+  if (inspect) cursor.setAttribute('aria-describedby', 'inspect-tip')
   cursor.setAttribute('aria-valuemin', 1)
   cursor.setAttribute('aria-valuemax', points.length)
   let index = points.length - 1
@@ -111,6 +112,7 @@ function track(root, points, left, right, x, y, chart, previous) {
       dots[j].setAttribute('visibility', p.gap || p.samples === 0 ? 'hidden' : 'visible')
     }
     label.textContent = describe(p)
+    cursor.classList.toggle('inspectable', Boolean(inspect && p.count))
     label.hidden = false
     const offset = at + 13 + label.offsetWidth <= right ? at + 13 : at - label.offsetWidth - 13
     label.style.left = Math.max(0, Math.min(offset, root.clientWidth - label.offsetWidth)) + 'px'
@@ -121,6 +123,7 @@ function track(root, points, left, right, x, y, chart, previous) {
     guide.setAttribute('visibility', 'hidden')
     for (const dot of dots) dot.setAttribute('visibility', 'hidden')
     label.hidden = true
+    cursor.classList.remove('inspectable')
   }
   cursor.setAttribute('aria-valuenow', index + 1)
   cursor.setAttribute('aria-valuetext', describe(points[index]))
@@ -129,23 +132,41 @@ function track(root, points, left, right, x, y, chart, previous) {
   cursor.onkeydown = event => {
     const targets = {ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1, End: points.length - 1, Home: 0}
     if (event.key === 'Escape') hide()
+    if (event.key === 'Enter' && inspect && !label.hidden && points[index].count) {
+      event.preventDefault()
+      inspect(points[index])
+    }
     if (!Object.hasOwn(targets, event.key)) return
     event.preventDefault()
     select(targets[event.key])
   }
   cursor.onpointerleave = hide
+  function columnAt(event) {
+    const bounds = root.getBoundingClientRect()
+    const pixel = event.clientX - bounds.left
+    if (pixel < left || pixel > right || event.clientY - bounds.top > y(0) + 2) return -1
+    // A narrow edge column can be drawn slightly wider than its time interval.
+    const drawn = points.findIndex(p => pixel >= p.left && pixel <= p.right)
+    return drawn >= 0 ? drawn : points.findIndex(p => pixel >= x({at: p.from}) && pixel <= x({at: p.to}))
+  }
+  let pressed = -1
+  if (inspect) cursor.onclick = event => {
+    const i = columnAt(event)
+    if (i === pressed && points[i]?.count) inspect(points[i])
+    pressed = -1
+  }
   cursor.onpointerdown = cursor.onpointermove = event => {
-    const pixel = Math.max(left, Math.min(right, event.clientX - root.getBoundingClientRect().left))
     if (points[0].metric) {
-      if (event.type === 'pointerdown') cursor.focus({preventScroll: true})
-      // Look for the drawn column first. A narrow edge column can be
-      // slightly wider than its time interval to keep it visible.
-      let i = points.findIndex(p => pixel >= p.left && pixel <= p.right)
-      if (i < 0) i = points.findIndex(p => pixel >= x({at: p.from}) && pixel <= x({at: p.to}))
+      const i = columnAt(event)
+      if (event.type === 'pointerdown') {
+        pressed = i
+        cursor.focus({preventScroll: true})
+      }
       if (i < 0) hide()
       else select(i)
       return
     }
+    const pixel = Math.max(left, Math.min(right, event.clientX - root.getBoundingClientRect().left))
     let lo = 0, hi = points.length - 1
     while (lo < hi) {
       const mid = (lo + hi) >> 1
@@ -162,7 +183,7 @@ function track(root, points, left, right, x, y, chart, previous) {
   }
 }
 
-function draw(root, data, previous) {
+function draw(root, data, previous, inspect) {
   const w = root.clientWidth, h = root.clientHeight
   const metric = root.dataset.metric
   const bars = metric === 'incomplete' || metric === 'rejected'
@@ -211,7 +232,7 @@ function draw(root, data, previous) {
       }
     }
     root.replaceChildren(chart)
-    track(root, points, left, right, x, y, chart, previous)
+    track(root, points, left, right, x, y, chart, previous, inspect)
     return
   }
   const groups = [[]]
@@ -242,14 +263,14 @@ function draw(root, data, previous) {
 }
 
 let resize
-export function plot(root, data, previous) {
+export function plot(root, data, previous, inspect) {
   resize?.disconnect()
   if (!root) return
-  draw(root, data, previous)
+  draw(root, data, previous, inspect)
   resize = new ResizeObserver(() => {
     const svg = root.querySelector('svg')
     if (!svg || root.clientWidth !== Number(svg.getAttribute('width')) || root.clientHeight !== Number(svg.getAttribute('height'))) {
-      draw(root, data, cursorState())
+      draw(root, data, cursorState(), inspect)
     }
   })
   resize.observe(root)

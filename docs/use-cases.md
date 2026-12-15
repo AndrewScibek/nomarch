@@ -2,10 +2,12 @@
 
 [Quick start](../README.md) · [Operator guide](operations.md) · [Connect a live server](walkthrough.md)
 
-A customer got the welcome email but cannot access their workspace.
+A customer got the welcome email but can't invite teammates.
 Find their signup under [tenant onboarding](http://127.0.0.1:18082/#reports?pipeline=tenant-onboarding).
-Select any UUID and compare `owner-access` with `welcome-email`. Both
-workers should report the same signup ID. Only one reported back.
+Select any UUID and compare `owner-access` with `welcome-email`. Only
+the email worker reported back from that pair. In the
+[runnable signup](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#tenant-onboarding),
+the same person owns Studio but has only viewer access in Garden.
 
 The links on this page open a local dashboard. Start it from the
 repository root with Go 1.23 or later.
@@ -28,6 +30,8 @@ Each link opens **Loss reports** for a single pipeline over one hour.
 Select a service in **Most missed services**, then select a UUID.
 Use **Inspect pipeline** to see the full list of workers and their
 deadlines. A service's report count takes you back to matching UUIDs.
+If you know when trouble started, [select an incomplete-ID bar](operations.md#open-the-reports-behind-a-spike)
+to inspect all affected pipelines together.
 
 | Situation | Follow this evidence |
 | --- | --- |
@@ -39,6 +43,20 @@ deadlines. A service's report count takes you back to matching UUIDs.
 | [GitHub Actions](http://127.0.0.1:18082/#reports?pipeline=github-checks&range=1h) | Select `python-passed`. Some reports also lack `rust-passed`. Look up one workflow attempt and check each job and its reporting step. |
 | [Kubernetes rollout](http://127.0.0.1:18082/#reports?pipeline=k8s-rollout&range=1h) | `rollout-ready` with no `route-verified` points to the version probe. Compare its response with the intended build and check where the Service routed it. |
 | [Scheduled backup](http://127.0.0.1:18082/#reports?pipeline=scheduled-backup&range=1h) | A missing `restore-verified` can mean the verification job failed. If `job-complete` is also missing, first check whether the backup Job ran. |
+
+## Check a CI/CD release
+
+Select the `release-candidate` pipeline and choose **Combinations**.
+Compare two ways a deployment can stall.
+
+- **published + smoke-passed**. Start with the registry. Did it accept
+  the signed package, and did the publishing job report that UUID?
+- **smoke-passed** alone. Find the published version and inspect what
+  the test downloaded. The [ZIP example](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#release-candidate)
+  checks a build with the correct digest but a missing stylesheet.
+
+Select an event and open **Service map** to confirm which earlier
+check-ins reached Nomarch before the deadline.
 
 ## Trace an export on the service map
 

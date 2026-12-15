@@ -100,7 +100,7 @@ check-ins.
 | Chart | Unit | What to check |
 | --- | --- | --- |
 | Throughput | Check-ins and completed IDs per second | Did all traffic stop, or just completions? |
-| Incomplete IDs | Reported expiries per bar | Inspect the same pipeline in **Loss reports** and compare UUIDs with worker logs. |
+| Incomplete IDs | Reported expiries per bar | Select a bar and compare the UUIDs logged in those seconds with worker logs. |
 | Intake issues | Refused or unconfirmed batches per bar | Look under **Pipelines** for a full queue, a tracking limit or an unavailable processor. Check client responses before retrying. |
 
 ![The 15-minute view shows 40 incomplete IDs grouped into 30-second bars. The table lists losses by pipeline.](incomplete.png)
@@ -120,6 +120,36 @@ One refused batch can contain many UUIDs. If the first check-in for an
 attempt never reaches Nomarch, that attempt cannot expire. Compare the
 two charts and check the client before concluding that a worker failed.
 Try the [live rejection example](walkthrough.md#trigger-a-real-capacity-rejection).
+
+### Open the reports behind a spike
+
+The tallest bar above covers 16:16:30 to 16:17:00. Did one service miss
+five check-ins, or did several applications miss their deadlines?
+
+1. With `-reports` enabled or in demo mode, select a nonzero bar on
+   **Incomplete IDs**. You can also focus the chart, use the arrow keys
+   to choose a bar and press Enter.
+2. **Loss reports** pins the interval. The table below shows five
+   attempts in five pipelines. The GitHub Actions run is missing both
+   jobs. The rollout is missing only `route-verified`.
+3. Choose a pipeline, service, combination or search term to narrow
+   the list. The interval stays fixed across pipeline changes and
+   refreshes. Choose **Show full 15m** or a range button to return to
+   rolling time.
+
+![The five reports logged during the selected 30 seconds span a release, GitHub Actions, catalog search, Kubernetes and a SaaS export.](interval.png)
+
+The clock uses your browser's time zone. The table includes log entries
+**after** the left edge and **through** the right edge. A report at
+16:16:30 belongs to the previous interval. A report at 16:17:00 belongs
+to this one. The bar assigns counter changes by scrape time, so these
+counts can differ. Check nearby times and [retention](#report-retention)
+if you see fewer reports than expected. Pinning an interval doesn't
+preserve its rows when they rotate out.
+
+The URL fragment stores `after` and `through` as milliseconds. The browser
+applies the filter locally. A zero, a gap without samples or a disabled
+report reader leaves the chart available for inspection only.
 
 ## Size a tracking window
 
@@ -252,6 +282,11 @@ monitoring the loopback simulator with the default Grafana port, run
    with the latest UI samples. A Prometheus scrape can land at a
    different time from the UI poll. Rate queries also smooth values over
    their own lookback intervals.
+
+For a pinned interval, the link includes the surrounding 5, 15 or 60
+minutes. A ten-second bar can be shorter than one Prometheus scrape.
+The link leaves room for later scrapes when available and stops at the
+last good sample at the latest.
 
 Use an HTTP or HTTPS dashboard URL containing `/d/<uid>`. A subpath such
 as `/grafana/d/<uid>` works too. The link keeps `orgId`, `var-job` and

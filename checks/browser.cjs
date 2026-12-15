@@ -364,6 +364,8 @@ async function checkActivityBars(browser, origin, problems, demo) {
   assert.match(await slider.getAttribute('aria-valuetext'), /2 incomplete IDs\n1 sample · Partial data/)
   await slider.press('End')
   assert.match(await slider.getAttribute('aria-valuetext'), /3 incomplete IDs\n3 samples$/)
+  await slider.press('Enter')
+  assert.equal(await page.locator('#inspect-tip').count(), 0, 'No log file for drill-down')
   assert.equal(await slider.getAttribute('data-at'), String(end))
   await noOverflow(page, 'incomplete chart')
   await metric.selectOption('rejected')
@@ -391,6 +393,78 @@ async function checkActivityBars(browser, origin, problems, demo) {
   await metric.selectOption('throughput')
   assert.equal(await page.locator('.plot .partial').count(), 0)
   assert.equal(await slider.getAttribute('aria-valuemax'), '7')
+  await page.context().close()
+}
+
+async function checkReportInterval(browser, origin, problems, demo) {
+  const end = Math.floor(demo.at / 30000) * 30000
+  const state = quietState(demo)
+  state.at = end + 125
+  state.log.enabled = true
+  state.grafana = 'https://grafana.example.invalid/d/nomarch?var-job=test'
+  state.summary.incomplete = 3
+  state.points = [
+    [-90000, 0], [-60000, 7, true], [-30000, 0], [-15000, 0, true], [0, 2], [125, 1],
+  ].map(([offset, incomplete, gap]) =>
+    ({at: end + offset, rate: 0, completeRate: 0, rejected: 0, incomplete, gap}))
+  const samples = serviceLossFixture(state)
+  const reports = [125, 0, -1, -29999, -30000].map((offset, i) => ({
+    ...samples[i === 2 ? 2 : 0], at: end + offset, id: '00000000-0000-4000-8000-00000000000' + i,
+  }))
+  const {page} = await openPage(browser, origin, problems, {width: 320, height: 800},
+    {state, reportFixture: reports, touch: true})
+  const base = origin + '/#overview?pipeline=' + catalog
+  await page.goto(base)
+  const picker = page.locator('#chart-metric')
+  const slider = page.getByRole('slider')
+  const rows = page.locator('.report-table code')
+  const clear = page.locator('#clear-time')
+  await picker.selectOption('incomplete')
+  await slider.press('Home')
+  await slider.press('Enter')
+  await slider.press('ArrowRight')
+  await slider.press('Enter')
+  assert.equal(page.url(), base)
+  await slider.press('End')
+  await slider.press('ArrowLeft')
+  assert.match(await slider.getAttribute('aria-valuetext'), /Partial data/)
+  await slider.press('Enter')
+  await clear.waitFor()
+  assert.equal(page.url(), origin + '/#reports?pipeline=' + catalog + '&after=' + (end - 30000) + '&through=' + end)
+  assert.deepEqual(await rows.allTextContents(), [reports[1].id, reports[3].id])
+  await page.getByRole('button', {name: 'published in ' + catalog + ', 2 reports', exact: true}).tap()
+  await page.locator('#query').fill(reports[3].id)
+  assert.deepEqual(await rows.allTextContents(), [reports[3].id])
+  assert(!page.url().includes(reports[3].id))
+  await noOverflow(page, 'pinned loss reports')
+  await clear.tap()
+  await page.locator('#clear-service').waitFor()
+  assert.equal(await page.locator('#query').inputValue(), reports[3].id)
+  assert(!page.url().includes('after='))
+  await page.goBack()
+  await clear.waitFor()
+  await page.goBack()
+  await picker.waitFor()
+  const edge = await page.locator('.plot .bar').last().boundingBox()
+  await page.touchscreen.tap(edge.x + edge.width / 2, edge.y + 5)
+  await clear.waitFor()
+  assert.match(page.url(), new RegExp('after=' + end + '&through=' + (end + 125) + '$'))
+  assert.deepEqual(await rows.allTextContents(), [reports[0].id])
+  assert.match(await page.locator('.interval-filter').innerText(), /\.125/)
+  state.at += state.range + 1000
+  await page.reload()
+  await clear.waitFor()
+  assert.deepEqual(await rows.allTextContents(), [reports[0].id], 'Pinned timestamps must not follow the clock')
+  const link = new URL(await page.locator('#grafana').getAttribute('href'))
+  assert.equal(link.searchParams.get('to'), String(end + 125 + state.range / 2))
+  assert.equal(link.searchParams.get('from'), String(end + 125 - state.range / 2))
+  assert.equal(link.searchParams.get('var-job'), 'test')
+  await page.locator('#pipeline').selectOption(release)
+  await page.getByText('No retained reports in this interval', {exact: true}).waitFor()
+  assert.match(page.url(), new RegExp('after=' + end + '&through=' + (end + 125) + '$'))
+  await page.getByRole('button', {name: '15m', exact: true}).tap()
+  await page.getByText('No matching log entries', {exact: true}).waitFor()
+  assert(!page.url().includes('after='))
   await page.context().close()
 }
 
@@ -574,6 +648,7 @@ async function main() {
     await mobile.context().close()
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
+    await checkReportInterval(browser, origin, problems, demo)
     await checkMapEdges(browser, origin, problems, demo)
     console.log('Mobile reports, combinations, capacity, service maps, cycles, merges and configuration mismatch passed')
 

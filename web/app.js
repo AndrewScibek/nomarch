@@ -57,8 +57,8 @@ function button(label, action, cls = 'text-link', symbol, id) {
 
 const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2})
 const short = new Intl.NumberFormat('en', {notation: 'compact', maximumSignificantDigits: 3})
-const timeOf = new Intl.DateTimeFormat(undefined, {timeStyle: 'medium'})
-const dateOf = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'medium'})
+const timeOf = new Intl.DateTimeFormat(undefined, {timeStyle: 'medium', hourCycle: 'h23'})
+const dateOf = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23'})
 const fmt = n => n == null ? '—' : number.format(n)
 const compact = n => n == null ? '—' : (n >= 100000 ? short.format(n) : fmt(n))
 // A single check-in over a long CI or backup window can round to zero.
@@ -113,9 +113,13 @@ let sizing = null
 let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
 let order = 'incomplete', descending = true, batch = 25
 let chartMetric = 'throughput'
+let reportWindow = null
 let mode = 'light'
 const current = () => data.pipelines.find(row => row.name === selected)
-const relevant = () => reports.filter(r => (!selected || r.pipeline === selected) && r.at > data.at - data.range && r.at <= data.at)
+function relevant() {
+  const {from, to} = reportWindow || {from: data.at - data.range, to: data.at}
+  return reports.filter(r => (!selected || r.pipeline === selected) && r.at > from && r.at <= to)
+}
 const selectedRows = () => data.pipelines.filter(row => !selected || row.name === selected)
 // Rows can move between scrapes. Tie focus to the item, never to its rank.
 const reportKey = r => 'loss-' + r.at + '-' + r.id + '-' + encodeURIComponent(r.pipeline)
@@ -167,13 +171,17 @@ function activityChart() {
     ? el('div', 'legend', el('span', 'volume', 'Check-ins/s'), el('span', 'done', 'Completed/s'))
     : el('div', 'legend', el('span', 'count', fmt(valid(s, total)) + ' ' + unit + plural +
       ' · ' + duration(countPeriod(data) / 1000) + ' bars'))
-  return card(heading, graph, legend, 'chart')
+  const inspect = chartMetric === 'incomplete' && s.seconds > 0 && total > 0 &&
+    data.log.enabled && !data.log.problem && !reportProblem
+  const hint = inspect && el('p', {id: 'inspect-tip'}, 'Select a bar or press Enter to see loss reports for that interval.')
+  return card(heading, [graph, hint], legend, 'chart')
 }
 
 function issueState() {
   if (reportProblem || data.log.problem) return empty('Reports unavailable', reportProblem || data.log.problem, 'alert')
   if (!data.log.enabled) return empty('Individual reports are off', 'Use -reports with a Nomarch stdout file to inspect missing services.')
   if (!relevant().length) {
+    if (reportWindow) return empty('No retained reports in this interval', 'Check nearby times in the full range. A log entry can precede its scrape or fall outside retention.', 'find')
     if (data.summary.incomplete > 0) return empty('No matching log entries', 'Metrics show incomplete IDs. Check the file, its timestamps and retention.', 'alert')
     return empty('No reports in this range', 'Try another pipeline or a longer time range.', 'check')
   }
@@ -389,6 +397,19 @@ function showToast(message) {
   showToast.timer = setTimeout(() => { $('toast').textContent = '' }, 2600)
 }
 
+function grafanaURL(pipeline) {
+  const link = new URL(data.grafana)
+  if (pipeline) link.searchParams.set('var-pipeline', pipeline)
+  if (reportWindow) {
+    // A ten-second bar can be shorter than Grafana's scrape interval.
+    // Keep a full window around the incident, bounded by the last sample.
+    const end = Math.min(data.at, reportWindow.to + data.range / 2)
+    link.searchParams.set('from', Math.max(0, end - data.range))
+    link.searchParams.set('to', end)
+  }
+  return link.href
+}
+
 function openReport(r) {
   const copy = button('Copy UUID', async () => {
     try {
@@ -428,10 +449,8 @@ function openReport(r) {
       navigate('pipelines', r.pipeline)
     }, 'primary', 'arrow')
     if (data.grafana) {
-      const link = new URL(data.grafana)
-      link.searchParams.set('var-pipeline', r.pipeline)
       body.push(el('div', 'report-actions',
-        el('a', {class: 'text-link', target: '_blank', rel: 'noopener noreferrer', href: link.href},
+        el('a', {class: 'text-link', target: '_blank', rel: 'noopener noreferrer', href: grafanaURL(r.pipeline)},
           'Open in Grafana', icon('external')), inspect))
     } else body.push(inspect)
   }
@@ -563,6 +582,20 @@ function updateReportList() {
   $('results').replaceChildren(reportTable())
 }
 
+function intervalFilter() {
+  if (!reportWindow) return null
+  const {from, to} = reportWindow
+  const format = new Intl.DateTimeFormat(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hourCycle: 'h23',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    fractionalSecondDigits: from % 1000 || to % 1000 ? 3 : undefined,
+  })
+  return el('section', {class: 'card interval-filter', 'aria-label': 'Report interval'},
+    icon('timer'), el('div', '', el('strong', '', format.formatRange(from, to)),
+      small('Filtered by log time. A scrape can count a loss in a neighboring interval.')),
+    button('Show full ' + range, () => navigate('reports'), 'text-link', 'arrow', 'clear-time'))
+}
+
 function lossReports() {
   const search = el('input', {type: 'search', id: 'query', placeholder: 'Find a UUID, pipeline or service', 'aria-label': 'Find a UUID, pipeline or service', autocomplete: 'off'})
   search.value = query
@@ -578,7 +611,7 @@ function lossReports() {
     note = (groupBySet ? 'Each report belongs to one combination. ' : 'One report can name several missing services. ') +
       'Counts use all retained reports in this range before search. Select a UUID to inspect its service mask.'
   }
-  return [missingServices(), card('Incomplete events', [filter, result], header, 'report-panel'), el('p', 'muted', note)].filter(Boolean)
+  return [intervalFilter(), missingServices(), card('Incomplete events', [filter, result], header, 'report-panel'), el('p', 'muted', note)].filter(Boolean)
 }
 
 function connection() {
@@ -640,7 +673,11 @@ function updateHeader() {
   $('mode').className = 'pill indigo'
   $('mode').textContent = 'Demo'
   $('grafana').hidden = !data.grafana
-  if (data.grafana) $('grafana').href = data.grafana
+  if (data.grafana) {
+    $('grafana').href = grafanaURL()
+    $('grafana').title = reportWindow ? 'Open the surrounding ' + range + ' in Grafana in a new tab' :
+      'Open this time range in Grafana in a new tab'
+  }
   else $('grafana').removeAttribute('href')
   $('updated').textContent = data.at ? (problem ? 'Last good sample ' : 'Updated ') + time(data.at) +
     '  ·  ' + (data.summary.seconds > 0 ? duration(data.summary.seconds) + ' observed' : 'Waiting for rate data') : 'Waiting for a sample'
@@ -680,7 +717,9 @@ function render() {
     contents = {overview, pipelines: inspections, reports: lossReports, connection}[page]()
   }
   $('content').replaceChildren(...contents)
-  plot($('plot'), data, cursor)
+  plot($('plot'), data, cursor, $('inspect-tip') ? interval => {
+    location.hash = link('reports', selected, interval)
+  } : null)
   if (focus && $(focus) && $(focus) !== document.activeElement) {
     $(focus).focus({preventScroll: true})
     if (selection) $(focus).setSelectionRange(...selection)
@@ -744,22 +783,35 @@ function schedule() {
   }, Math.max(2000, data?.interval || 3000))
 }
 
-function link(next, pipeline = selected) {
+function link(next, pipeline = selected, interval = null) {
   const params = new URLSearchParams()
   if (pipeline && next !== 'connection') params.set('pipeline', pipeline)
   if (range !== '15m') params.set('range', range)
+  if (interval) {
+    params.set('after', interval.from)
+    params.set('through', interval.to)
+  }
   return '#' + next + (params.size ? '?' + params : '')
 }
 
-function navigate(next, pipeline = selected) {
-  const hash = link(next, pipeline)
+function navigate(next, pipeline = selected, interval = null) {
+  const hash = link(next, pipeline, interval)
   if (location.hash === hash) route()
   else location.hash = hash
 }
 
+function parseInterval(options) {
+  const values = ['after', 'through'].map(key => options.get(key))
+  if (!values.every(value => /^\d{1,15}$/.test(value))) return null
+  const [from, to] = values.map(Number)
+  // The widest chart column spans two minutes. Keep a pinned interval
+  // fixed while the rolling range moves forward on subsequent refreshes.
+  return to > from && to - from <= 120000 ? {from, to} : null
+}
+
 function route() {
   if (location.hash === '#main') {
-    history.replaceState(null, '', link(page))
+    history.replaceState(null, '', link(page, selected, reportWindow))
     $('main').focus()
     return
   }
@@ -767,6 +819,8 @@ function route() {
   const options = new URLSearchParams(params)
   const next = Object.hasOwn(titles, section) ? section : 'overview'
   const pipeline = options.get('pipeline') || ''
+  const interval = next === 'reports' ? parseInterval(options) : null
+  const intervalChanged = interval?.from !== reportWindow?.from || interval?.to !== reportWindow?.to
   if (next !== 'reports' || pipeline !== selected) {
     serviceFilter = null
     rankCount = 4
@@ -774,10 +828,11 @@ function route() {
   if (next !== 'reports') groupBySet = false
   if (next !== 'pipelines' || pipeline !== selected) sizing = null
   const nextRange = ['5m', '15m', '1h'].includes(options.get('range')) ? options.get('range') : '15m'
-  if (next !== page || selected !== pipeline || nextRange !== range) {
+  if (next !== page || selected !== pipeline || nextRange !== range || intervalChanged) {
     if (page !== next) {
       query = ''
       window.scrollTo(0, 0)
+      $('main').focus({preventScroll: true})
     }
     // Never display a previous selection's values under a new filter.
     data = null
@@ -788,6 +843,7 @@ function route() {
     $('content').replaceChildren(el('div', 'empty card', 'Loading samples…'))
   }
   page = next
+  reportWindow = interval
   range = nextRange
   selected = pipeline
   if ($('service-map').open) $('service-map').close()
@@ -802,7 +858,7 @@ function route() {
     else a.removeAttribute('aria-current')
   })
   document.querySelectorAll('[data-range]').forEach(button => {
-    button.setAttribute('aria-pressed', button.dataset.range === range)
+    button.setAttribute('aria-pressed', !reportWindow && button.dataset.range === range)
   })
   load()
 }
@@ -815,10 +871,10 @@ function theme(name) {
 }
 
 document.querySelectorAll('[data-icon]').forEach(holder => holder.replaceWith(icon(holder.dataset.icon)))
-$('pipeline').onchange = event => navigate(page, event.target.value)
+$('pipeline').onchange = event => navigate(page, event.target.value, reportWindow)
 $('ranges').onclick = event => {
   const value = event.target.dataset.range
-  if (!value || value === range) return
+  if (!value || (value === range && !reportWindow)) return
   const params = new URLSearchParams()
   if (selected) params.set('pipeline', selected)
   params.set('range', value)
