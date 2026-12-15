@@ -1000,7 +1000,7 @@
       "gridPos": {
         "x": 0,
         "y": 28,
-        "w": 12,
+        "w": 8,
         "h": 8
       },
       "fieldConfig": {
@@ -1127,15 +1127,15 @@
       "id": 14,
       "type": "timeseries",
       "title": "Batches processed / s",
-      "description": "Processor batch rate for each pipeline. Compare with the check-in rate to estimate observations per batch.",
+      "description": "Batches processed each second by pipeline. Queue and ID limit rejections are excluded.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 12,
+        "x": 8,
         "y": 28,
-        "w": 12,
+        "w": 8,
         "h": 8
       },
       "fieldConfig": {
@@ -1181,6 +1181,71 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(nomarch_batch_processing_seconds_count{job=\"$job\",instance=\"$instance\",pipeline=~\"$pipeline\"}[$__rate_interval])",
+          "legendFormat": "{{pipeline}}",
+          "editorMode": "code",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Check-ins per batch",
+      "description": "Mean number of check-ins per processed batch in each pipeline, including retries. Gaps mean no batch was processed or too few scrapes arrived. Compare with the sender’s size limit and flush timer.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 28,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "min": 0,
+          "noValue": "No sample",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "(rate(nomarch_events_added_total{job=\"$job\",instance=\"$instance\",pipeline=~\"$pipeline\"}[$__rate_interval]) + rate(nomarch_events_updated_total{job=\"$job\",instance=\"$instance\",pipeline=~\"$pipeline\"}[$__rate_interval])) / (rate(nomarch_batch_processing_seconds_count{job=\"$job\",instance=\"$instance\",pipeline=~\"$pipeline\"}[$__rate_interval]) > 0)",
           "legendFormat": "{{pipeline}}",
           "editorMode": "code",
           "instant": false,
