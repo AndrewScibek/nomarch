@@ -1,0 +1,171 @@
+package main
+
+import (
+	"errors"
+	"math"
+	"testing"
+	"time"
+)
+
+func testBatch(quick, finite, count uint64) Histogram {
+	return Histogram{
+		Bounds: []float64{.001, .005}, Cumulative: []uint64{quick, finite}, Count: count,
+	}
+}
+
+func checkP95(t *testing.T, stats Stats, want float64, above bool) {
+	t.Helper()
+	if stats.P95 == nil {
+		t.Fatal("p95 is missing")
+	}
+	if got := *stats.P95; !(math.Abs(got-want) <= 1e-12) || stats.Above != above {
+		t.Fatalf("p95 = %g (above = %t), want %g (above = %t)", got, stats.Above, want, above)
+	}
+}
+
+func TestHistoryTotalsByWindowAndSelection(t *testing.T) {
+	h := History{interval: 5 * time.Second}
+	start := time.Unix(1700000000, 0)
+	rss := uint64(4096)
+	alpha := []*Pipeline{
+		{Counters: Counters{Added: 100, Updated: 20, Completed: 40, Incomplete: 5, QueueFull: 1, LimitRejected: 2}, Tracked: 9, Queued: 7, Batch: testBatch(80, 100, 100)},
+		{Counters: Counters{Added: 110, Updated: 22, Completed: 42, Incomplete: 5, QueueFull: 1, LimitRejected: 3, Unavailable: 1}, Tracked: 8, Queued: 1, Batch: testBatch(98, 119, 120)},
+		{Counters: Counters{Added: 130, Updated: 25, Completed: 47, Incomplete: 7, QueueFull: 2, LimitRejected: 4, Unavailable: 1}, Tracked: 4, Queued: 2, Batch: testBatch(117, 139, 140)},
+	}
+	zebra := []*Pipeline{
+		{Counters: Counters{Added: 200, Updated: 40, Completed: 80, Incomplete: 9, QueueFull: 1, LimitRejected: 2, Unavailable: 1}, Tracked: 21, Queued: 6, Batch: testBatch(150, 200, 200)},
+		{Counters: Counters{Added: 204, Updated: 48, Completed: 83, Incomplete: 10, QueueFull: 2, LimitRejected: 2, Unavailable: 1}, Tracked: 25, Queued: 4, Batch: testBatch(159, 210, 210)},
+		{Counters: Counters{Added: 211, Updated: 52, Completed: 85, Incomplete: 13, QueueFull: 2, LimitRejected: 4, Unavailable: 2}, Tracked: 17, Queued: 3, Batch: testBatch(167, 220, 220)},
+	}
+	for i, cpu := range []float64{2, 3.5, 5.5} {
+		at := start.Add(time.Duration(i) * h.interval)
+		h.record(at, &Reading{
+			At: at, Version: "v0.1.0", Started: 1700000000, CPU: &cpu, RSS: &rss,
+			Pipelines: map[string]*Pipeline{"zebra": zebra[i], "alpha": alpha[i]},
+		}, nil)
+	}
+	definition := &Definition{Name: "alpha", Window: 60}
+	window := 10 * time.Second
+	v := h.view(window, "unknown", map[string]*Definition{"alpha": definition})
+	if v.Selected != "" || len(v.Pipelines) != 2 || v.Pipelines[0].Name != "alpha" ||
+		v.Pipelines[0].Definition != definition || v.Pipelines[1].Name != "zebra" {
+		t.Fatalf("unexpected fallback selection and rows: %q, %+v", v.Selected, v.Pipelines)
+	}
+	if v.Gaps != 0 || v.Cores == nil || *v.Cores != .4 || v.RSS == nil || *v.RSS != 4096 ||
+		v.Summary.Tracked != 21 || v.Summary.Queued != 5 {
+		t.Errorf("wrong gauges or gap count: %+v", v)
+	}
+	want := Counters{Added: 41, Updated: 17, Completed: 12, Incomplete: 6, QueueFull: 2, LimitRejected: 4, Unavailable: 2}
+	if v.Summary.Counters != want || v.Summary.Seconds != 10 || v.Summary.Rate != 5.8 ||
+		v.Summary.CompleteRate != 1.2 || v.Summary.Batches != 60 {
+		t.Errorf("unexpected 10-second summary: %+v", v.Summary)
+	}
+	if len(v.Points) != 2 {
+		t.Fatalf("chart has %d points, want 2", len(v.Points))
+	}
+	for i, want := range []Point{
+		{Time: start.Add(5 * time.Second).UnixMilli(), Rate: 4.8, CompleteRate: 1, Incomplete: 1, Rejected: 3},
+		{Time: start.Add(10 * time.Second).UnixMilli(), Rate: 6.8, CompleteRate: 1.4, Incomplete: 5, Rejected: 5},
+	} {
+		if got := v.Points[i]; got != want {
+			t.Errorf("point %d = %+v, want %+v", i, got, want)
+		}
+	}
+	checkP95(t, v.Summary, .0034, false)
+
+	current := h.view(5*time.Second, "", nil)
+	if len(current.Points) != 1 || current.Points[0] != v.Points[1] ||
+		current.Summary.checkins() != 34 || current.Summary.Rate != 6.8 || current.Summary.Completed != 7 {
+		t.Errorf("unexpected 5-second view: %+v", current)
+	}
+	selected := h.view(window, "alpha", nil)
+	if selected.Selected != "alpha" || selected.Summary.Counters != selected.Pipelines[0].Counters ||
+		selected.Summary.checkins() != 35 || selected.Summary.Tracked != 4 || selected.Summary.Queued != 2 ||
+		selected.Summary.Rate != 3.5 || selected.Summary.Batches != 40 || selected.Pipelines[1].Rate != 2.3 {
+		t.Errorf("wrong selected summary or pipeline rows: %+v", selected)
+	}
+	checkP95(t, selected.Summary, .003, false)
+}
+
+func TestHistorySkipsOutagesRestartsAndSlowScrapes(t *testing.T) {
+	h := History{interval: 5 * time.Second}
+	start := time.Unix(1700000000, 0)
+	at := func(seconds int) time.Time { return start.Add(time.Duration(seconds) * time.Second) }
+	record := func(seconds int, process float64, n uint64) {
+		h.record(at(seconds), &Reading{
+			At: at(seconds), Started: process,
+			Pipelines: map[string]*Pipeline{"orders": {Counters: Counters{Added: n}, Batch: testBatch(n/2, n, n)}},
+		}, nil)
+	}
+	record(0, 1000, 100)
+	record(5, 1000, 115)
+	h.record(at(10), nil, errors.New("scrape failed"))
+	failed := h.view(time.Minute, "", nil)
+	if failed.At != at(5).UnixMilli() || failed.Attempt != at(10).UnixMilli() ||
+		failed.Problem != "scrape failed" || failed.Summary.Added != 15 {
+		t.Fatalf("failed scrape lost valid history or status: %+v", failed)
+	}
+
+	record(15, 1000, 150)
+	record(20, 1000, 155)
+	record(25, 1100, 157)
+	record(30, 1100, 160)
+	record(45, 1100, 180)
+	v := h.view(time.Minute, "", nil)
+	if v.Problem != "" || v.At != at(45).UnixMilli() || v.Gaps != 3 ||
+		v.Summary.Added != 23 || v.Summary.Seconds != 15 || len(v.Points) != 6 {
+		t.Fatalf("wrong gap count or totals after recovery: %+v", v)
+	}
+	for i, rate := range []float64{3, 0, 1, 0, .6, 0} {
+		if got := v.Points[i]; got.Gap != (i%2 == 1) || got.Rate != rate {
+			t.Errorf("unexpected point %d: %+v", i, got)
+		}
+	}
+}
+
+func TestHistoryCounterResetOnlyAffectsSelectedPipeline(t *testing.T) {
+	h := History{interval: 5 * time.Second}
+	start := time.Unix(1700000000, 0)
+	for i, resetCount := range []uint64{100, 3, 7} {
+		at := start.Add(time.Duration(i) * h.interval)
+		count := uint64(100 + 10*i)
+		h.record(at, &Reading{
+			At: at,
+			Pipelines: map[string]*Pipeline{
+				"healthy": {Counters: Counters{Added: count}, Batch: testBatch(count, count, count)},
+				"reset":   {Counters: Counters{Added: resetCount}, Batch: testBatch(count, count, count)},
+			},
+		}, nil)
+	}
+	all := h.view(time.Minute, "", nil)
+	if all.Gaps != 1 || all.Summary.Added != 14 || all.Summary.Seconds != 5 ||
+		len(all.Points) != 2 || !all.Points[0].Gap || all.Points[1].Gap {
+		t.Errorf("aggregate kept a partial interval across counter reset: %+v", all)
+	}
+	healthy := h.view(time.Minute, "healthy", nil)
+	if healthy.Gaps != 0 || healthy.Summary.Added != 20 || healthy.Summary.Seconds != 10 {
+		t.Errorf("reset hid the healthy pipeline's history: %+v", healthy)
+	}
+	reset := h.view(time.Minute, "reset", nil)
+	if reset.Gaps != 1 || reset.Summary.Added != 4 || reset.Summary.Seconds != 5 {
+		t.Errorf("bad delta across reset in a selected pipeline: %+v", reset)
+	}
+}
+
+func TestHistoryHistogramDeltaCanFallInOpenBucket(t *testing.T) {
+	h := History{interval: 5 * time.Second}
+	start := time.Unix(1700000000, 0)
+	// The original 100 batches were fast. Of the next 10, only eight
+	// reached a finite bucket, so the interval p95 is above the last bound.
+	for i, batch := range []Histogram{testBatch(90, 100, 100), testBatch(98, 108, 110), testBatch(106, 113, 120)} {
+		at := start.Add(time.Duration(i) * h.interval)
+		h.record(at, &Reading{At: at, Pipelines: map[string]*Pipeline{"orders": {Batch: batch}}}, nil)
+	}
+	v := h.view(time.Minute, "", nil)
+	// Both final cumulative samples are monotonic, but a bucket delta of
+	// eight before a bucket delta of five cannot represent observations.
+	if v.Gaps != 1 || v.Summary.Seconds != 5 || v.Summary.Batches != 10 {
+		t.Fatalf("view counted the impossible histogram delta: %+v", v)
+	}
+	checkP95(t, v.Summary, .005, true)
+}

@@ -1,0 +1,585 @@
+import { plot } from './chart.js'
+
+const $ = id => document.getElementById(id)
+const titles = {overview: 'Overview', pipelines: 'Pipelines', reports: 'Loss reports', connection: 'Connection'}
+const paths = {
+  dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  pipeline: 'M3 3h6v6H3z M15 15h6v6h-6z M9 6h5a4 4 0 0 1 4 4v5 M6 9v5a4 4 0 0 0 4 4h5',
+  alert: 'M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v5 M12 17v.1',
+  server: 'M3 3h18v7H3z M3 14h18v7H3z M6 6.5h1 M6 17.5h1',
+  moon: 'M20.8 14.1A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14.1z',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5',
+  pause: 'M7 5h3v14H7z M14 5h3v14h-3z',
+  play: 'M6 4l13 8-13 8z',
+  refresh: 'M20 5v6h-6 M4 19v-6h6 M20 11a8 8 0 0 0-14-5 M4 13a8 8 0 0 0 14 5',
+  down: 'm6 9 6 6 6-6',
+  right: 'm9 6 6 6-6 6',
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  close: 'm6 6 12 12 M6 18 18 6',
+  pulse: 'M2 12h5l3-9 4 18 3-9h5',
+  check: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M8 12l3 3 5-6',
+  stack: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+  timer: 'M20 14a8 8 0 1 1-16 0 8 8 0 0 1 16 0 M12 10v4l3-2 M9 2h6 M12 2v4 M18 8l2-2',
+  copy: 'M9 9h11v12H9z M15 9V3H4v12h5',
+  find: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 11v5 M12 8v.1',
+}
+
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const el = document.createElementNS(ns, 'svg')
+  el.setAttribute('viewBox', '0 0 24 24')
+  el.setAttribute('aria-hidden', 'true')
+  el.setAttribute('class', 'icon')
+  const path = document.createElementNS(ns, 'path')
+  path.setAttribute('d', paths[name])
+  el.append(path)
+  return el
+}
+
+// Treat upstream names, UUIDs and log fields as plain text throughout.
+function el(tag, attributes, ...children) {
+  const node = document.createElement(tag)
+  if (typeof attributes === 'string') node.className = attributes
+  else for (const [name, value] of Object.entries(attributes || {})) {
+    if (name.startsWith('on')) node.addEventListener(name.slice(2), value)
+    else node.setAttribute(name, value)
+  }
+  node.append(...children.flat().filter(c => c != null && c !== false))
+  return node
+}
+
+function button(label, action, cls = 'text-link', symbol) {
+  return el('button', {type: 'button', class: cls, onclick: action}, label, symbol && icon(symbol))
+}
+
+const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2})
+const short = new Intl.NumberFormat('en', {notation: 'compact', maximumSignificantDigits: 3})
+const timeOf = new Intl.DateTimeFormat(undefined, {timeStyle: 'medium'})
+const dateOf = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'medium'})
+const fmt = n => n == null ? '—' : number.format(n)
+const compact = n => n == null ? '—' : (n >= 100000 ? short.format(n) : fmt(n))
+const time = t => t ? timeOf.format(t) : '—'
+const date = t => t ? dateOf.format(t) : '—'
+const refused = s => s.queueFull + s.limitRejected + s.unavailable
+const valid = (s, value) => s.seconds > 0 ? value : null
+const rowName = (name, cls = '') => el('span', {class: 'name ' + cls, title: name}, name)
+const pill = (label, tone) => el('span', 'pill ' + tone, label)
+const small = text => el('span', 'muted', text)
+
+function duration(s) {
+  if (s == null) return '—'
+  const sec = Math.max(0, Math.round(s))
+  if (sec < 60) return sec + 's'
+  const minutes = Math.floor(sec / 60)
+  if (minutes < 60) return minutes + 'm' + (sec % 60 ? ' ' + sec % 60 + 's' : '')
+  return Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + minutes % 60 + 'm' : '')
+}
+
+function p95(s) {
+  if (s.p95 == null) return '—'
+  const value = s.p95 < .001 ? fmt(s.p95 * 1e6) + ' µs' : fmt(s.p95 * 1e3) + ' ms'
+  return (s.above ? '> ' : '') + value
+}
+
+function notice(text, tone = '') {
+  return el('div', 'notice ' + tone, icon(tone === 'warn' ? 'alert' : 'info'), el('span', '', text))
+}
+
+function empty(title, body, symbol = 'info') {
+  return el('div', 'empty', icon(symbol), el('strong', '', title), small(body))
+}
+
+function card(title, content, aside = null, cls = '') {
+  return el('section', 'card ' + cls, el('div', 'card-head', el('h2', '', title), aside), content)
+}
+
+function list(entries) {
+  return el('dl', 'facts', entries.map(([key,value]) => el('div', '', el('dt', '', key), el('dd', '', value))))
+}
+
+let page = 'overview', range = '15m', selected = '', query = ''
+let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
+let order = 'incomplete', descending = true, batch = 25
+let mode = 'light'
+const current = () => data.pipelines.find(row => row.name === selected)
+const relevant = () => reports.filter(r => (!selected || r.pipeline === selected) && r.at > data.at - data.range && r.at <= data.at)
+const selectedRows = () => data.pipelines.filter(row => !selected || row.name === selected)
+
+function metric(label, value, hint, name, tone, unit = '') {
+  return el('article', 'card metric',
+    el('div', 'metric-head', label, el('span', 'glyph ' + tone, icon(name))),
+    el('div', 'metric-value', compact(value), value != null && unit ? el('span', '', unit) : null),
+    el('div', 'metric-detail', hint))
+}
+
+function metrics() {
+  const s = data.summary
+  const cap = current()?.definition?.max_tracked_events
+  const seen = s.seconds > 0
+  const wait = 'Waiting for a second sample'
+  return el('div', 'metrics',
+    metric('Check-ins', valid(s, s.rate), seen ? fmt(s.added + s.updated) + ' observations' : wait, 'pulse', 'teal', '/s'),
+    metric('Completed', valid(s, s.completed), seen ? fmt(s.completeRate) + ' IDs/s' : wait, 'check', 'blue'),
+    metric('Tracked IDs', s.tracked, cap ? fmt(cap) + ' capacity' : 'In the live window', 'stack', 'indigo'),
+    metric('Incomplete', valid(s, s.incomplete), seen ? fmt(s.suppressed) + ' suppressed at startup' : wait, 'alert', s.incomplete > 0 ? 'orange' : 'teal'))
+}
+
+function throughput() {
+  const graph = data.summary.seconds > 0 ?
+    el('div', {id: 'plot', class: 'plot'}) :
+    empty('Collecting samples', 'The chart needs two readings without a gap.', 'pulse')
+  const legend = el('div', 'legend', el('span', 'volume', 'Check-ins/s'), el('span', 'done', 'Completed/s'))
+  return card('Throughput', graph, legend, 'chart')
+}
+
+function issueState() {
+  if (reportProblem || data.log.problem) return empty('Reports unavailable', reportProblem || data.log.problem, 'alert')
+  if (!data.log.enabled) return empty('Individual reports are off', 'Use -reports with a Nomarch stdout file to inspect missing services.')
+  if (!relevant().length) {
+    if (data.summary.incomplete > 0) return empty('No matching log entries', 'Metrics show incomplete IDs. Check the file, its timestamps and retention.', 'alert')
+    return empty('No reports in this range', 'Try another pipeline or a longer time range.', 'check')
+  }
+  return null
+}
+
+function lossPreview() {
+  const view = button('View all', () => navigate('reports'), 'text-link', 'arrow')
+  const rows = relevant().slice(0, 3).map(r =>
+    el('button', {class: 'recent-row', onclick: () => openReport(r)},
+      el('span', 'loss-indicator'), el('span', 'recent-label', rowName(r.missing.join(', ')), rowName(r.pipeline, 'muted')),
+      el('time', {title: date(r.at)}, time(r.at)), icon('right')))
+  const body = issueState() || el('div', 'recent-body', rows)
+  return card('Recent losses', body, view, 'recent')
+}
+
+function pipelineStatus(s) {
+  if (!s.seconds) return pill('Waiting', 'gray')
+  if (refused(s)) return pill('Check intake', 'orange')
+  if (s.incomplete) return pill('Losses', 'orange')
+  if (!s.added && !s.updated && !s.tracked) return pill('Idle', 'gray')
+  return pill('Active', 'teal')
+}
+
+function table(head, rows, cls = '') {
+  return el('div', {class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Scrollable table'},
+    el('table', cls, el('thead', '', el('tr', '', head)), el('tbody', '', rows)))
+}
+
+function pipelines() {
+  const columns = [
+    ['name', 'Pipeline'], [null, 'Status'], ['rate', 'Check-ins/s'], ['tracked', 'Tracked IDs'],
+    ['completed', 'Completed'], ['incomplete', 'Incomplete'], ['p95', 'Batch p95'], ['queued', 'Queued'],
+  ]
+  const sortBy = key => {
+    descending = order === key ? !descending : key !== 'name'
+    order = key
+    render()
+  }
+  const picker = el('select', {id: 'mobile-sort', 'aria-label': 'Sort pipelines', onchange: e => sortBy(e.target.value)},
+    columns.filter(([key]) => key).map(([key, title]) => new Option(title, key)))
+  picker.value = order
+  const reverse = button(descending ? 'Descending ↓' : 'Ascending ↑', () => sortBy(order), 'text-link')
+  reverse.id = 'direction'
+  const sortMenu = el('div', 'mobile-sort', el('label', '', 'Sort by ', picker), reverse)
+  const headers = columns.map(([key, title]) => {
+    if (!key) return el('th', {scope: 'col'}, title)
+    const attrs = {scope: 'col'}
+    if (order === key) attrs['aria-sort'] = descending ? 'descending' : 'ascending'
+    const toggle = button(title + (key === order ? descending ? ' ↓' : ' ↑' : ''), () => sortBy(key), 'sort')
+    toggle.id = 'sort-' + key
+    return el('th', attrs, toggle)
+  })
+  const items = selectedRows().sort((a, b) => {
+    if (a[order] == null && b[order] != null) return 1
+    if (a[order] != null && b[order] == null) return -1
+    const value = order === 'name' ? a.name.localeCompare(b.name) : a[order] - b[order]
+    return (descending ? -value : value) || a.name.localeCompare(b.name)
+  })
+  const rows = items.map((s, i) => {
+    const choose = () => navigate('pipelines', s.name)
+    const name = el('button', {class: 'row-link', id: 'row-' + i, onclick: choose}, icon('pipeline'), rowName(s.name))
+    const cells = [fmt(valid(s, s.rate)), fmt(s.tracked), fmt(valid(s, s.completed)),
+      fmt(valid(s, s.incomplete)), p95(s), fmt(s.queued)]
+    return el('tr', '',
+      el('th', {scope: 'row'}, name),
+      el('td', 'state', pipelineStatus(s)),
+      cells.map((value, index) => el('td', index === 3 && s.incomplete ? 'loss' : '',
+        el('span', 'cell-label', columns[index+2][1]), value)))
+  })
+  const link = page === 'overview' ? button('Inspect pipelines', () => navigate('pipelines'), 'text-link', 'arrow') : small('Select a name for service details')
+  return card('Pipelines', [sortMenu, table(headers, rows, 'pipelines')], link)
+}
+
+function overview() {
+  return [metrics(), el('div', 'split', throughput(), lossPreview()), pipelines()]
+}
+
+function serviceList(def, report) {
+  if (!def) return empty('Service details unavailable', 'Use -config with the matching Nomarch config.json to see service names, limits and dependencies.', 'pipeline')
+  return el('ol', 'services', def.services.map((service, i) => {
+    const seen = report?.mask.at(-i - 1) === '1'
+    let status = pill(service.required ? 'Required' : 'Optional', service.required ? 'indigo' : 'gray')
+    if (report) {
+      status = report.missing.includes(service.name) ? pill('Missing', 'orange') : seen ? pill('Seen', 'teal') : pill('Unseen', 'gray')
+    }
+    const children = service.children || []
+    return el('li', '', el('span', 'bit', 'Bit ' + i),
+      el('div', 'service-name', el('strong', '', service.name),
+        children.length && !report ? small('Next · ' + children.join(', ')) : null), status)
+  }))
+}
+
+function inspections() {
+  const s = data.summary, def = current()?.definition
+  const batches = card('Batch processing', list([
+    ['Accepted batches processed', fmt(valid(s, s.batches))], ['Waiting now', fmt(s.queued)],
+    ['Processing time · p95', p95(s)], ['Queue full', fmt(valid(s, s.queueFull))],
+    ['ID limit reached', fmt(valid(s, s.limitRejected))], ['Unavailable or unconfirmed', fmt(valid(s, s.unavailable))],
+  ]), icon('timer'))
+  const movement = card('Event counts', list([
+    ['New IDs', fmt(valid(s, s.added))], ['Updates and retries', fmt(valid(s, s.updated))],
+    ['Completions', fmt(valid(s, s.completed))], ['All expiries', fmt(valid(s, s.expired))],
+    ['Reported incomplete', fmt(valid(s, s.incomplete))], ['Suppressed during startup', fmt(valid(s, s.suppressed))],
+  ]), icon('pulse'))
+  const sections = [el('div', 'pair', movement, batches)]
+  if (selected) {
+    const note = def ? 'Window ' + duration(def.max_seconds_to_reach_end) + ' · ' +
+      (def.max_tracked_events ? fmt(def.max_tracked_events) + ' ID limit' : 'No ID limit') +
+      ' · Completion logs ' + (def.log_completions === false ? 'off' : 'on') : ''
+    sections.unshift(card(selected, el('div', '', note && el('p', 'subhead', note), serviceList(def)), button('All pipelines', () => navigate('pipelines', ''))))
+    sections.push(el('div', 'split', throughput(), lossPreview()))
+  } else {
+    sections.unshift(pipelines())
+  }
+  return sections
+}
+
+function showToast(message) {
+  $('toast').textContent = message
+  clearTimeout(showToast.timer)
+  showToast.timer = setTimeout(() => { $('toast').textContent = '' }, 2600)
+}
+
+function openReport(r) {
+  const copy = button('Copy UUID', async () => {
+    try {
+      await navigator.clipboard.writeText(r.id)
+      showToast('UUID copied')
+      copy.textContent = 'Copied'
+    } catch {
+      const selection = window.getSelection()
+      const selectionRange = document.createRange()
+      selectionRange.selectNodeContents($('eventID'))
+      selection.removeAllRanges()
+      selection.addRange(selectionRange)
+      copy.textContent = 'UUID selected'
+    }
+  }, 'text-link', 'copy')
+  const def = data.pipelines.find(s => s.name === r.pipeline)?.definition
+  const chips = el('div', 'chips', r.missing.map(name => pill(name, 'orange')))
+  const body = [
+    el('div', 'detail-name', rowName(r.pipeline), small(date(r.at))),
+    el('div', 'id-line', el('code', {id: 'eventID'}, r.id), copy),
+    el('h3', '', 'Missing required services'), chips,
+    el('h3', '', 'Observed mask'), el('code', 'mask', r.mask),
+  ]
+  if (def) {
+    const mismatch = def.services.filter((s, i) => s.required && r.mask.at(-i-1) !== '1').map(s => s.name)
+    if (mismatch.length === r.missing.length && mismatch.every(name => r.missing.includes(name)) &&
+        !r.mask.slice(2, -def.services.length).includes('1')) {
+      body.push(serviceList(def, r), el('p', 'subhead', 'Bit names use the loaded config. Confirm the service order matched when this event expired.'))
+    } else {
+      body.push(notice('The loaded configuration differs from this report. Use the missing names in the original report.', 'warn'))
+    }
+  }
+  if (data.pipelines.some(p => p.name === r.pipeline)) {
+    body.push(button('Inspect pipeline', () => {
+      $('detail').close()
+      navigate('pipelines', r.pipeline)
+    }, 'primary', 'arrow'))
+  }
+  $('detailBody').replaceChildren(...body)
+  $('detail').showModal()
+}
+
+function reportTable() {
+  const term = query.trim().toLowerCase()
+  const list = relevant().filter(r => [r.pipeline, r.id, ...r.missing].some(label => label.toLowerCase().includes(term)))
+  const rows = list.slice(0, batch).map((r, i) =>
+    el('tr', '',
+      el('td', '', el('time', {title: date(r.at)}, time(r.at))),
+      el('td', '', rowName(r.pipeline)),
+      el('td', '', rowName(r.missing.join(', '), 'loss')),
+      el('td', '', el('button', {id: 'loss-' + i, class: 'row-link', onclick: () => openReport(r)},
+        el('code', '', r.id), icon('right')))))
+  const head = ['Reported', 'Pipeline', 'Missing services', 'Event UUID'].map(v => el('th', {scope: 'col'}, v))
+  const showMore = button('Show 25 more', () => { batch += 25; updateReportList() }, 'secondary')
+  const caption = el('div', 'results', small('Showing ' + rows.length + ' of ' + list.length + ' reports'), list.length > rows.length ? showMore : null)
+  if (!list.length) return issueState() || empty('No matching reports', 'Clear your search or change the pipeline and time range.', 'find')
+  return el('div', '', table(head, rows, 'report-table'), caption)
+}
+
+function updateReportList() {
+  $('results').replaceChildren(reportTable())
+}
+
+function lossReports() {
+  const search = el('input', {type: 'search', id: 'query', placeholder: 'Find a UUID, pipeline or service', 'aria-label': 'Find a UUID, pipeline or service', autocomplete: 'off'})
+  search.value = query
+  search.oninput = () => {query = search.value; batch = 25; updateReportList()}
+  const header = el('label', 'search', icon('find'), search)
+  const result = el('div', {id: 'results'}, reportTable())
+  const note = data.log.enabled ? 'Showing the latest 500 retained loss reports within the selected range. Select an event UUID to inspect its service mask.' :
+    'Aggregate counts are available on Overview. Individual event IDs require a local report file.'
+  return [card('Incomplete events', result, header, 'report-panel'), el('p', 'muted', note)]
+}
+
+function connection() {
+  const live = data.demo ? 'Generated sample data' : 'Nomarch HTTP API'
+  const health = fault || data.problem ? 'Offline' : data.at ? 'Connected' : 'Starting'
+  const fileStatus = data.log.enabled ? (data.log.problem || 'Enabled') : 'Disabled'
+  return [
+    el('div', 'pair',
+      card('Collector', list([
+        ['Source', live], ['Nomarch version', data.version || '—'], ['Sample interval', duration(data.interval / 1000)],
+        ['Last attempt', date(data.attempt)], ['Last good sample', date(data.at)], ['Skipped intervals', fmt(data.gaps)],
+      ]), pill(health, health === 'Connected' ? 'teal' : 'orange')),
+      card('Nomarch process', list([
+        ['Uptime', data.started && data.at ? duration(data.at / 1000 - data.started) : '—'],
+        ['CPU · last interval', data.cores == null ? '—' : data.cores.toFixed(3) + ' cores'],
+        ['Resident memory', data.rss == null ? '—' : fmt(data.rss / 1048576) + ' MiB'],
+        ['Observed pipelines', fmt(data.pipelines.length)], ['With service definitions', fmt(data.pipelines.filter(s => s.definition).length)],
+        ['Valid time in range', duration(data.summary.seconds)],
+      ]), icon('server'))),
+    el('div', 'pair',
+      card('Individual reports', list([['Report reader', fileStatus], ['Reports retained', data.log.count + ' / 500'], ['History limited', data.log.partial ? 'Yes' : 'No']])),
+      card('About these numbers', el('div', 'copy',
+        el('p', '', 'Rates use the valid intervals in the selected range. A counter reset or missed scrape leaves a gap. Tracked IDs and queue depth use the latest sample.'),
+        el('p', '', 'Batch p95 estimates processor time from histogram buckets. It excludes queue wait and expiry. CPU and memory refer to the entire Nomarch process.')))),
+    notice(data.demo ? 'Demo mode generates metrics and matching loss reports in memory. It never contacts a running Nomarch instance.' :
+      'The collector only reads GET / and GET /metrics. Use -config for service definitions and -reports for individual losses. Restart the UI to change sources.'),
+  ]
+}
+
+function notices() {
+  const banners = []
+  if (fault || data?.problem) {
+    const stale = data?.at ? ' Showing the last good sample from ' + date(data.at) + '.' : ''
+    banners.push(notice((fault || data.problem) + '.' + stale, 'warn'))
+  }
+  if (paused) banners.push(notice('Automatic updates are paused in this tab. The collector is still running.'))
+  if (data?.gaps) banners.push(notice('Skipped ' + data.gaps + ' interval(s) after a reset, missed scrape or incompatible sample.'))
+  if (page === 'reports' && data?.log.partial) banners.push(notice('Report history is limited. Older entries may have rotated out or exceeded the read limit.'))
+  if (page === 'reports' && (reportProblem || data?.log.problem)) banners.push(notice(reportProblem || data.log.problem, 'warn'))
+  $('status').replaceChildren(...banners)
+}
+
+function updateHeader() {
+  const problem = fault || data.problem
+  $('source').className = problem ? 'offline' : ''
+  $('sourceName').textContent = problem ? 'Disconnected' : data.demo ? 'Demo traffic' : data.at ? 'Connected' : 'Connecting'
+  $('sourceInfo').textContent = problem ? 'Waiting to reconnect' : 'Sampled every ' + duration(data.interval / 1000)
+  $('pipelineCount').textContent = data.pipelines.length || ''
+  $('mode').hidden = !data.demo
+  $('mode').className = 'pill indigo'
+  $('mode').textContent = 'Demo'
+  $('updated').textContent = data.at ? (problem ? 'Last good sample ' : 'Updated ') + time(data.at) +
+    '  ·  ' + (data.summary.seconds > 0 ? duration(data.summary.seconds) + ' observed' : 'Waiting for rate data') : 'Waiting for a sample'
+  const select = $('pipeline')
+  const pipelines = ['', ...data.pipelines.map(s => s.name)]
+  if (select.options.length !== pipelines.length || pipelines.some((name, i) => select.options[i]?.value !== name)) {
+    select.replaceChildren(...pipelines.map(name => new Option(name || 'All pipelines', name)))
+  }
+  select.value = selected
+  select.disabled = !data.pipelines.length
+}
+
+function render() {
+  notices()
+  if (!data) {
+    if (fault) {
+      $('source').className = 'offline'
+      $('sourceName').textContent = 'Disconnected'
+      $('sourceInfo').textContent = 'Waiting to reconnect'
+      $('updated').textContent = 'Dashboard unavailable'
+      $('content').replaceChildren(empty('Cannot reach the dashboard', 'Check the UI process and try refreshing.', 'alert'))
+    }
+    return
+  }
+  const focus = document.activeElement?.id
+  const activeSearch = focus === 'query' ? [$('query').selectionStart, $('query').selectionEnd] : null
+  const scroll = document.querySelector('.scroll')?.scrollLeft || 0
+  updateHeader()
+  let contents
+  if (!data.at && page !== 'connection') {
+    contents = [el('div', 'card', empty(data.problem ? 'Waiting for Nomarch' : 'Collecting the first sample',
+      'Check the connection and the configured Nomarch address.', 'server'),
+      el('div', 'retry', button('Connection details', () => navigate('connection'), 'text-link', 'arrow')))]
+  } else {
+    contents = {overview, pipelines: inspections, reports: lossReports, connection}[page]()
+  }
+  $('content').replaceChildren(...contents)
+  plot($('plot'), data)
+  if (focus && $(focus) && $(focus) !== document.activeElement) {
+    $(focus).focus({preventScroll: true})
+    if (activeSearch) $(focus).setSelectionRange(...activeSearch)
+  }
+  const container = document.querySelector('.scroll')
+  if (container) container.scrollLeft = scroll
+}
+
+async function load() {
+  clearTimeout(timer)
+  pending?.abort()
+  const request = new AbortController()
+  pending = request
+  const expiry = setTimeout(() => request.abort(), 9000)
+  const settings = {cache: 'no-store', signal: request.signal}
+  try {
+    const pipeline = page === 'connection' ? '' : selected
+    const res = await fetch('/api/state?' + new URLSearchParams({range, pipeline}), settings)
+    if (request !== pending) return
+    if (res.status === 404 && pipeline) {
+      showToast('That pipeline is no longer available')
+      navigate(page, '')
+      return
+    }
+    if (!res.ok) throw new Error('State unavailable')
+    const next = await res.json()
+    let rows = [], issue = ''
+    if (next.log.enabled && (page === 'overview' || page === 'reports' || (page === 'pipelines' && pipeline))) {
+      try {
+        const response = await fetch('/api/reports', settings)
+        if (!response.ok) throw new Error('Reports unavailable')
+        rows = await response.json()
+      } catch {
+        issue = 'Could not read individual loss reports.'
+      }
+    }
+    if (request !== pending) return
+    data = next
+    reports = rows
+    reportProblem = issue
+    fault = ''
+  } catch {
+    if (request !== pending) return
+    fault = 'Dashboard connection failed'
+  } finally {
+    clearTimeout(expiry)
+    if (pending === request) {
+      pending = null
+      schedule()
+      render()
+    }
+  }
+}
+
+function schedule() {
+  clearTimeout(timer)
+  if (paused || document.hidden) return
+  timer = setTimeout(() => {
+    if ($('detail').open || document.activeElement?.classList.contains('cursor')) schedule()
+    else load()
+  }, Math.max(2000, data?.interval || 3000))
+}
+
+function link(next, pipeline = selected) {
+  const params = new URLSearchParams()
+  if (pipeline && next !== 'connection') params.set('pipeline', pipeline)
+  if (range !== '15m') params.set('range', range)
+  return '#' + next + (params.size ? '?' + params : '')
+}
+
+function navigate(next, pipeline = selected) {
+  const hash = link(next, pipeline)
+  if (location.hash === hash) route()
+  else location.hash = hash
+}
+
+function route() {
+  if (location.hash === '#main') {
+    history.replaceState(null, '', link(page))
+    $('main').focus()
+    return
+  }
+  const [section, params] = location.hash.slice(1).split('?')
+  const options = new URLSearchParams(params)
+  const next = Object.hasOwn(titles, section) ? section : 'overview'
+  const pipeline = options.get('pipeline') || ''
+  const nextRange = ['5m', '15m', '1h'].includes(options.get('range')) ? options.get('range') : '15m'
+  if (next !== page || selected !== pipeline || nextRange !== range) {
+    if (page !== next) {
+      query = ''
+      window.scrollTo(0, 0)
+    }
+    // Never display a previous selection's values under a new filter.
+    data = null
+    batch = 25
+    plot(null)
+    $('content').replaceChildren(el('div', 'empty card', 'Loading samples…'))
+  }
+  page = next
+  range = nextRange
+  selected = pipeline
+  if ($('detail').open) $('detail').close()
+  document.title = titles[page] + ' · Nomarch'
+  $('title').textContent = titles[page]
+  $('pipelineWrap').hidden = page === 'connection'
+  document.querySelectorAll('nav a').forEach(a => {
+    const key = a.hash.slice(1).split('?')[0]
+    a.href = link(key)
+    if (page === key) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  })
+  document.querySelectorAll('[data-range]').forEach(button => {
+    button.setAttribute('aria-pressed', button.dataset.range === range)
+  })
+  load()
+}
+
+function theme(name) {
+  mode = name === 'dark' ? 'dark' : 'light'
+  document.documentElement.dataset.theme = mode
+  $('theme').replaceChildren(icon(mode === 'dark' ? 'sun' : 'moon'), mode === 'dark' ? 'Light mode' : 'Dark mode')
+  try { localStorage.setItem('nomarch-theme', mode) } catch {}
+}
+
+document.querySelectorAll('[data-icon]').forEach(holder => holder.replaceWith(icon(holder.dataset.icon)))
+$('pipeline').onchange = event => navigate(page, event.target.value)
+$('ranges').onclick = event => {
+  const value = event.target.dataset.range
+  if (!value || value === range) return
+  const params = new URLSearchParams()
+  if (selected) params.set('pipeline', selected)
+  params.set('range', value)
+  location.hash = page + '?' + params
+}
+$('pause').onclick = () => {
+  paused = !paused
+  const label = paused ? 'Resume automatic updates' : 'Pause automatic updates'
+  $('pause').title = label
+  $('pause').setAttribute('aria-label', label)
+  $('pause').replaceChildren(icon(paused ? 'play' : 'pause'))
+  notices()
+  if (paused) clearTimeout(timer)
+  else load()
+}
+$('refresh').onclick = load
+$('close').onclick = () => $('detail').close()
+$('detail').onclose = () => $('detailBody').replaceChildren()
+$('detail').onclick = event => {
+  if (event.target !== $('detail')) return
+  const rect = $('detail').getBoundingClientRect()
+  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) $('detail').close()
+}
+$('theme').onclick = () => theme(mode === 'dark' ? 'light' : 'dark')
+let initial
+try { initial = localStorage.getItem('nomarch-theme') } catch {}
+theme(initial || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+window.addEventListener('hashchange', route)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(timer)
+  else if (!paused) load()
+})
+route()

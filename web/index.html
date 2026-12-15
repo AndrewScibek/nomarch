@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#122333">
+  <title>Nomarch</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to content</a>
+  <aside class="sidebar" aria-label="Dashboard">
+    <a href="#overview" class="brand"><img width="34" height="34" src="/favicon.svg" alt="">Nomarch</a>
+    <nav aria-label="Main navigation">
+      <a href="#overview"><span data-icon="dashboard"></span>Overview</a>
+      <a href="#pipelines"><span data-icon="pipeline"></span>Pipelines<span class="badge" id="pipelineCount"></span></a>
+      <a href="#reports"><span data-icon="alert"></span>Loss reports</a>
+      <a href="#connection"><span data-icon="server"></span>Connection</a>
+    </nav>
+    <div class="side-bottom">
+      <div id="source"><span class="dot"></span><span id="sourceName">Connecting</span><small id="sourceInfo">Waiting for a sample</small></div>
+      <button id="theme" class="theme" type="button"><span data-icon="moon"></span>Dark mode</button>
+    </div>
+  </aside>
+  <main id="main" tabindex="-1">
+    <div class="heading">
+      <div>
+        <div class="title"><h1 id="title">Overview</h1><span id="mode" class="pill" hidden></span></div>
+        <div class="muted" id="updated">Reading the latest sample…</div>
+      </div>
+      <div class="actions">
+        <label id="pipelineWrap" class="select"><span data-icon="pipeline"></span>
+          <select aria-label="Filter by pipeline" id="pipeline"><option value="">All pipelines</option></select>
+          <span data-icon="down"></span>
+        </label>
+        <div id="ranges" class="segments" role="group" aria-label="Time range">
+          <button data-range="5m">5m</button><button data-range="15m" aria-pressed="true">15m</button><button data-range="1h">1h</button>
+        </div>
+        <button class="square" id="pause" title="Pause automatic updates" aria-label="Pause automatic updates"><span data-icon="pause"></span></button>
+        <button class="square" id="refresh" title="Refresh dashboard" aria-label="Refresh dashboard"><span data-icon="refresh"></span></button>
+      </div>
+    </div>
+    <div id="status" role="status"></div>
+    <section id="content" aria-label="Dashboard contents">
+      <div class="empty card">Waiting for a sample…</div>
+    </section>
+  </main>
+  <dialog id="detail" aria-labelledby="dialogTitle">
+    <div class="dialog-header"><h2 id="dialogTitle">Loss report</h2><button id="close" class="square" aria-label="Close"><span data-icon="close"></span></button></div>
+    <div id="detailBody"></div>
+  </dialog>
+  <div id="toast" role="status"></div>
+  <noscript>JavaScript is required to view samples and filter reports.</noscript>
+</body>
+</html>

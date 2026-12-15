@@ -1,0 +1,75 @@
+# Nomarch UI
+
+A local, read-only dashboard for [Nomarch](https://github.com/AndrewScibek/nomarch).
+Start with the check-in rate, find a pipeline with incomplete events, then
+open a loss report to see its UUID and the missing workers. One collector
+serves every open browser tab.
+
+![The generated demo shows a check-in spike, recent losses in catalog-change and tenant-onboarding, and six pipelines sorted by incomplete events.](docs/overview.png)
+
+## Try it without a server
+
+Use Go 1.23 or later from the repository root. The executable embeds the
+web assets. There is no separate frontend build.
+
+```sh
+go build -trimpath -o nomarch-ui .
+./nomarch-ui -demo
+```
+
+Open [the dashboard](http://127.0.0.1:18082). The **Demo** badge indicates
+generated traffic and loss reports. Select `tenant-onboarding`, open
+`owner-access` under **Recent losses**, and copy the UUID. The report
+explains which workers saw that signup and which one missed it.
+
+- **Overview** plots check-ins and completed IDs per second. Hover over the
+  chart or focus it and press the arrow keys. Use Home and End to jump.
+- **Pipelines** lists retries, expiries, queue pressure, rejected batches
+  and processing latency. Select a name to see its configured services.
+- **Loss reports** searches the recent reports by UUID, pipeline or missing
+  service. Select a UUID to see the full mask.
+- **Connection** shows the last successful scrape, skipped intervals, CPU,
+  memory and the report reader's status.
+
+The pipeline and time range are in the URL fragment. Search terms and
+individual IDs stay out of the address. Pause holds automatic updates in
+one tab. The collector continues sampling.
+
+## Connect a running Nomarch
+
+Stop the demo with Ctrl+C. The minimum setup needs a Nomarch instance with
+`GET /` and `GET /metrics`. Replace the address with your instance.
+
+```sh
+./nomarch-ui -nomarch http://127.0.0.1:8080
+```
+
+To see service names and individual loss reports, supply the matching
+configuration and a local file containing the server's plain stdout.
+Both files are optional.
+
+```sh
+./nomarch-ui -nomarch http://127.0.0.1:8080 \
+  -config /path/to/config.json -reports /path/to/nomarch.log
+```
+
+The UI listens on loopback and has no login. Other users with access to
+the local listener can see the configured pipeline names, metrics and
+enabled reports. Keep the listener, report file and configuration private.
+The browser cannot change the source, trigger a replay or send events.
+
+See the [live walkthrough](docs/walkthrough.md) for a two-UUID reproduction
+and the [operator guide](docs/operations.md) for the data flow, measurement
+rules, limits and troubleshooting.
+
+## Development
+
+```sh
+go test ./...
+go test -race ./...
+go vet ./...
+```
+
+The tests use generated samples, temporary files and local test servers.
+Rebuild after editing `web/`. To check the browser interactions, use
+the [verification steps](docs/walkthrough.md#check-the-dashboard).

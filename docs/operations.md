@@ -1,0 +1,111 @@
+# Operating Nomarch UI
+
+[Quick start](../README.md) · [Live walkthrough](walkthrough.md)
+
+## Data flow
+
+```mermaid
+flowchart LR
+  N[Nomarch] -->|Health and Prometheus samples| C[One collector]
+  N -->|stdout| L[Optional local file]
+  L -->|Named loss lines| R[Latest 500 reports]
+  C --> H[One hour in memory]
+  F[Optional config.json] -->|Service order and limits| V[Read-only dashboard]
+  H --> V
+  R --> V
+  V -->|Loopback HTTP| B[Browser tabs]
+```
+
+A collector requests `GET /` and `GET /metrics` from the configured base
+URL once per interval. It checks the service identity and health before
+reading metrics. It rejects redirects, invalid responses and incomplete
+scrapes. Browser refreshes read a snapshot from the UI. They never cause
+additional requests to Nomarch.
+
+## Startup options
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `-nomarch` | `NOMARCH_URL` | Fixed HTTP or HTTPS base URL. A path prefix is allowed. Omit credentials, query parameters and fragments. |
+| `-listen` | `127.0.0.1:18082` | Loopback host and port for the dashboard. Use port zero to choose a free port and read the address at startup. |
+| `-interval` | `5s` | Time between collection attempts, from `2s` to `1m`. Each attempt has at most five seconds or one interval, whichever is shorter. |
+| `-config` | Off | Read the matching server configuration at startup for pipeline limits, service order and dependencies. Restart the UI after changing the file. |
+| `-reports` | Off | Follow a regular local file containing Nomarch's plain stdout. Only recognized loss reports are served. |
+| `-demo` | Off | Generate one hour of sample data and continue updating it. This mode ignores `NOMARCH_URL` and rejects live source or file flags. |
+
+The server requires a source or explicit demo mode. It retains samples
+in memory and does not persist snapshots. Restarting the UI clears its
+metrics history. An enabled report reader can pick up older lines from
+the configured file on restart.
+
+## Reading a time range
+
+The 5m, 15m and 1h views end at the last successful sample. The collector
+takes differences of adjacent cumulative counters. A failed scrape,
+process restart, decreasing counter, long delay or incompatible histogram
+breaks the series. The aggregate skips an interval if a selected pipeline
+cannot provide a valid delta. Individual pipeline rows can have more
+coverage. The header shows the observed duration.
+
+| Field | Interpretation |
+| --- | --- |
+| Check-ins/s | New IDs plus updates, divided by observed seconds. Updates include retries. |
+| Completed | IDs reaching every required service during valid intervals. Some may have started before the selected range. |
+| Tracked IDs | Current live records, including completed IDs awaiting expiry. |
+| Incomplete | Reportable incomplete expiries. Startup suppression has its own counter. |
+| Queue | Batches waiting at the most recent scrape. A brief spike between scrapes might never appear here. |
+| Batch p95 | Estimate in the 95th percentile bucket of the combined processing histogram. It excludes queue wait and expiry work. A `>` marks a lower bound in the open-ended bucket. |
+| CPU | Change in process CPU seconds divided by elapsed seconds over the latest valid interval, in cores. |
+| Memory | Latest process resident set size in MiB. Process metrics can be absent. |
+
+A dash means there isn't enough information. A zero means the measurement
+was available. Avoid computing a failure percentage by dividing incompletes
+by new IDs from a short range. Those groups may come from different windows.
+
+## Investigate a loss
+
+1. Compare the **Incomplete** counter with startup suppression, queue-full,
+   capacity and unavailable responses. A missed check-in can be a reporting
+   failure, a worker failure or a late result.
+2. Filter by pipeline, then search the retained reports by UUID or service.
+   The mask uses service order in `config.json`, starting at the rightmost
+   bit. Configured children describe routing. They do not enforce execution
+   order.
+3. Check the named worker's logs and the reporting client's HTTP response.
+   Confirm the UUID belongs to the same attempt before replaying any work.
+
+The reader inspects up to 2 MiB of new data from a file at each poll.
+It skips lines over 32 KiB and keeps at most 500 matching reports,
+newest first. It understands the named loss format from the
+[optimized server](https://github.com/AndrewScibek/nomarch).
+Metadata, success lines and arbitrary log text are excluded. Restrict
+access to the original file, which can contain more detail than the UI.
+
+The reader follows renames and checks the tail of the previous read to
+detect truncation. Fast rotations, writes to an old descriptor after a
+rotation, or a large burst can lose entries. The UI indicates limited
+history when it detects skipped bytes, malformed loss lines or retention
+limits. Report timestamps come from the server. Clock skew and collector
+start time can make visible report counts differ from counter deltas.
+Keep the original logs if you need a complete history.
+
+## Local endpoints
+
+| Request | Response |
+| --- | --- |
+| `GET /healthz` | UI liveness. The server can be healthy while Nomarch is unreachable. |
+| `GET /api/state?range=15m&pipeline=tenant-onboarding` | Current snapshot, pipeline rows, selected summary and chart points. Omit `pipeline` for aggregate data. |
+| `GET /api/reports` | The retained report list, or an empty array when disabled. The browser applies the time range and search. |
+
+Times in the JSON API use Unix milliseconds except for `started`, which
+is the process start time in Unix seconds. Durations in `seconds` and
+`p95` use seconds. `range` and `interval` use milliseconds. A source error
+appears in `problem` while `at` remains the last good observation and
+`attempt` advances.
+
+If the dashboard stays empty, check `GET /` for `service_id` set to
+`nomarch` and `status` set to `pass`, then verify `GET /metrics` exposes
+the per-pipeline counters, gauges and histogram. The
+[server operations guide](https://github.com/AndrewScibek/nomarch/blob/master/docs/operations.md)
+lists the available metrics. Use **Connection** to check the latest
+attempt and report reader status.
