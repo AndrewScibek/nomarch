@@ -93,7 +93,10 @@ all three pipelines have four completed IDs and an empty queue.
 
 1. **k8s-rollout** shows **At limit** and one refused batch. The test
    sent a fifth rollout and received HTTP 503. Repeating a check-in
-   for an existing ID succeeded.
+   for an existing ID succeeded. Select **1 →** under **ID refusals**,
+   then press Enter on the highlighted bar or choose **Latest issue**.
+   The interval should name only `k8s-rollout` and show **ID limit
+   reached · 1**. Close the dialog and go Back.
 2. **tenant-onboarding** still has 33 free slots. Select its name to
    try a higher signup rate in **ID capacity**. Choose **All pipelines**
    to return to the table.
@@ -102,8 +105,12 @@ all three pipelines have four completed IDs and an empty queue.
 
 The first window empties about 75 seconds after the original check-ins.
 Onboarding follows at 90 seconds. Watch **Occupied** fall while the
-ID refusal stays in range. Older servers show **File** for settings
-read from the exercise configuration. Press Ctrl+C to remove the
+ID refusal stays in range. The row can move as other pipelines become
+fuller by comparison. Select the refusal again after expiry to find
+the same incident, even with four free slots and no queued batches.
+
+Older servers show **File** for settings read from the exercise
+configuration. Press Ctrl+C to remove the
 temporary files and stop both processes.
 
 ## Check the size of a batch

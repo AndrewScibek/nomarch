@@ -54,6 +54,17 @@ function countBars(data, metric) {
   return bars
 }
 
+// Use the same clipped edges, sample gaps and counts as the visible bars.
+// The last sample in a range can be quiet long after a refusal.
+export function latestIntake(data, reason = 'any') {
+  const bars = countBars(data, 'rejected')
+  if (reason === 'limit') {
+    const times = new Set(data.intake?.filter(row => row.limitRejected > 0).map(row => row.through))
+    return bars.findLast(bar => bar.count > 0 && times.has(bar.to))
+  }
+  return bars.findLast(bar => bar.count > 0)
+}
+
 function describe(p) {
   if (p.metric) {
     // A range edge can include just a fraction of the first or last second.

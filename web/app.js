@@ -1,4 +1,4 @@
-import { plot, cursorState, countPeriod } from './chart.js'
+import { plot, cursorState, countPeriod, latestIntake } from './chart.js'
 import { serviceMap } from './map.js'
 import { openLookup } from './lookup.js'
 
@@ -212,7 +212,8 @@ const capacityFields = [
   }],
   ['window', 'Window', trackingWindow, (seconds, row) => reportedSetting(displayWindow(seconds), row, row.trackingWindow)],
   ['queued', 'Queued', row => row.queued],
-  ['limitRejected', 'ID refusals', row => valid(row, row.limitRejected)],
+  ['limitRejected', 'ID refusals', row => valid(row, row.limitRejected), (n, row) =>
+    n ? intakeLink(row, fmt(n), 'limit') : fmt(n)],
 ]
 
 function trackingNote(row) {
@@ -284,9 +285,15 @@ function activityChart() {
   const inspect = s.seconds > 0 && total > 0 && (chartMetric === 'incomplete'
     ? data.log.enabled && !data.log.problem && !reportProblem
     : chartMetric === 'rejected' && Boolean(data.intake?.length))
-  const hint = inspect && el('p', {id: 'inspect-tip'}, chartMetric === 'rejected'
-    ? 'Select a bar or press Enter to see affected pipelines and reasons.'
-    : 'Select a bar or press Enter to see loss reports for that interval.')
+  const hint = inspect && el('div', 'chart-actions',
+    el('span', {id: 'inspect-tip'}, chartMetric === 'rejected'
+      ? 'Select a bar or press Enter for the breakdown.'
+      : 'Select a bar or press Enter to see loss reports for that interval.'),
+    chartMetric === 'rejected' && button('Latest issue', () => {
+      const latest = latestIntake(data)
+      if (latest) openIntake(latest)
+      else showToast('No intake issues in the visible samples')
+    }, 'text-link', 'arrow', 'latest-intake'))
   return card(heading, [graph, hint], legend, 'chart')
 }
 
@@ -327,24 +334,38 @@ function lossPreview() {
   return card('Recent losses', body, view, 'recent')
 }
 
-function pipelineStatus(s) {
+// Keep refreshes and direct bookmarks from taking focus. Only an
+// explicit table link should move the user to the chart after loading.
+let intakeTarget = null
+
+function intakeLink(row, label, reason = 'any') {
+  const destination = link('overview', row.name, null, range, 'rejected')
+  const cls = reason === 'limit' ? 'refusal-count' : 'pill orange'
+  const context = reason === 'limit' ? label + (row.limitRejected === 1 ? ' ID refusal' : ' ID refusals') : label
+  const action = (context === 'Check intake' ? '' : context + '. ') + 'Check intake for ' + row.name
+  return el('a', {class: cls, id: 'intake-' + encodeURIComponent(row.name),
+    href: destination, 'aria-label': action, onclick: event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      // A phone user can be several screens below the chart.
+      if (location.hash === destination) {
+        event.preventDefault()
+        render(reason)
+      } else {
+        intakeTarget = {destination, reason}
+      }
+    }}, label, icon('arrow'))
+}
+
+function pipelineStatus(s, view) {
   const cap = idLimit(s)
   if (exceeded(s) || (cap && !Number.isSafeInteger(cap))) return pill('Check config', 'orange')
-  if (cap && s.tracked === cap) return pill('At limit', 'orange')
-  if (!s.seconds) return pill('Waiting', 'gray')
-  if (refused(s)) {
-    const destination = link('overview', s.name, null, range, 'rejected')
-    return el('a', {class: 'pill orange', id: 'intake-' + encodeURIComponent(s.name),
-      href: destination, 'aria-label': 'Check intake for ' + s.name, onclick: event => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-        // A phone user can be several screens below the chart.
-        if (location.hash === destination) {
-          event.preventDefault()
-          $('plot')?.querySelector('.cursor')?.focus()
-        }
-        window.scrollTo(0, 0)
-      }}, 'Check intake', icon('arrow'))
+  // In Capacity the nonzero refusal count is already the link.
+  const linkHere = s.seconds && refused(s) && !(view === 'capacity' && s.limitRejected)
+  if (cap && s.tracked === cap) {
+    return linkHere ? intakeLink(s, 'At limit') : pill('At limit', 'orange')
   }
+  if (!s.seconds) return pill('Waiting', 'gray')
+  if (refused(s)) return linkHere ? intakeLink(s, 'Check intake') : pill('ID refusals', 'orange')
   if (s.incomplete) return pill('Losses', 'orange')
   if (!s.added && !s.updated && !s.tracked) return pill('Idle', 'gray')
   return pill('Active', 'teal')
@@ -424,7 +445,7 @@ function pipelines() {
     const name = el('button', {class: 'row-link', id: 'row-' + encodeURIComponent(s.name), onclick: choose}, icon('pipeline'), rowName(s.name))
     return el('tr', '',
       el('th', {scope: 'row'}, name),
-      el('td', 'state', pipelineStatus(s)),
+      el('td', 'state', pipelineStatus(s, view)),
       fields.map(([key, label, read, format = fmt]) => el('td', cellStyle(key, s),
         el('span', 'cell-label', label), format(read(s), s))))
   })
@@ -432,7 +453,7 @@ function pipelines() {
     ? button('Inspect pipelines', () => navigate('pipelines'), 'text-link', 'arrow', 'inspect-pipelines')
     : pipelineViews()
   const note = page === 'pipelines' && el('p', 'subhead', {
-    capacity: 'Slots include completed IDs until expiry. ID refusals count rejected batches in this range. Select a pipeline to estimate demand.',
+    capacity: 'Completed IDs use slots until expiry. Select an ID refusal count to see when batches were refused.',
     batches: 'Mean size counts check-ins per processed batch, including retries. A dash means there was no measurement.',
     events: 'Select a name for service details.',
   }[view])
@@ -1041,7 +1062,7 @@ function updateHeader() {
   select.disabled = !data.pipelines.length
 }
 
-function render() {
+function render(intakeFocus) {
   notices()
   if (!data) {
     if (fault) {
@@ -1053,8 +1074,8 @@ function render() {
     }
     return
   }
-  const focus = document.activeElement?.id
-  const cursor = cursorState()
+  const focus = intakeFocus ? null : document.activeElement?.id
+  const cursor = intakeFocus ? latestIntake(data, intakeFocus) : cursorState()
   const selection = ['query', 'new-rate', 'window-seconds'].includes(focus)
     ? [$(focus).selectionStart, $(focus).selectionEnd] : null
   const scroll = document.querySelector('.scroll')?.scrollLeft || 0
@@ -1072,6 +1093,12 @@ function render() {
     if (interval.metric === 'rejected') openIntake(interval)
     else location.hash = link('reports', selected, interval)
   } : null)
+  if (intakeFocus) {
+    const target = $('plot')?.querySelector('.cursor') ?? $('chart-metric')
+    target?.focus({preventScroll: true})
+    target?.closest('.chart')?.scrollIntoView({block: 'center'})
+    if (intakeFocus === 'limit' && !cursor) showToast('No ID refusals remain in the visible samples')
+  }
   if (focus && $(focus) && $(focus) !== document.activeElement) {
     $(focus).focus({preventScroll: true})
     if (selection) $(focus).setSelectionRange(...selection)
@@ -1080,7 +1107,7 @@ function render() {
   if (container) container.scrollLeft = scroll
 }
 
-async function load() {
+async function load({intakeFocus} = {}) {
   clearTimeout(timer)
   pending?.abort()
   const request = new AbortController()
@@ -1126,7 +1153,7 @@ async function load() {
     if (pending === request) {
       pending = null
       schedule()
-      render()
+      render(fault ? undefined : intakeFocus)
     }
   }
 }
@@ -1228,7 +1255,9 @@ function route() {
   document.querySelectorAll('[data-range]').forEach(button => {
     button.setAttribute('aria-pressed', !reportWindow && button.dataset.range === range)
   })
-  load()
+  const intakeFocus = intakeTarget?.destination === location.hash ? intakeTarget.reason : undefined
+  intakeTarget = null
+  load({intakeFocus})
 }
 
 function updateNavigation() {

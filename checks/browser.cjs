@@ -419,6 +419,10 @@ async function checkCapacityTable(browser, origin, problems, demo) {
   assert.equal((await values('large'))[0], '>99.99%')
   assert.equal((await values('idle'))[0], '0%')
   assert.equal(await rows.locator('.loss').count(), 1)
+  const refusal = row('full').getByRole('link', {name: '1 ID refusal. Check intake for full'})
+  assert.equal(await refusal.getAttribute('href'), '#overview?pipeline=full&chart=intake')
+  assert.equal(await rows.locator('a.refusal-count').count(), 1)
+  assert.equal(await row('full').getByRole('link').count(), 1)
   for (const name of unknown) {
     assert.equal((await values(name))[3], '—')
     assert.equal(await row(name).locator('progress').count(), 0)
@@ -455,6 +459,51 @@ async function checkCapacityTable(browser, origin, problems, demo) {
   await page.locator('#all-pipelines').click()
   assert.equal(await choice.getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('#mobile-sort').inputValue(), 'free')
+  // A refusal brings the right pipeline and range to the intake chart.
+  // The browser Back link returns to the selected table and sort.
+  const destination = '#overview?pipeline=full&range=5m&chart=intake'
+  assert.equal(await refusal.getAttribute('href'), destination)
+  // A more recent queue rejection and a quiet tail must not hide the
+  // actual reason that brought the user here from the refusal count.
+  const end = Math.floor(state.at / 30000) * 30000
+  state.at = end + 125
+  state.barPeriod = 30000
+  Object.assign(state.summary, {queueFull: 2, limitRejected: 1})
+  state.points = [[-30000, 1], [0, 2], [125, 0]].map(([offset, rejected]) => ({
+    at: end + offset, rejected, incomplete: 0, rate: 0, completeRate: 0,
+  }))
+  state.intake = [
+    {through: end, pipeline: 'full', limitRejected: 0, queueFull: 2, unavailable: 0},
+    {through: end - 30000, pipeline: 'full', limitRejected: 1, queueFull: 0, unavailable: 0},
+  ]
+  await page.setViewportSize({width: 320, height: 640})
+  await loadState(page, '5m', 'full', () => refusal.press('Enter'))
+  assert.equal(new URL(page.url()).hash, destination)
+  assert.equal(await page.locator('#chart-metric').inputValue(), 'rejected')
+  const cursorVisible = () => page.getByRole('slider').evaluate(slider => {
+    const rect = slider.getBoundingClientRect()
+    return document.activeElement === slider && rect.top >= 0 && rect.bottom <= innerHeight
+  })
+  assert.ok(await cursorVisible(), 'The first tap or keypress brings the chart into view')
+  const slider = page.getByRole('slider')
+  const dialog = page.getByRole('dialog', {name: 'Intake issues'})
+  assert.equal(await slider.getAttribute('data-at'), String(end - 30000))
+  await slider.press('Enter')
+  await dialog.getByText('ID limit reached · 1', {exact: true}).waitFor()
+  await page.keyboard.press('Escape')
+  const status = row('full').getByRole('link', {name: 'At limit. Check intake for full'})
+  assert.equal(await status.getAttribute('href'), destination)
+  await status.scrollIntoViewIfNeeded()
+  await status.press('Enter')
+  assert.ok(await cursorVisible(), 'Following a link to the current view keeps the chart on screen')
+  assert.equal(await slider.getAttribute('data-at'), String(end))
+  await slider.press('Enter')
+  await dialog.getByText('Queue full · 2', {exact: true}).waitFor()
+  await page.keyboard.press('Escape')
+  await loadState(page, '5m', '', () => page.goBack())
+  assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('#mobile-sort').inputValue(), 'free')
+  assert.equal(await hits.includes('/api/reports'), false)
   await page.context().close()
 }
 
@@ -832,6 +881,11 @@ async function checkIntake(browser, origin, problems, demo) {
   const dialog = page.getByRole('dialog', {name: 'Intake issues'})
   const picker = page.locator('#chart-metric')
   assert.equal(await picker.inputValue(), 'rejected')
+  const latest = page.getByRole('button', {name: 'Latest issue'})
+  await latest.press('Enter')
+  await dialog.getByText('Unavailable or unconfirmed · 1', {exact: true}).waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'latest-intake')
   await slider.press('Home')
   await slider.press('Enter')
   assert.equal(await dialog.count(), 0)
@@ -862,6 +916,17 @@ async function checkIntake(browser, origin, problems, demo) {
   await page.reload()
   assert.equal(await picker.inputValue(), 'rejected')
   assert(!hits.includes('/api/reports'), 'Intake inspection requires metrics only')
+  // A quiet tail and an invalid high count cannot hide the earlier,
+  // partially observed interval or create a new issue.
+  state.points.at(-1).rejected = 0
+  state.points.push({...state.points.at(-1), rejected: 200, gap: true})
+  state.intake.pop()
+  state.summary.unavailable = 0
+  await page.goto(origin + '/#overview?chart=intake')
+  await latest.tap()
+  await dialog.getByText(/Partial data/).waitFor()
+  assert.deepEqual(await dialog.locator('.pill').allTextContents(), ['Queue full · 3', 'ID limit reached · 2'])
+  await noOverflow(page, 'latest intake issue')
   await page.context().close()
 }
 

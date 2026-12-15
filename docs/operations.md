@@ -253,14 +253,19 @@ A short burst can fill the queue between scrapes. The latest **Queued**
 value can already be zero by the time you look.
 
 1. Pick a bar with four batches. You can also focus the chart, use
-   the arrow keys and press Enter. The demo periodically simulates
+   the arrow keys and press Enter. **Latest issue** jumps to the
+   newest bar with a refusal or an unconfirmed batch. It skips empty
+   bars and gaps. A bar with both valid and skipped samples shows
+   **Partial data**. The demo periodically simulates
    three refused webhook batches and one refused catalog batch in
    the same interval.
 2. Select `webhook-delivery` in the dialog. **Pipelines** shows its
    counters for the full selected range. Check **Batch processing**
    and compare the latest queue depth with the accumulated refusals.
 3. Back on **Overview**, choose **Check intake** in the table to
-   open the affected pipeline's chart. A link to that view includes
+   open the affected pipeline's chart. If the window is full and the
+   UI observed an intake issue, **At limit →** opens the same chart.
+   A link to that view includes
    `chart=intake`. The [incomplete chart](http://127.0.0.1:18082/#overview?chart=incomplete)
    uses `chart=incomplete`.
 
@@ -325,6 +330,16 @@ each pipeline completed four attempts. Only the rollout filled its
 window. A zero queue cannot tell you whether a new ID will fit. Even
 after the first slot opens, the earlier refusal stays visible until
 it ages out of the selected range.
+
+Select the **1 →** under **ID refusals** to open the rollout's
+[**Intake issues** chart](#explain-a-refused-batch) for the same time
+range. The link focuses the most recent bar that includes **ID limit
+reached**. Press Enter or select that bar for the breakdown. **Latest
+issue** instead opens the newest affected interval across all reasons.
+A newer queue refusal may be in a different bar. Use the browser's
+Back button to return to **Capacity** with the same sort order.
+
+![The intake chart highlights the rollout's earlier refusal even after the most recent samples have returned to zero.](latest-intake.png)
 
 | Column | How to use it |
 | --- | --- |
