@@ -9,6 +9,8 @@ import time
 from typing import NamedTuple
 import uuid
 
+import ci_shards
+import config_reload
 import meeting_moved
 import split_shipment
 from simulate import DEFAULT_BINARY, HERE, WINDOW, report_lines, running_server, terminate
@@ -22,6 +24,12 @@ CASES = {
     }),
     "split-shipment": (split_shipment.exercise, {
         "Turntable": (), "Speakers": ("carrier-scan",),
+    }),
+    "ci-shards": (ci_shards.exercise, {
+        "Catalog": (), "Exports": ("plan-matched",), "Backup": (),
+    }),
+    "config-reload": (config_reload.exercise, {
+        "poster-a": (), "poster-b": ("file-current", "process-current"), "poster-c": ("process-current",),
     }),
 }
 

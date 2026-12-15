@@ -261,6 +261,16 @@ def check_incidents(target, address, config, log, fixed):
             or info["count"] != len(losses) or info["partial"]):
         raise RuntimeError("Expected uninterrupted samples and a complete incident log")
     incidents.verify(log, results)
+    rows = {p["name"]: p for p in state["pipelines"]}
+    if set(rows) != {r.pipeline for r in results}:
+        raise RuntimeError("Wrong set of incident pipelines")
+    for name, row in rows.items():
+        total = sum(r.pipeline == name for r in results)
+        missing = sum(r.pipeline == name for r in losses)
+        counts = dict(added=total, expired=total, tracked=0, suppressed=0,
+                      completed=total - missing, incomplete=missing)
+        if any(row[key] != value for key, value in counts.items()):
+            raise RuntimeError(f"Unexpected pipeline counters for {name}")
     reports = get(address, "/api/reports")
     observed = sorted((r["pipeline"], r["id"], r["mask"], tuple(r["missing"])) for r in reports)
     expected = sorted((r.pipeline, r.event, r.mask, r.missing) for r in losses)

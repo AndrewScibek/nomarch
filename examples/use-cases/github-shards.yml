@@ -1,0 +1,48 @@
+# Inactive example. Only dispatch on a trusted revision and runner.
+# Use ci-shards from incidents.json after startup suppression ends.
+# Its 20-minute window includes waiting for a runner and running the tests.
+name: Verify the tests each job ran
+
+on:
+  workflow_dispatch:
+    inputs:
+      repeat_catalog:
+        type: boolean
+        default: false
+        description: "Run Catalog twice to see the Exports check fail"
+
+permissions:
+  contents: read
+
+env:
+  NOMARCH_URL: ${{ vars.NOMARCH_URL }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.jobs.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Record one UUID and list the tests for each job
+        id: jobs
+        run: python3 -B examples/use-cases/github_shards.py plan
+
+  check:
+    needs: plan
+    name: Check ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compare the successful tests with the plan
+        env:
+          SHARD_PLAN: ${{ matrix.plan }}
+          REPEAT_CATALOG: ${{ inputs.repeat_catalog }}
+        run: python3 -B examples/use-cases/github_shards.py check
