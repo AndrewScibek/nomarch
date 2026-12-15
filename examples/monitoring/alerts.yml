@@ -1,0 +1,63 @@
+# Optional examples for the job and pipeline names in this repository.
+# Load explicitly with rule_files after adjusting the scope and thresholds.
+groups:
+  - name: nomarch
+    interval: 15s
+    rules:
+      - alert: NomarchScrapeFailed
+        expr: up{job="nomarch"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Prometheus cannot scrape {{ $labels.instance }}'
+          description: 'Check the target address, listener and network path before interpreting a quiet dashboard.'
+
+      - alert: NomarchQueueFull
+        expr: increase(nomarch_queue_full_total{job="nomarch"}[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The queue rejected a batch for {{ $labels.pipeline }} on {{ $labels.instance }}'
+          description: 'Check queued batches, log throughput and expiry bursts. Back off before retrying the same IDs.'
+
+      - alert: NomarchIDLimitReached
+        expr: increase(nomarch_limit_rejected_total{job="nomarch"}[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'A batch exceeded the ID limit for {{ $labels.pipeline }} on {{ $labels.instance }}'
+          description: 'Compare new IDs in the rejected batch with available slots. Completed IDs stay tracked until expiry.'
+
+      - alert: NomarchAdmissionUnavailable
+        expr: increase(nomarch_unavailable_total{job="nomarch"}[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Admission failed or is uncertain for {{ $labels.pipeline }} on {{ $labels.instance }}'
+          description: 'Inspect the processor and client responses. Preserve the original UUIDs for any retry within the window.'
+
+      - alert: NomarchCheckInMissing
+        expr: |
+          increase(nomarch_events_incomplete_total{
+            job="nomarch",
+            pipeline=~"github-checks|release-candidate|k8s-rollout|scheduled-backup"
+          }[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'A required check-in is missing for {{ $labels.pipeline }} on {{ $labels.instance }}'
+          description: 'Look up the expired UUID in the report log and compare it with the job, rollout or backup attempt.'
+
+      - alert: NomarchHighIncompleteRate
+        expr: |
+          rate(nomarch_events_incomplete_total{
+            job="nomarch",
+            pipeline=~"tenant-onboarding|saas-export|webhook-delivery|catalog-change"
+          }[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Sustained incomplete events for {{ $labels.pipeline }} on {{ $labels.instance }}'
+          description: 'Compare missing services with rejection counters and worker logs. Check the deadline against queue delays.'
