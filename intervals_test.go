@@ -47,7 +47,7 @@ func compareHistoryReplay(t *testing.T, h *History) {
 		snapshot.verified = false
 		slow.entries = append(slow.entries, &snapshot)
 	}
-	for _, span := range []time.Duration{time.Second, 15 * time.Second, 3 * time.Minute, 5 * time.Minute, time.Hour} {
+	for _, span := range []time.Duration{time.Second, 15 * time.Second, 3 * time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour} {
 		for _, filter := range []string{"", "alpha", "beta", "missing"} {
 			for _, charts := range []bool{true, false} {
 				got := h.view(span, filter, nil, charts)
