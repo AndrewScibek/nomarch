@@ -130,6 +130,10 @@ An allocator may retain memory for the next burst after all IDs expire.
 
 ## Metrics
 
+The [Grafana example](grafana.md) includes a dashboard and a Prometheus
+configuration. Use the pipeline filter to narrow an incident before
+looking up individual event reports.
+
 Scrape `GET /metrics` on the same listener. Pipeline series use only the
 configured `pipeline` name. IDs, metadata and unknown route names never
 become labels. Event counters, tracked IDs and the histogram update on

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import tempfile
 import time
@@ -15,6 +16,7 @@ from report import report
 
 HERE = Path(__file__).resolve().parent
 WINDOW = 2
+SCRAPE_SECONDS = 15
 
 
 def exercise(base_url, pipeline):
@@ -48,24 +50,45 @@ def start_url(server, log):
     raise RuntimeError(f"Nomarch failed to start\n{log.read_text()}")
 
 
-def run(binary, config, directory):
+def run(binary, config, directory, monitor_seconds):
+    # Keep the short smoke test on an OS-assigned port. The monitoring
+    # example needs a stable scrape address and a window long enough to see.
+    port = 18081 if monitor_seconds else 0
+    window = SCRAPE_SECONDS if monitor_seconds else WINDOW
     for pipeline in config["pipelines"]:
-        pipeline["max_seconds_to_reach_end"] = WINDOW
+        pipeline["max_seconds_to_reach_end"] = window
     (directory / "config.json").write_text(json.dumps(config))
     log = directory / "nomarch.log"
     with log.open("wb") as output:
         server = subprocess.Popen(
             [str(binary)], cwd=directory, stdout=output, stderr=subprocess.STDOUT,
-            env=dict(os.environ, NOMARCH_BIND="127.0.0.1:0"),
+            env=dict(os.environ, NOMARCH_BIND=f"127.0.0.1:{port}"),
         )
         try:
             url = start_url(server, log)
-            print(f"Waiting {WINDOW}s for startup suppression to end on {url}...", flush=True)
-            time.sleep(WINDOW + 0.1)
+            print(f"Waiting {window}s for startup suppression to end on {url}...", flush=True)
+            time.sleep(window + 0.1)
             expected = []
-            for pipeline in config["pipelines"]:
-                expected.extend(exercise(url, pipeline))
-            time.sleep(WINDOW + 1.5)  # Include the next one-second expiry tick.
+            start = time.monotonic()
+            if monitor_seconds:
+                print(f"Generating check-ins for {monitor_seconds}s. Scrape {url}/metrics", flush=True)
+            while True:
+                if server.poll() is not None:
+                    raise RuntimeError("The example server stopped before the next round")
+                for pipeline in config["pipelines"]:
+                    expected.extend(exercise(url, pipeline))
+                remaining = start + monitor_seconds - time.monotonic()
+                if remaining <= 0:
+                    break
+                # Alternate busier and quieter periods on the chart.
+                interval = 1 if int(time.monotonic() - start) % 60 < 30 else 3
+                time.sleep(min(interval, remaining))
+                if time.monotonic() >= start + monitor_seconds:
+                    break
+            time.sleep(window + 1.5)  # Include the next one-second expiry tick.
+            if monitor_seconds:
+                print("Leaving the final counters visible for one more scrape...", flush=True)
+                time.sleep(SCRAPE_SECONDS)
             if server.poll() is not None:
                 raise RuntimeError(f"Nomarch stopped early\n{log.read_text()}")
         finally:
@@ -80,8 +103,9 @@ def run(binary, config, directory):
     actual = re.findall(r"^.*? (event id .*)$", log.read_text(), re.MULTILINE)
     if sorted(actual) != sorted(expected):
         raise RuntimeError(f"Expected {expected}\nReceived {actual}")
-    for line in actual:
-        print(line)
+    if not monitor_seconds:
+        for line in actual:
+            print(line)
     print(f"Verified {len(actual)} reports across {len(config['pipelines'])} pipeline(s).")
 
 
@@ -90,8 +114,12 @@ def main():
     names = [p["name"] for p in config["pipelines"]]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=HERE.parents[1] / "target/release/nomarch")
+    parser.add_argument("--monitor-seconds", type=int, default=0, metavar="SECONDS",
+                        help="Repeat on 127.0.0.1:18081 for the Prometheus example")
     parser.add_argument("pipelines", nargs="*", help="Default is all of " + ", ".join(names))
     args = parser.parse_args()
+    if args.monitor_seconds < 0:
+        parser.error("--monitor-seconds must be nonnegative")
     unknown = set(args.pipelines) - set(names)
     if unknown:
         parser.error("unknown pipeline(s) " + ", ".join(sorted(unknown)))
@@ -100,9 +128,19 @@ def main():
     binary = args.binary.resolve()
     if not binary.is_file():
         parser.error(f"missing {binary}, run 'cargo build --release --locked' or pass --binary")
-    with tempfile.TemporaryDirectory() as work:
-        run(binary, config, Path(work))
+    try:
+        with tempfile.TemporaryDirectory() as work:
+            run(binary, config, Path(work), args.monitor_seconds)
+    except KeyboardInterrupt:
+        parser.exit(130, "Stopped the example.\n")
+
+
+def terminate(signum, _frame):
+    # A terminal or CI runner may signal only the Python process. Unwind
+    # run() so it stops its own listener and removes the temporary files.
+    raise SystemExit(128 + signum)
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate)
     main()

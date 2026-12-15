@@ -96,6 +96,8 @@ deadlines and the speed of your log destination all affect the result.
   a Python client and a GitHub Actions workflow you can adapt.
 - [Configure and operate Nomarch](docs/operations.md) covers deadlines,
   optional services, memory limits, retry handling and PromQL.
+- [Monitor Nomarch in Grafana](docs/grafana.md) includes an importable
+  dashboard, a Prometheus scrape configuration and sample traffic.
 - [How the tracker works](docs/design.md) follows a batch through the index,
   expiry queue and report writer.
 - [Performance and upstream comparison](docs/performance.md) shows what

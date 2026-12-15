@@ -17,6 +17,8 @@ take the same idea into distributed applications and delivery systems.
   small Python client and the [HTTP API](operations.md#http-api).
 - [Operate Nomarch](operations.md) and choose deadlines, size the live
   window, handle rejected batches and monitor [Prometheus metrics](operations.md#metrics).
+- [Import a Grafana dashboard](grafana.md) and watch a SaaS signup, a
+  GitHub Actions run and a Kubernetes rollout miss different steps.
 - [Follow an event through the tracker](design.md) to see how the queue,
   UUID index, bitmask and deadline interact.
 - [Compare performance](performance.md) and reproduce the CPU, memory and

@@ -35,6 +35,8 @@ into a temporary directory, shortens each window to two seconds, waits
 out startup suppression and sends real HTTP requests. It verifies every
 UUID, mask and missing service against stdout and stops the process.
 You can run it without a cluster, GitHub runner or cloud account.
+To watch those same scenarios over several scrape intervals, try the
+[Grafana walkthrough](grafana.md#try-it-locally).
 
 Every checkpoint gets two observations. The last required step sees
 attempt A twice and misses B. Even the optional steps see both attempts.
