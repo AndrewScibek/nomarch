@@ -98,7 +98,7 @@ main:focus {outline:0!important}
 main > * {max-width:1620px;margin-inline:auto}
 .heading,.title,.actions,.select,.segments,.card-head,.metric-head,.legend,.chips,.dialog-header,.detail-name,.id-line,.results,.search {display:flex;align-items:center}
 .heading {gap:18px;justify-content:space-between;margin-bottom:26px;flex-wrap:wrap}
-.title {gap:12px}
+.title {gap:12px;flex-wrap:wrap}
 #updated {margin-top:5px;white-space:pre-wrap}
 .muted,.metric-detail,.subhead,.empty,.results,.copy {color:var(--muted);font-size:13px;line-height:1.5}
 .actions {gap:9px}
@@ -245,6 +245,7 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
 .id-line,.mask {background:var(--subtle);color:var(--muted);border:1px solid var(--faint);border-radius:8px;padding:11px;overflow-wrap:anywhere;flex-wrap:wrap}
 .id-line code,.mask {user-select:all}
 #detailBody .primary {justify-self:end}
+.report-actions {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:13px}
 #detailBody .services {padding:0}
 #detailBody .subhead {margin:0}
 .chips {gap:7px;flex-wrap:wrap}

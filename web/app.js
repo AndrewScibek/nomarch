@@ -15,6 +15,7 @@ const paths = {
   down: 'm6 9 6 6 6-6',
   right: 'm9 6 6 6-6 6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
+  external: 'M14 3h7v7 M21 3 10 14 M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
   close: 'm6 6 12 12 M6 18 18 6',
   pulse: 'M2 12h5l3-9 4 18 3-9h5',
   check: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M8 12l3 3 5-6',
@@ -329,10 +330,17 @@ function openReport(r) {
     }
   }
   if (data.pipelines.some(p => p.name === r.pipeline)) {
-    body.push(button('Inspect pipeline', () => {
+    const inspect = button('Inspect pipeline', () => {
       $('detail').close()
       navigate('pipelines', r.pipeline)
-    }, 'primary', 'arrow'))
+    }, 'primary', 'arrow')
+    if (data.grafana) {
+      const link = new URL(data.grafana)
+      link.searchParams.set('var-pipeline', r.pipeline)
+      body.push(el('div', 'report-actions',
+        el('a', {class: 'text-link', target: '_blank', rel: 'noopener noreferrer', href: link.href},
+          'Open in Grafana', icon('external')), inspect))
+    } else body.push(inspect)
   }
   $('detailBody').replaceChildren(...body)
   $('detail').showModal()
@@ -463,6 +471,9 @@ function updateHeader() {
   $('mode').hidden = !data.demo
   $('mode').className = 'pill indigo'
   $('mode').textContent = 'Demo'
+  $('grafana').hidden = !data.grafana
+  if (data.grafana) $('grafana').href = data.grafana
+  else $('grafana').removeAttribute('href')
   $('updated').textContent = data.at ? (problem ? 'Last good sample ' : 'Updated ') + time(data.at) +
     '  ·  ' + (data.summary.seconds > 0 ? duration(data.summary.seconds) + ' observed' : 'Waiting for rate data') : 'Waiting for a sample'
   const select = $('pipeline')
@@ -596,6 +607,8 @@ function route() {
     }
     // Never display a previous selection's values under a new filter.
     data = null
+    $('grafana').hidden = true
+    $('grafana').removeAttribute('href')
     batch = 25
     plot(null)
     $('content').replaceChildren(el('div', 'empty card', 'Loading samples…'))

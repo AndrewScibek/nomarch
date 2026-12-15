@@ -82,6 +82,7 @@ type View struct {
 	Range     int64    `json:"range"`
 	Problem   string   `json:"problem,omitempty"`
 	Version   string   `json:"version"`
+	Grafana   string   `json:"grafana,omitempty"`
 	Cores     *float64 `json:"cores"`
 	RSS       *uint64  `json:"rss"`
 	Started   float64  `json:"started"`

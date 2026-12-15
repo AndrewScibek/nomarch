@@ -65,6 +65,11 @@ the local listener can see the configured pipeline names, metrics and
 enabled reports. Keep the listener, report file and configuration private.
 The browser cannot change the source, trigger a replay or send events.
 
+Already collecting Nomarch metrics in Grafana? Supply the dashboard URL
+with [`-grafana`](docs/operations.md#open-the-same-range-in-grafana).
+The link beside the page title opens the same pipeline and time range.
+An individual report links to its own pipeline without sending the UUID.
+
 See the [live walkthrough](docs/walkthrough.md) for a two-UUID reproduction
 and the [operator guide](docs/operations.md) for the data flow, measurement
 rules, limits and troubleshooting.

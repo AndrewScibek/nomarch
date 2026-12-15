@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -26,6 +27,7 @@ type dashboard struct {
 	reports *ReportLog
 	config  map[string]*Definition
 	demo    bool
+	grafana *url.URL
 }
 
 func (d *dashboard) collect(ctx context.Context, source Source) {
@@ -89,6 +91,7 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Demo = d.demo
+	v.Grafana = grafanaLink(d.grafana, &v)
 	v.Log = d.reports.infoSnapshot()
 	writeJSON(w, http.StatusOK, v)
 }
@@ -136,9 +139,9 @@ func loopback(host string) bool {
 }
 
 type options struct {
-	listen, address, config, reports string
-	interval                         time.Duration
-	demo                             bool
+	listen, address, config, reports, grafana string
+	interval                                  time.Duration
+	demo                                      bool
 }
 
 func run(ctx context.Context, opts options) error {
@@ -152,8 +155,8 @@ func run(ctx context.Context, opts options) error {
 	d := &dashboard{history: &History{interval: opts.interval}, reports: &ReportLog{path: opts.reports}, demo: opts.demo}
 	var source Source
 	if opts.demo {
-		if opts.config != "" || opts.reports != "" || opts.address != "" {
-			return errors.New("use -demo on its own without a live source, config or report file")
+		if opts.config != "" || opts.reports != "" || opts.address != "" || opts.grafana != "" {
+			return errors.New("use -demo on its own without a live source, config, report file or Grafana dashboard")
 		}
 		demo := newDemo(time.Now(), d.history, d.reports)
 		d.config = demo.config
@@ -166,6 +169,10 @@ func run(ctx context.Context, opts options) error {
 			return errors.New("provide -nomarch or NOMARCH_URL to read a live instance, or -demo for simulated data")
 		}
 		source, err = NewLive(opts.address, min(opts.interval, 5*time.Second))
+		if err != nil {
+			return err
+		}
+		d.grafana, err = parseGrafana(opts.grafana)
 		if err != nil {
 			return err
 		}
@@ -213,6 +220,7 @@ func main() {
 	flag.StringVar(&opts.address, "nomarch", "", "Nomarch base URL (defaults to NOMARCH_URL)")
 	flag.StringVar(&opts.config, "config", "", "optional local Nomarch config.json for service names and limits")
 	flag.StringVar(&opts.reports, "reports", "", "optional local text file containing Nomarch stdout")
+	flag.StringVar(&opts.grafana, "grafana", "", "optional Grafana dashboard URL to open in the browser")
 	flag.DurationVar(&opts.interval, "interval", 5*time.Second, "time between scrapes, from 2s through 1m")
 	flag.BoolVar(&opts.demo, "demo", false, "show generated sample traffic without connecting to Nomarch")
 	flag.Parse()

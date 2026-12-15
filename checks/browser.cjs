@@ -3,7 +3,8 @@
 const assert = require('node:assert/strict')
 const {execFileSync, spawn} = require('node:child_process')
 const {once} = require('node:events')
-const {mkdtempSync, rmSync} = require('node:fs')
+const {mkdtempSync, rmSync, writeFileSync} = require('node:fs')
+const {createServer} = require('node:http')
 const {tmpdir} = require('node:os')
 const {join, resolve} = require('node:path')
 const {chromium} = require('playwright-core')
@@ -94,6 +95,7 @@ async function inspectFromSearch(page, view) {
   await reports.getByRole('button', {name: id}).click()
   const dialog = page.getByRole('dialog', {name: 'Loss report'})
   await dialog.waitFor()
+  assert.equal(await dialog.getByRole('link', {name: 'Open in Grafana'}).count(), 0)
   assert.equal(await dialog.locator('#eventID').innerText(), id)
   assert.match(await dialog.locator('.mask').innerText(), /^0b[01]{32}$/)
   await dialog.getByRole('heading', {name: 'Missing required services'}).waitFor()
@@ -217,6 +219,94 @@ async function checkLowTraffic(page, fixture) {
   assert.equal(await cell.innerText(), '<0.01')
 }
 
+function grafanaMetrics(pipeline) {
+  const label = 'pipeline=' + JSON.stringify(pipeline)
+  const counters = ['added', 'updated', 'completed', 'expired', 'incomplete', 'suppressed']
+    .map(name => 'nomarch_events_' + name + '_total')
+    .concat('nomarch_queue_full_total', 'nomarch_limit_rejected_total', 'nomarch_unavailable_total')
+  const gauges = ['nomarch_tracked_events', 'nomarch_queued_batches']
+  const batch = 'nomarch_batch_processing_seconds'
+  return [
+    ...counters.map(name => `# TYPE ${name} counter\n${name}{${label}} 0`),
+    ...gauges.map(name => `# TYPE ${name} gauge\n${name}{${label}} 0`),
+    '# TYPE ' + batch + ' histogram',
+    `${batch}_bucket{${label},le="0.001"} 0`,
+    `${batch}_bucket{${label},le="+Inf"} 0`,
+    `${batch}_count{${label}} 0`,
+    `${batch}_sum{${label}} 0`,
+    '',
+  ].join('\n')
+}
+
+async function assertGrafanaLink(link, destination, fixed, view, pipeline) {
+  await link.waitFor()
+  const target = new URL(await link.getAttribute('href'))
+  assert.equal(target.origin + target.pathname, destination.origin + destination.pathname)
+  assert.equal(target.hash, '')
+  assert.equal([...target.searchParams].length, 6)
+  assert.deepEqual(Object.fromEntries(target.searchParams), {...fixed,
+    'var-pipeline': pipeline, from: String(view.at - view.range), to: String(view.at),
+  })
+  assert.equal(await link.getAttribute('target'), '_blank')
+  assert.deepEqual(new Set((await link.getAttribute('rel')).split(/\s+/)), new Set(['noopener', 'noreferrer']))
+}
+
+async function checkGrafana(browser, binary, work, problems) {
+  const pipeline = 'intake / café & x?+λ'
+  const missing = 'synthetic-query-approval'
+  const event = '00000000-0000-4000-8000-000000000042'
+  const mock = createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/') return res.end('{"status":"pass","service_id":"nomarch","version":"test"}')
+    if (req.method === 'GET' && req.url === '/metrics') return res.end(grafanaMetrics(pipeline))
+    problems.push('Unexpected upstream or Grafana request: ' + req.method + ' ' + req.url)
+    res.writeHead(404).end()
+  })
+  let app, page
+  try {
+    mock.listen(0, '127.0.0.1')
+    await once(mock, 'listening')
+    const source = 'http://127.0.0.1:' + mock.address().port
+    const destination = new URL(source + '/grafana/d/nomarch/check-ins')
+    const fixed = {orgId: '7', 'var-job': 'nomarch sample+job', 'var-instance': '127.0.0.1:8181'}
+    destination.search = new URLSearchParams({...fixed, from: 'now-90d', to: 'now',
+      'var-pipeline': 'old pipeline', search: missing, event})
+    const log = join(work, 'grafana-reports.log')
+    const at = new Date(Date.now() - 1500).toISOString()
+    writeFileSync(log, `[${at} INFO  nomarch::processor] event id ${event} did not complete pipeline "${pipeline}" : 0b${'0'.repeat(31)}1 missing ["${missing}"]\n`)
+    app = spawn(binary, ['-listen', '127.0.0.1:0', '-interval', '2s', '-nomarch', source,
+      '-reports', log, '-grafana', destination.href], {cwd: work, stdio: ['ignore', 'ignore', 'pipe']})
+    const origin = await listening(app)
+    const opened = await openPage(browser, origin, problems, {width: 320, height: 760}, {touch: true})
+    page = opened.page
+    await page.goto(origin)
+    const header = page.getByRole('link', {name: 'Grafana', exact: true})
+    await header.waitFor()
+    await page.getByRole('button', {name: 'Pause automatic updates'}).tap()
+    const range = page.getByRole('button', {name: '5m', exact: true})
+    const overview = await loadState(page, '5m', '', () => range.tap())
+    assert.equal(overview.range, 300000)
+    await assertGrafanaLink(header, destination, fixed, overview, '$__all')
+    await noOverflow(page, '320 px Grafana header')
+
+    const reports = await loadState(page, '5m', '', () => page.getByRole('link', {name: 'Loss reports'}).tap())
+    await page.getByRole('searchbox').fill(missing)
+    await page.getByRole('button', {name: event}).tap()
+    const dialog = page.getByRole('dialog', {name: 'Loss report'})
+    await assertGrafanaLink(dialog.getByRole('link', {name: 'Open in Grafana'}),
+      destination, fixed, reports, pipeline)
+    await noOverflow(page, '320 px Grafana detail')
+    await dialog.getByRole('button', {name: 'Close'}).tap()
+
+    const filter = page.getByRole('combobox', {name: 'Filter by pipeline'})
+    const filtered = await loadState(page, '5m', pipeline, () => filter.selectOption(pipeline))
+    await assertGrafanaLink(header, destination, fixed, filtered, pipeline)
+  } finally {
+    try { await page?.context().close() } finally {
+      try { await stop(app) } finally { await new Promise(done => mock.close(done)) }
+    }
+  }
+}
+
 async function main() {
   const work = mkdtempSync(join(tmpdir(), 'nomarch-ui-browser-'))
   let server, browser
@@ -236,6 +326,8 @@ async function main() {
     const demo = await loadState(page, '15m', '', () => page.goto(origin))
     assert.equal(demo.demo, true)
     await page.locator('.recent-row').first().waitFor()
+    assert.equal(await page.locator('#grafana').getAttribute('href'), null)
+    assert.equal(await page.locator('#grafana').isVisible(), false)
     await noOverflow(page, 'desktop overview')
     await checkLiveCursor(page)
 
@@ -287,14 +379,20 @@ async function main() {
     await quiet.goto(origin)
     await quiet.getByText('No check-ins', {exact: true}).waitFor()
     await quiet.getByRole('heading', {name: 'Since Nomarch started'}).waitFor()
+    assert.equal(await quiet.locator('#grafana').getAttribute('href'), null)
+    assert.equal(await quiet.locator('#grafana').isVisible(), false)
     assert.equal(await quiet.locator('.totals dd').first().innerText(), '137')
     await checkReordering(quiet, fixture)
     await checkLowTraffic(quiet, fixture)
     await quiet.getByRole('link', {name: 'Loss reports'}).click()
     await quiet.getByText('Individual reports are off', {exact: true}).waitFor()
     assert(!hits.includes('/api/reports'), 'Metrics-only page requested individual reports')
-    assert.deepEqual(problems, [])
+    await quiet.context().close()
     console.log('Quiet chart, startup totals, row focus and disabled reports passed')
+
+    await checkGrafana(browser, binary, work, problems)
+    assert.deepEqual(problems, [])
+    console.log('Grafana links preserve ranges, selectors and privacy at 320 px without contacting Grafana')
   } finally {
     try { await browser?.close() } finally {
       try { await stop(server) } finally { rmSync(work, {recursive: true, force: true}) }

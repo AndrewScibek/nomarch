@@ -31,6 +31,7 @@ additional requests to Nomarch.
 | `-interval` | `5s` | Time between collection attempts, from `2s` to `1m`. Each attempt has at most five seconds or one interval, whichever is shorter. |
 | `-config` | Off | Read the matching server configuration at startup for pipeline limits, service order and dependencies. Restart the UI after changing the file. |
 | `-reports` | Off | Follow a regular local file containing Nomarch's plain stdout. Only recognized loss reports are served. |
+| `-grafana` | Off | Offer a browser link to a specific Grafana dashboard for this Nomarch instance. Only available in live mode. |
 | `-demo` | Off | Generate one hour of sample data and continue updating it. This mode ignores `NOMARCH_URL` and rejects live source or file flags. |
 
 The server requires a source or explicit demo mode. It retains samples
@@ -118,6 +119,41 @@ limits. Report timestamps come from the server. Clock skew and collector
 start time can make visible report counts differ from counter deltas.
 Keep the original logs if you need a complete history.
 
+## Open the same range in Grafana
+
+Use this when you want to compare a missing job with longer-term queue
+pressure or process load. First [import the Nomarch dashboard](https://github.com/AndrewScibek/nomarch/blob/master/docs/grafana.md).
+Select the job and instance that correspond to the server you are
+investigating. Pass its dashboard URL to the UI. For example, when
+monitoring the loopback simulator with the default Grafana port, run
+
+```sh
+./nomarch-ui -nomarch http://127.0.0.1:18081 \
+  -grafana 'http://127.0.0.1:3000/d/nomarch-pipelines/nomarch-pipeline-monitor?var-job=nomarch&var-instance=127.0.0.1%3A18081'
+```
+
+1. Choose a pipeline and range. To hold a particular view, pause updates.
+2. Select **Grafana** by the title. The browser opens a new tab for the
+   same interval ending at the last good sample. If you start from a
+   loss report, **Open in Grafana** selects that report's pipeline.
+3. Check the job, instance and time range in Grafana. Compare trends
+   with the latest UI samples. A Prometheus scrape can land at a
+   different time from the UI poll. Rate queries also smooth values over
+   their own lookback intervals.
+
+Use an HTTP or HTTPS dashboard URL containing `/d/<uid>`. A subpath such
+as `/grafana/d/<uid>` works too. The link keeps `orgId`, `var-job` and
+`var-instance` when supplied. It replaces the pipeline and time settings
+with [Grafana URL parameters](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/create-dashboard-url-variables/)
+and drops other query fields. The dashboard must support `var-pipeline`
+and the **All** selection.
+
+The browser visits Grafana only when you follow the link. The collector
+has no Grafana credentials. Use the browser's normal login. Keep secrets
+out of the dashboard URL, which is visible to anyone who can read UI
+state. The link includes the pipeline name and time bounds. It omits
+event UUIDs, search terms, report contents and local file paths.
+
 ## Local endpoints
 
 | Request | Response |
@@ -130,7 +166,8 @@ Times in the JSON API use Unix milliseconds except for `started`, which
 is the process start time in Unix seconds. Durations in `seconds` and
 `p95` use seconds. `range` and `interval` use milliseconds. A source error
 appears in `problem` while `at` remains the last good observation and
-`attempt` advances.
+`attempt` advances. The optional `grafana` link appears only after a
+successful live sample when `-grafana` is configured.
 
 If the dashboard stays empty, check `GET /` for `service_id` set to
 `nomarch` and `status` set to `pass`, then verify `GET /metrics` exposes
