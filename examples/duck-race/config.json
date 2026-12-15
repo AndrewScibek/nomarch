@@ -1,0 +1,17 @@
+{
+  "version": "rubber-duck-race",
+  "pipelines": [
+    {
+      "name": "duck-race",
+      "max_seconds_to_reach_end": 4,
+      "max_tracked_events": 10000,
+      "log_completions": true,
+      "services": [
+        {"name": "pond", "required": true, "children": ["bridge"]},
+        {"name": "bridge", "required": true, "children": ["finish", "photo"]},
+        {"name": "finish", "required": true, "children": []},
+        {"name": "photo", "required": false, "children": []}
+      ]
+    }
+  ]
+}
