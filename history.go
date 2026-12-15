@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -185,13 +186,24 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	if !h.lastAttempt.IsZero() {
 		v.Attempt = h.lastAttempt.UnixMilli()
 	}
-	entries := slices.Clone(h.entries)
-	h.mu.RUnlock()
-	if len(entries) == 0 {
+	if len(h.entries) == 0 {
+		h.mu.RUnlock()
 		return v
 	}
-	latest := entries[len(entries)-1]
+	// Copy only samples in the selected range and the predecessor needed
+	// for the first delta. Use the same end timestamp and ms precision as
+	// the report filter in the browser.
+	latest := h.entries[len(h.entries)-1]
 	v.At = latest.At.UnixMilli()
+	cutoff := v.At - v.Range
+	start := max(0, sort.Search(len(h.entries), func(i int) bool {
+		return h.entries[i].At.UnixMilli() > cutoff
+	})-1)
+	entries := slices.Clone(h.entries[start:])
+	h.mu.RUnlock()
+
+	v.Points = make([]Point, 0, len(entries)-1)
+	v.Pipelines = make([]Row, 0, len(latest.Pipelines))
 	v.Version = latest.Version
 	v.RSS = latest.RSS
 	v.Started = latest.Started
@@ -210,15 +222,18 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			v.Summary.Queued += current.Queued
 		}
 	}
-	sort.Slice(v.Pipelines, func(i, j int) bool { return v.Pipelines[i].Name < v.Pipelines[j].Name })
-	// Assign each delta to its end timestamp, like a report in the browser.
-	// The first in-range sample needs its predecessor, even when the sample
-	// interval does not divide the range evenly. Use the API's ms precision.
-	cutoff := v.At - v.Range
-	start := max(0, sort.Search(len(entries), func(i int) bool {
-		return entries[i].At.UnixMilli() > cutoff
-	})-1)
-	for i := start + 1; i < len(entries); i++ {
+	slices.SortFunc(v.Pipelines, func(a, b Row) int { return strings.Compare(a.Name, b.Name) })
+	// Each interval ends where the next one starts.
+	// Carry the lookup forward, including nil when a pipeline disappeared.
+	previous := make([]*Pipeline, len(v.Pipelines))
+	for j := range v.Pipelines {
+		previous[j] = entries[0].Pipelines[v.Pipelines[j].Name]
+	}
+	// Stage each interval's histogram alongside its counters. Any selected
+	// pipeline can invalidate the interval, including the last one visited.
+	buckets := make([]uint64, len(bounds))
+	v.Summary.hist = make([]uint64, len(bounds))
+	for i := 1; i < len(entries); i++ {
 		a, b := entries[i-1], entries[i]
 		elapsed := b.At.Sub(a.At)
 		gap := b.breakBefore || elapsed > h.interval*2 || a.Started != b.Started
@@ -229,10 +244,12 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 		point := Point{Time: b.At.UnixMilli(), Gap: gap}
 		// Discard an entire aggregate interval if a pipeline restarted.
 		// A partial sum would look like a sudden drop in traffic.
-		var combined Counters
+		clear(buckets)
+		combined := Stats{hist: buckets}
 		for j := range v.Pipelines {
 			row := &v.Pipelines[j]
-			prev, now := a.Pipelines[row.Name], b.Pipelines[row.Name]
+			prev, now := previous[j], b.Pipelines[row.Name]
+			previous[j] = now
 			include := v.Selected == "" || v.Selected == row.Name
 			if gap || prev == nil || now == nil || !compatible(now.Batch, prev.Batch, bounds) {
 				if include {
@@ -250,19 +267,19 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			row.Counters.add(delta)
 			row.Seconds += elapsed.Seconds()
 			row.addBatch(now.Batch, prev.Batch)
-			if include {
-				combined.add(delta)
+			if include && !point.Gap {
+				combined.Counters.add(delta)
+				combined.addBatch(now.Batch, prev.Batch)
 			}
 		}
 		if point.Gap {
 			v.Gaps++
 		} else {
-			v.Summary.Counters.add(combined)
+			v.Summary.Counters.add(combined.Counters)
 			v.Summary.Seconds += elapsed.Seconds()
-			for name, now := range b.Pipelines {
-				if latest.Pipelines[name] != nil && (v.Selected == "" || v.Selected == name) {
-					v.Summary.addBatch(now.Batch, a.Pipelines[name].Batch)
-				}
+			v.Summary.Batches += combined.Batches
+			for k, delta := range buckets {
+				v.Summary.hist[k] += delta
 			}
 			point.Rate = float64(combined.checkins()) / elapsed.Seconds()
 			point.CompleteRate = float64(combined.Completed) / elapsed.Seconds()

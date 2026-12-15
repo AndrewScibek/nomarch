@@ -93,6 +93,8 @@ go vet ./...
 The tests use generated samples, temporary files and local test servers.
 With both binaries built, `python3 -B checks/live.py` runs all eight
 examples and exits after verifying the dashboard's counters and reports.
+The [refresh benchmarks](docs/performance.md) measure the work behind
+each time range and include a before-and-after comparison.
 Rebuild after editing `web/`. Follow the
 [manual checks](docs/walkthrough.md#check-the-dashboard) or run the
 optional [browser checks](checks/browser.cjs) with Node.js, Playwright

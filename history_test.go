@@ -219,6 +219,42 @@ func TestHistoryCounterResetOnlyAffectsSelectedPipeline(t *testing.T) {
 	}
 }
 
+func TestHistoryRejectsPartialHistogramBeforeAndAfterABadSample(t *testing.T) {
+	h := History{interval: 5 * time.Second}
+	start := time.Unix(1700000000, 0)
+	// The healthy row comes first. Its slow batches fall in intervals
+	// where the last row is absent or changes bucket boundaries.
+	for i, quick := range []uint64{0, 10, 10, 10, 10, 10, 20, 30} {
+		at := start.Add(time.Duration(i) * h.interval)
+		n := uint64(i * 10)
+		rows := map[string]*Pipeline{
+			"healthy": {Counters: Counters{Added: n}, Batch: testBatch(quick, quick, n)},
+		}
+		if i != 2 {
+			m := uint64(i * 2)
+			rows["unstable"] = &Pipeline{Counters: Counters{Added: m}, Batch: testBatch(m, m, m)}
+			if i == 4 {
+				rows["unstable"].Batch.Bounds[0] = .002
+			}
+		}
+		h.record(at, &Reading{At: at, Pipelines: rows}, nil)
+	}
+	all := h.view(time.Minute, "", nil)
+	if all.Gaps != 4 || all.Summary.Added != 36 || all.Summary.Batches != 36 ||
+		all.Pipelines[0].Batches != 70 || all.Pipelines[1].Batches != 6 {
+		t.Fatalf("wrong totals across missing samples or bucket changes: %+v", all)
+	}
+	checkP95(t, all.Summary, .00095, false)
+	checkP95(t, all.Pipelines[0].Stats, .005, true)
+	// The first point in this shorter view still needs its out-of-range
+	// predecessor to detect that the bounds changed back.
+	recent := h.view(12*time.Second, "", nil)
+	if len(recent.Points) != 3 || !recent.Points[0].Gap || recent.Gaps != 1 || recent.Summary.Batches != 24 {
+		t.Fatalf("wrong short-window history: %+v", recent)
+	}
+	checkP95(t, recent.Summary, .00095, false)
+}
+
 func TestHistoryHistogramDeltaCanFallInOpenBucket(t *testing.T) {
 	h := History{interval: 5 * time.Second}
 	start := time.Unix(1700000000, 0)
