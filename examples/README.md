@@ -1,18 +1,16 @@
 # Nomarch examples
 
-Runnable companions to the [Nomarch guides](https://github.com/AndrewScibek/nomarch/tree/master/docs).
-This repository holds sample configurations, client code, integration
-checks and monitoring templates. The tracker and its documentation live
-in [AndrewScibek/nomarch](https://github.com/AndrewScibek/nomarch).
+These [examples](../docs/use-cases.md) pair a sender with a service
+that can check the work it actually did. They include test configurations,
+integration checks and [monitoring templates](monitoring).
 
 ## Start here
 
-Check out `nomarch` and `nomarch-examples` side by side. Run these commands
-from `nomarch-examples` with a stable Rust toolchain and Python 3.9+ with
-`sqlite3`.
+Run the commands below from the **repository root** with stable Rust
+and Python 3.9+ with `sqlite3`.
 
 ```sh
-cargo build --release --locked --manifest-path ../nomarch/Cargo.toml
+cargo build --release --locked
 python3 -B examples/use-cases/simulate.py
 ```
 
@@ -31,32 +29,28 @@ python3 -B examples/use-cases/routing.py
 
 The capacity exercise uses its own loopback server. With
 `--monitor-seconds 60`, it holds a full rollout window on port 18081
-for the [Grafana dashboard](examples/monitoring/nomarch.json).
+for the [Grafana dashboard](monitoring/nomarch.json).
 Open **Pipeline snapshot** to compare the three pipelines. The columns
 depend on the settings that the server exposes.
 
-The [walkthroughs](https://github.com/AndrewScibek/nomarch/blob/master/docs/README.md)
-start their commands from the sibling `nomarch` directory.
+Open the same scenarios in the [dashboard](../ui/docs/walkthrough.md)
+to match a UUID with the stage that missed it.
 
 ## Contents
 
 | Directory or file | What it contains |
 | --- | --- |
-| [Duck race](examples/duck-race) | Four-second configuration and a POSIX sender. |
-| [Application scenarios](examples/use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes and backup checks. |
-| [Monitoring](examples/monitoring) | Grafana dashboard, Prometheus scrape configuration and alert tests, and a glibc comparison wrapper. |
-| [config.json](config.json) | Two pipelines used with [Nomarch Bench](https://github.com/AndrewScibek/nomarch-bench). |
+| [Duck race](duck-race) | Four-second configuration and a POSIX sender. |
+| [Application scenarios](use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes and backup checks. |
+| [Monitoring](monitoring) | Grafana dashboard, Prometheus scrape configuration and alert tests, and a glibc comparison wrapper. |
+| [config.json](config.json) | Two pipelines used with [Nomarch Bench](../bench/README.md). |
 
-The [workflow](examples/use-cases/github-actions.yml) is an inactive
-template. If installed in this repository, it runs tests from the server's
-`master` branch alongside the examples on manual dispatch. Review the
-checkout steps, replace the branch with a fixed revision for repeatable
-runs, and set `NOMARCH_URL` to a trusted endpoint reachable by the runners.
-For the [private server checkout](https://github.com/actions/checkout#checkout-multiple-repos-private),
-set the `NOMARCH_READ_TOKEN` Actions secret to a credential with read
-access to the server repository's contents. The workflow's default
-token only covers the current repository.
-The [rollout check](examples/use-cases/k8s-rollout.sh) reads an existing
+The [workflow](use-cases/github-actions.yml) is an inactive
+template. It checks the Rust server and Python examples at the same
+revision. Follow the [GitHub Actions guide](../docs/use-cases.md#github-checks)
+to use it with a trusted Nomarch endpoint.
+
+The [rollout check](use-cases/k8s-rollout.sh) reads an existing
 Deployment and probes an application URL when you explicitly run it.
 
 ## Check the examples

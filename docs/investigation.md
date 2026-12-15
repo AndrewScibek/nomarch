@@ -1,6 +1,6 @@
 # Find the delivery behind a spike
 
-[Docs](README.md) · [Metrics](operations.md#metrics) · [Grafana](grafana.md) · [Nomarch UI](https://github.com/AndrewScibek/nomarch-ui)
+[Docs](README.md) · [Metrics](operations.md#metrics) · [Grafana](grafana.md) · [Nomarch UI](../ui/README.md)
 
 The webhook publisher shows twelve deliveries. The ticket worker sent
 twelve success reports. A customer still has no ticket.
@@ -26,15 +26,12 @@ the metric labels.
 
 ## Reproduce the missing check-in
 
-This exercise needs access to both private companion repositories.
-Use a recent Rust toolchain, Go 1.23 or later and Python 3.9 or later.
-Start in `nomarch`. Skip either clone if you already have that checkout.
+Start at the repository root with stable Rust, Go 1.23 or later and
+Python 3.9 or later. All three components use this checkout.
 
 ```sh
-git clone https://github.com/AndrewScibek/nomarch-examples.git ../nomarch-examples
-git clone https://github.com/AndrewScibek/nomarch-ui.git ../nomarch-ui
 cargo build --release --locked
-cd ../nomarch-ui
+cd ui
 go build -trimpath -o nomarch-ui .
 python3 -B checks/live.py --batches --keep-open
 ```
@@ -55,7 +52,7 @@ uses synthetic UUIDs. It simulates worker reports without creating tickets.
    duplicate. Check the reporting path first.
 
 Press Ctrl+C in the terminal to stop both processes and remove their
-temporary files. The [UI walkthrough](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/walkthrough.md#check-the-size-of-a-batch)
+temporary files. The [UI walkthrough](../ui/docs/walkthrough.md#check-the-size-of-a-batch)
 includes the expected dashboard.
 
 ## Compare the same interval in Grafana
@@ -63,7 +60,7 @@ includes the expected dashboard.
 For a running deployment, [import the dashboard](grafana.md#import-the-dashboard)
 and select the job and instance for the server you are investigating.
 Copy that dashboard's URL. Supply it through `-grafana` when starting
-Nomarch UI against that server. The [connection guide](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#open-the-same-range-in-grafana)
+Nomarch UI against that server. The [connection guide](../ui/docs/operations.md#open-the-same-range-in-grafana)
 covers selectors, permissions and URL handling.
 
 Select a pipeline and range in the UI, then choose **Grafana**. The
@@ -85,7 +82,7 @@ many check-ins arrived.
 
 ![The counter climbs from 100 to 110. A poll fails. It reads 150 and then 155 after recovery. Ten plus five check-ins over two valid five-second intervals give 1.5 check-ins per second.](diagrams/sample-gap.svg)
 
-In this [tested example](https://github.com/AndrewScibek/nomarch-ui/blob/master/gaps_test.go),
+In this [tested example](../ui/gaps_test.go),
 the UI polls every five seconds. At ten seconds the poll fails.
 When the next good reading arrives, the counter has advanced from
 110 to 150. The range calculation skips the 40 check-ins and the
@@ -93,7 +90,7 @@ ten seconds spanning that interruption. It counts the first five
 seconds and the last five. **Since Nomarch started** still shows 155.
 
 Choose **See why** beside the skipped interval count to inspect the
-[six most recent gaps](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#explain-a-gap).
+[six most recent gaps](../ui/docs/operations.md#explain-a-gap).
 Each entry shows the times on either side of the gap. A restart, a
 missed poll and a counter that decreased warrant different checks.
 
@@ -108,7 +105,7 @@ missed poll and a counter that decreased warrant different checks.
   can include an expiry during a gap in the metrics.
 
 For a local status display that only needs counts, the UI's
-[summary endpoint](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#local-endpoints)
+[summary endpoint](../ui/docs/operations.md#local-endpoints)
 returns the same observation times, gaps, rates and pipeline rows
 without the chart data. It reads the UI's existing samples. The
 Nomarch server continues to expose [Prometheus metrics](operations.md#metrics).

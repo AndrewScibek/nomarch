@@ -1,9 +1,6 @@
 # Keep a signup on one Nomarch instance
 
-[Docs](README.md) · [SaaS onboarding](use-cases.md#tenant-onboarding) · [Runnable example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/routing.py)
-
-The runnable files are in the [private examples checkout](README.md#run-the-examples).
-Start the commands below in the `nomarch` directory.
+[Docs](README.md) · [SaaS onboarding](use-cases.md#tenant-onboarding) · [Runnable example](../examples/use-cases/routing.py)
 
 A signup completes. The customer owns the new workspace. Every worker
 gets HTTP 200 from Nomarch. A few minutes later, two loss reports point at the
@@ -22,10 +19,10 @@ From the repository root, use a stable Rust toolchain and Python 3.9+.
 
 ```sh
 cargo build --release --locked
-python3 -B ../nomarch-examples/examples/use-cases/routing.py
+python3 -B examples/use-cases/routing.py
 ```
 
-The [example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/routing.py) starts two real Nomarch
+The [example](../examples/use-cases/routing.py) starts two real Nomarch
 processes on separate loopback ports. Each loads the onboarding config
 with a two-second window. After startup suppression ends, the script
 chooses the destinations explicitly. It verifies both logs and stops

@@ -1,6 +1,6 @@
 # Nomarch UI
 
-A local, read-only dashboard for [Nomarch](https://github.com/AndrewScibek/nomarch).
+A local, read-only dashboard for [Nomarch](../README.md).
 Start with the check-in rate, find a pipeline with incomplete events, then
 open a loss report to see its UUID and the missing workers. One collector
 serves every open browser tab.
@@ -9,7 +9,7 @@ serves every open browser tab.
 
 ## Try it without a server
 
-Use Go 1.23 or later from the repository root. The executable embeds the
+Use Go 1.23 or later from `ui/`. The executable embeds the
 web assets. There is no separate frontend build.
 
 ```sh
@@ -27,9 +27,8 @@ Try the [eight demo investigations](docs/use-cases.md) to follow a
 missed export, a delayed webhook, an incomplete CI run or a Kubernetes
 rollout from the pipeline list to a specific event.
 
-Check out the [server](https://github.com/AndrewScibek/nomarch) and the
-[private examples](https://github.com/AndrewScibek/nomarch-examples)
-next to this repository to [run the scenarios against a real server](docs/walkthrough.md#run-the-application-examples).
+To [run the scenarios against a real server](docs/walkthrough.md#run-the-application-examples),
+use the [server](../README.md) and [examples](../examples/README.md) in this checkout.
 The check starts a temporary Nomarch instance and a matching dashboard.
 
 - **Overview** plots check-ins and completed IDs per second. Open the

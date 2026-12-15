@@ -1,0 +1,29 @@
+.PHONY: build server dashboard bench test smoke demo
+
+PYTHON ?= python3
+
+build: server dashboard
+
+server:
+	cargo build --release --locked
+
+dashboard:
+	cd ui && go build -trimpath -o nomarch-ui .
+
+bench:
+	cargo build --release --locked --manifest-path bench/Cargo.toml
+
+test:
+	cargo test --locked
+	cargo test --locked --manifest-path bench/Cargo.toml
+	cd ui && go test ./...
+	cd stats && go test ./...
+	$(PYTHON) -B -m unittest discover -s scripts
+	$(PYTHON) -B -m unittest discover -s bench/scripts
+	$(PYTHON) -B -m unittest discover -s examples/use-cases
+
+smoke: build
+	$(PYTHON) -B ui/checks/live.py
+
+demo: build
+	$(PYTHON) -B ui/checks/live.py --keep-open

@@ -13,25 +13,20 @@ take the same idea into distributed applications and delivery systems.
 
 ## Run the examples
 
-The guides, diagrams and measurements live here in `nomarch`.
-Runnable code, sample configurations, alert rules and the Grafana
-dashboard live in [AndrewScibek/nomarch-examples](https://github.com/AndrewScibek/nomarch-examples).
-Access to that private repository is separate. You can
-[configure the server](operations.md#configure-the-process) and
-[connect a client](operations.md#http-api) independently.
-
-From the `nomarch` root, clone the private repository next to this one
-and build the server. Skip the clone if the checkout already exists.
+Build the server from the repository root with stable Rust. With
+Python 3.9+ and `sqlite3`, run all eight [application examples](../examples/README.md)
+against a disposable server on a free loopback port.
 
 ```sh
-git clone https://github.com/AndrewScibek/nomarch-examples.git ../nomarch-examples
 cargo build --release --locked
-python3 -B ../nomarch-examples/examples/use-cases/simulate.py
+python3 -B examples/use-cases/simulate.py
 ```
 
-Use Python 3.9+ with `sqlite3`. The simulator looks for the release
-binary in the sibling `nomarch` checkout. Pass `--binary /path/to/nomarch`
-if your working directories have different names.
+The simulator looks for `target/release/nomarch`. To compare a different
+build, pass `--binary /path/to/nomarch`. To see the same events in the
+[dashboard](../ui/README.md), follow the [live walkthrough](../ui/docs/walkthrough.md).
+You can also [configure your own instance](operations.md#configure-the-process)
+and [connect an existing client](operations.md#http-api).
 
 ## Guides
 
@@ -52,8 +47,8 @@ if your working directories have different names.
   and rollouts. Compare live memory with what remains after expiry.
 - [Import a Grafana dashboard](grafana.md) and watch a SaaS signup, a
   GitHub Actions run and a Kubernetes rollout miss different steps.
-- [Find the delivery behind a spike](investigation.md). Use the private
-  Nomarch UI to connect a missing ticket to a specific alert UUID and
+- [Find the delivery behind a spike](investigation.md). Use the
+  [Nomarch UI](../ui/README.md) to connect a missing ticket to a specific alert UUID and
   [explain gaps in a chart](investigation.md#a-gap-in-the-chart).
 - [Try six Prometheus alerts](alerts.md) for failed scrapes, rejected
   requests, missed CI checks and sustained application losses.

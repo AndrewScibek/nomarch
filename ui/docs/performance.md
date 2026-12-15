@@ -72,7 +72,7 @@ separate report requests and upstream scrapes are outside the timer.
 
 [Recalculate the results](benchmarks/views.py) with
 `python3 -B docs/benchmarks/views.py`. To repeat the timings, run this
-Bash block in the UI checkout. It builds both test executables, copies
+Bash block in `ui/`. It builds both test executables, copies
 the same benchmark into the older checkout and keeps the output in a
 temporary directory. The original run used Go 1.26.7, a Linux x86-64
 host with an Intel Core i7-14700F and one pinned logical CPU. Other work
@@ -83,8 +83,8 @@ set -euo pipefail
 cpu=22
 dir=$(mktemp -d)
 mkdir "$dir/before" "$dir/after"
-git archive 4fc217c | tar -x -C "$dir/before"
-git archive 1e57339 | tar -x -C "$dir/after"
+git -C .. archive 4fc217c | tar -x -C "$dir/before"
+git -C .. archive 1e57339 | tar -x -C "$dir/after"
 cp "$dir/after/state_bench_test.go" "$dir/before/"
 for name in before after; do
   (cd "$dir/$name" && go test -c -o "$dir/$name.test" .)
@@ -133,7 +133,7 @@ the same readings and can request different pipelines or time ranges.
 
 ### Results
 
-The [original benchmarks](https://github.com/AndrewScibek/nomarch-ui/blob/995aa80/history_bench_test.go) use one hour of demo history
+The [original benchmarks](https://github.com/AndrewScibek/nomarch/blob/995aa809a639d0c06a9a858f01b8688b4d525720/history_bench_test.go) use one hour of demo history
 sampled every five seconds. The first table covers the HTTP handler,
 including routing, history, JSON encoding and an in-memory response
 recorder. Network transfer, browser rendering and upstream scrapes
@@ -164,7 +164,7 @@ took less time with the change in all eight pairs.
 
 ### Run the comparison
 
-Use Bash in this checkout. The commands build both test executables
+Use Bash in `ui/`. The commands build both test executables
 in a temporary directory and use the same benchmark file for both.
 `parent` is `7013b11` and `change` is `995aa80`.
 
@@ -172,8 +172,8 @@ in a temporary directory and use the same benchmark file for both.
 set -e
 work=$(mktemp -d)
 mkdir "$work/parent" "$work/change"
-git archive 7013b11 | tar -x -C "$work/parent"
-git archive 995aa80 | tar -x -C "$work/change"
+git -C .. archive 7013b11 | tar -x -C "$work/parent"
+git -C .. archive 995aa80 | tar -x -C "$work/change"
 cp "$work/change/history_bench_test.go" "$work/parent/"
 for name in parent change; do
   (cd "$work/$name" && go test -c -o "$work/$name.test")

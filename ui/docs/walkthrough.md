@@ -2,21 +2,20 @@
 
 [Dashboard](../README.md) · [Operator guide](operations.md)
 
-Place [Nomarch](https://github.com/AndrewScibek/nomarch),
-[the examples](https://github.com/AndrewScibek/nomarch-examples) and this UI
-in sibling directories named `nomarch`, `nomarch-examples` and `nomarch-ui`.
-Start at the root of `nomarch-ui` with a stable Rust toolchain and Go 1.23
-or later. The three Python checks take `--nomarch PATH` and `--examples PATH`
-if either checkout is elsewhere.
+Start in `ui/` with stable Rust and Go 1.23 or later. The Python checks
+use the [server](../../README.md) and [examples](../../examples/README.md)
+in the same repository. To test another build, pass `--nomarch PATH`
+for the directory containing `target/release/nomarch`. Use `--examples PATH`
+for another checkout containing `examples/use-cases/`.
 
 ## Run the application examples
 
 In a single terminal, build both binaries and run the
 [live check](../checks/live.py). It uses Python 3.9+ with `sqlite3` and
-the scenarios in your private `nomarch-examples` checkout.
+the scenarios in [`examples/use-cases/`](../../examples/use-cases).
 
 ```sh
-(cd ../nomarch && cargo build --release --locked)
+(cd .. && cargo build --release --locked)
 go build -trimpath -o nomarch-ui .
 python3 -B checks/live.py --keep-open github-checks k8s-rollout scheduled-backup
 ```
@@ -115,7 +114,7 @@ temporary files and stop both processes.
 
 ## Check the size of a batch
 
-After building both binaries, run the webhook example from the UI checkout.
+After building both binaries, run the webhook example from `ui/`.
 
 ```sh
 python3 -B checks/live.py --batches --keep-open
@@ -148,7 +147,7 @@ python3 -B checks/release.py --keep-open
 ```
 
 The [check](../checks/release.py) runs the server's
-[release example](https://github.com/AndrewScibek/nomarch/blob/master/docs/release-path.md)
+[release example](../../docs/release-path.md)
 on temporary loopback ports. It downloads ZIP files, verifies their
 contents and probes an HTTP route. It models the test, signing and
 Kubernetes signals. No cluster or GitHub account is needed.
@@ -189,14 +188,14 @@ checks and exit. Pass `--nomarch PATH` for another server checkout.
 Two signups expired without `owner-access`. The identity worker says
 it sent one of the grants. Which one should you investigate first?
 
-From `nomarch-ui`, use the same binaries as above. This
+From `ui/`, use the same binaries as above. This
 [check](../checks/two_instances.py) starts two Nomarch processes and
 one dashboard on temporary loopback ports. It uses two-second windows,
 a temporary SQLite database for each signup example and the server's
-[routing example](https://github.com/AndrewScibek/nomarch/blob/master/docs/routing.md).
+[routing example](../../docs/routing.md).
 
 ```sh
-(cd ../nomarch && cargo build --release --locked)
+(cd .. && cargo build --release --locked)
 go build -trimpath -o nomarch-ui .
 python3 -B checks/two_instances.py --keep-open
 ```
@@ -232,7 +231,7 @@ own files, see [Compare loss reports](operations.md#compare-loss-reports).
 ## Follow the duck race by hand
 
 To see how the pieces connect, use three terminals, a POSIX shell and
-curl. Start each terminal at the root of `nomarch-ui`. Three checkpoints
+curl. Start each terminal at `ui/`. Three checkpoints
 each report two observations, but the finish sensor reports the same
 UUID twice.
 
@@ -242,10 +241,10 @@ Build the server and give it a new, private directory for this run.
 The command prints the temporary path. Keep this terminal open.
 
 ```sh
-(cd ../nomarch && cargo build --release --locked)
-server="$(pwd)/../nomarch/target/release/nomarch"
+(cd .. && cargo build --release --locked)
+server="$(pwd)/../target/release/nomarch"
 run=$(mktemp -d)
-cp ../nomarch-examples/examples/duck-race/config.json "$run/config.json"
+cp ../examples/duck-race/config.json "$run/config.json"
 echo "$run"
 cd "$run"
 NOMARCH_BIND=127.0.0.1:18080 "$server" >nomarch.log
@@ -269,10 +268,10 @@ This is live mode. A new chart has only a few seconds of data.
 
 ### 3. Run the race
 
-In the third terminal, run the server repository's example.
+In the third terminal, run the duck race sender.
 
 ```sh
-../nomarch-examples/examples/duck-race/send.sh
+../examples/duck-race/send.sh
 ```
 
 The script waits out the four-second startup window. After the next

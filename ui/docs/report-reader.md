@@ -81,7 +81,7 @@ oversized input, log rotation and malformed entries between valid rows.
 
 ## Reproduce the comparison
 
-Use Bash and Go from the repository root. Both builds use the same
+Use Bash and Go from `ui/`. Both builds use the same
 benchmark file. `parent` is the last revision before the reader change.
 The commands leave the results in a temporary directory.
 
@@ -89,8 +89,8 @@ The commands leave the results in a temporary directory.
 set -e
 work=$(mktemp -d)
 mkdir "$work/parent" "$work/change"
-git archive fb184db | tar -x -C "$work/parent"
-git archive HEAD | tar -x -C "$work/change"
+git -C .. archive fb184db | tar -x -C "$work/parent"
+git -C .. archive 3dbc9d4 | tar -x -C "$work/change"
 cp "$work/change/reports_bench_test.go" "$work/parent/"
 for name in parent change; do
   (cd "$work/$name" && go test -c -o "$work/$name.test")

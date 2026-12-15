@@ -121,7 +121,7 @@ correctness, the [tests](../intervals_test.go) compare whole views
 against a replay that checks every interval separately, including
 intake details, histogram results, rates and recent gaps.
 
-To repeat the timings, run this Bash block at the UI checkout root.
+To repeat the timings, run this Bash block at the `ui/` directory.
 The original runs used Go 1.26.7 on Linux x86-64 with an Intel Core
 i7-14700F. Other work ran on separate cores. Choose an available
 logical CPU for `cpu`. The same test files run on both revisions.
@@ -131,8 +131,8 @@ set -euo pipefail
 cpu=22
 dir=$(mktemp -d)
 mkdir "$dir/before" "$dir/after"
-git archive a71011b | tar -x -C "$dir/before"
-git archive c48341b | tar -x -C "$dir/after"
+git -C .. archive a71011b | tar -x -C "$dir/before"
+git -C .. archive c48341b | tar -x -C "$dir/after"
 cp "$dir/after/intervals_bench_test.go" "$dir/before/"
 for build in before after; do
   (cd "$dir/$build" && go test -c -o "$dir/$build.test" .)

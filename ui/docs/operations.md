@@ -214,7 +214,7 @@ The mean reflects processed requests. It cannot tell you the sender's
 configured size limit or how long a check-in spent waiting for a flush.
 A low mean can come from a timer firing before a batch fills. Check that
 timer and the sender's arrival rate before raising the limit. The
-[Nomarch batching guide](https://github.com/AndrewScibek/nomarch/blob/master/docs/batching.md)
+[Nomarch batching guide](../../docs/batching.md)
 compares server CPU with the time a check-in waits for an acknowledgement.
 
 **Batch processing** combines the selected pipelines by dividing total
@@ -308,7 +308,7 @@ value can already be zero by the time you look.
 | Reason | What to do next |
 | --- | --- |
 | Queue full | Check worker bursts, processor latency and slow report writes. Follow the client's retry budget and backoff policy. |
-| ID limit reached | Check new UUIDs per batch, live IDs and the window. Completed IDs still occupy slots. See a [sender retry after HTTP 503](https://github.com/AndrewScibek/nomarch/blob/master/docs/outbox.md#c-and-d-hit-the-id-limit). |
+| ID limit reached | Check new UUIDs per batch, live IDs and the window. Completed IDs still occupy slots. See a [sender retry after HTTP 503](../../docs/outbox.md#c-and-d-hit-the-id-limit). |
 | Unavailable or unconfirmed | The processor may have been unavailable or its admission reply may have been lost. Check the original attempt before replaying work. |
 
 A bar counts **requests**. It cannot tell you the UUIDs or number of
@@ -591,7 +591,7 @@ to see the difference between a split signup and a missing role.
 The reader inspects up to 2 MiB of new data from a file at each poll.
 It skips lines over 32 KiB and keeps at most 500 matching reports across
 all pipelines, newest first. It understands the named loss format from the
-[optimized server](https://github.com/AndrewScibek/nomarch).
+[optimized server](../../README.md).
 The retained list excludes metadata, success lines and arbitrary log
 text. [UUID lookup](#look-up-a-uuid) reads completion lines separately
 when enabled. Restrict access to the original file, which can contain
@@ -610,7 +610,7 @@ Keep the original logs if you need a complete history. The
 ## Open the same range in Grafana
 
 Use this when you want to compare a missing job with longer-term queue
-pressure or process load. First [import the Nomarch dashboard](https://github.com/AndrewScibek/nomarch/blob/master/docs/grafana.md).
+pressure or process load. First [import the Nomarch dashboard](../../docs/grafana.md).
 Select the job and instance that correspond to the server you are
 investigating. Pass its dashboard URL to the UI. For example, when
 monitoring the loopback simulator with the default Grafana port, run
@@ -717,6 +717,6 @@ UUID gets HTTP 400 and an unavailable file gets HTTP 503.
 If the dashboard stays empty, check `GET /` for `service_id` set to
 `nomarch` and `status` set to `pass`, then verify `GET /metrics` exposes
 the per-pipeline counters, gauges and histogram. The
-[server operations guide](https://github.com/AndrewScibek/nomarch/blob/master/docs/operations.md)
+[server operations guide](../../docs/operations.md)
 lists the available metrics. Use **Connection** to check the latest
 attempt and report reader status.

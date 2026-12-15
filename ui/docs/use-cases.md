@@ -6,11 +6,11 @@ A customer got the welcome email but can't invite teammates.
 Find their signup under [tenant onboarding](http://127.0.0.1:18082/#reports?pipeline=tenant-onboarding).
 Select any UUID and compare `owner-access` with `welcome-email`. Only
 the email worker reported back from that pair. In the
-[runnable signup](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#tenant-onboarding),
+[runnable signup](../../docs/use-cases.md#tenant-onboarding),
 the same person owns Studio but has only viewer access in Garden.
 
 The links on this page open a local dashboard. Start it from the
-repository root with Go 1.23 or later.
+`ui/` directory with Go 1.23 or later.
 
 ```sh
 go run . -demo
@@ -64,7 +64,7 @@ Compare two ways a deployment can stall.
 - **published + smoke-passed**. Start with the registry. Did it accept
   the signed package, and did the publishing job report that UUID?
 - **smoke-passed** alone. Find the published version and inspect what
-  the test downloaded. The [ZIP example](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#release-candidate)
+  the test downloaded. The [ZIP example](../../docs/use-cases.md#release-candidate)
   checks a build with the correct digest but a missing stylesheet.
 
 Select an event and open **Service map** to confirm which earlier
@@ -95,12 +95,12 @@ histories for its retained losses.
 
 ![An export's map shows successful acceptance and rendering, two missing required check-ins, and one unseen optional notification.](service-map.png)
 
-The [runnable export example](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#saas-export)
+The [runnable export example](../../docs/use-cases.md#saas-export)
 shows how a download can return HTTP 200 with the wrong month's CSV.
 The probe verifies the contents before reporting success.
 
 For a similar check after a Kubernetes Job, try the
-[backup example](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#scheduled-backup).
+[backup example](../../docs/use-cases.md#scheduled-backup).
 Both databases pass their integrity checks. One backup leaves behind the
 attachment that the app needs to open the note.
 
@@ -136,7 +136,7 @@ Select the pair to see only the five attempts missing both jobs. Switch
 back to **Services** and select `python-passed` to see all nine attempts
 missing Python. Demo counts change over time.
 
-The [example workflow](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/github-actions.yml)
+The [example workflow](../../examples/use-cases/github-actions.yml)
 writes the UUID, run ID, attempt number and start check-in outcome to
 the run summary. Search for that UUID here. A partial rerun can inherit
 the first attempt's UUID, so the workflow skips those check-ins.
@@ -144,6 +144,6 @@ Rerun all jobs to track a fresh attempt.
 
 Check the test outcome and the HTTP response for each check-in.
 A missing observation alone cannot distinguish a failing test from
-a reporting failure. The [server examples](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md)
+a reporting failure. The [server examples](../../docs/use-cases.md)
 include the matching service order, a GitHub Actions workflow and a
 loopback simulator that sends real HTTP requests.

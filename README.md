@@ -19,6 +19,22 @@ reached its destination.
 Want a real application example? [Try eight use cases](docs/use-cases.md)
 for SaaS, microservices, CI/CD, GitHub Actions and Kubernetes.
 
+## Open the dashboard
+
+With stable Rust, Go 1.23+, Python 3.9+ with SQLite and Make, run this
+from the repository root.
+
+```sh
+make demo
+```
+
+The demo builds the server and [dashboard](ui/README.md), sends real
+check-ins for eight applications on loopback and prints a local URL.
+Open **Loss reports**, select `tenant-onboarding` and find the signup
+that missed `owner-access`. Press Ctrl+C in the terminal to stop both
+processes. The [walkthrough](ui/docs/walkthrough.md) includes the
+individual commands. You can also [try the UI on its own](ui/README.md#try-it-without-a-server).
+
 ## Run the server
 
 Use a recent stable Rust toolchain. Create your own
@@ -33,14 +49,13 @@ NOMARCH_BIND=127.0.0.1:8080 target/release/nomarch
 
 ## See it happen
 
-For the race, use the [private examples checkout](docs/README.md#run-the-examples).
-The four-second configuration lives with the sender. Run the following
-from `nomarch` in a fresh terminal.
+The [duck race](examples/duck-race) includes a four-second configuration
+and a sender. Start at the repository root in a fresh terminal.
 
 ```sh
 cargo build --release --locked
 server="$PWD/target/release/nomarch"
-cd ../nomarch-examples/examples/duck-race
+cd examples/duck-race
 NOMARCH_BIND=127.0.0.1:18080 "$server"
 ```
 
@@ -48,7 +63,7 @@ In a second terminal at the repository root, run the example with `curl`
 and a POSIX shell.
 
 ```sh
-../nomarch-examples/examples/duck-race/send.sh
+examples/duck-race/send.sh
 ```
 
 The script waits for startup suppression to end, sends the six check-ins
@@ -106,9 +121,9 @@ deadlines and the speed of your log destination all affect the result.
 
 ## Learn more
 
-- [Documentation](docs/README.md) explains the use cases and how to run
-  the simulator, Python client and GitHub Actions workflow from the
-  [private examples repository](https://github.com/AndrewScibek/nomarch-examples).
+- [Documentation](docs/README.md) explains the use cases.
+  [The examples](examples/README.md) include the simulator, Python client
+  and GitHub Actions template.
 - [Configure and operate Nomarch](docs/operations.md) covers deadlines,
   optional services, memory limits, retry handling and PromQL.
 - [Monitor Nomarch in Grafana](docs/grafana.md) explains how to import
@@ -119,5 +134,22 @@ deadlines and the speed of your log destination all affect the result.
   expiry queue and report writer.
 - [Performance and upstream comparison](docs/performance.md) shows what
   changed from `badtuple/nomarch`, measured trade-offs and how to rerun the tests.
-- [Nomarch Bench](https://github.com/AndrewScibek/nomarch-bench) exercises
-  the two pipelines in the [benchmark configuration](https://github.com/AndrewScibek/nomarch-examples/blob/master/config.json).
+- [Nomarch Bench](bench/README.md) exercises both pipelines in the
+  [benchmark configuration](examples/config.json).
+
+## Work in this repository
+
+| Directory | Purpose | Command from the repository root |
+| --- | --- | --- |
+| [src](src) | Rust server and event tracker | `make server` |
+| [ui](ui/README.md) | Read-only Go dashboard | `make dashboard` |
+| [examples](examples/README.md) | Senders, scenarios and monitoring files | `make smoke` |
+| [bench](bench/README.md) | Goose load generator and Linux measurement scripts | `make bench` |
+| [stats](stats/README.md) | Original Go starter, retained for reference | `cd stats && go test ./...` |
+| [docs](docs/README.md) | Application guides, diagrams and measured results | [Browse the guides](docs/README.md) |
+
+`make build` builds the server and UI. `make test` runs the Rust, Go
+and Python test suites. `make smoke` checks eight scenarios against
+both binaries and exits. All three commands run from the repository
+root. Rust and Go components keep their own dependency files so a
+server-only build still needs just Cargo.

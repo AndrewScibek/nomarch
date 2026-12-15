@@ -38,9 +38,9 @@ on the pipeline where they apply. Each entry in `services` contains
 | `log_completions` | Defaults to `true`. Set it to `false` to keep success counts and individual loss reports while skipping lines for successful IDs. |
 | `services` | One to 32 services per pipeline. Each needs a unique nonblank `name`, a `required` boolean and a `children` array of names in the same pipeline. Use `[]` for a leaf. |
 
-The [private examples checkout](README.md#run-the-examples) includes a
-[four-second race](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/duck-race/config.json)
-and a [two-pipeline configuration](https://github.com/AndrewScibek/nomarch-examples/blob/master/config.json).
+The [examples](../examples/README.md) include a
+[four-second race](../examples/duck-race/config.json)
+and a [two-pipeline configuration](../examples/config.json).
 Choose the window for your workload before using either with real traffic.
 
 The process validates the configuration before starting its workers.
@@ -123,7 +123,7 @@ sender can wait for capacity without repeating the application write.
 
 Estimate the peak number of IDs as **peak new IDs per second × window in
 seconds**. Include bursts and the time to catch up on delayed work. A rate
-of 100 new IDs/s over the root sample's 18,000-second window can retain
+of 100 new IDs/s over the `examples/config.json` sample’s 18,000-second window can retain
 1.8 million IDs, even if every one completes in a second.
 
 An ID limit bounds cardinality. Budget memory separately for the index,

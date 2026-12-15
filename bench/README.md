@@ -1,14 +1,31 @@
 # Nomarch Bench
 
-Run the Goose workload against a disposable Nomarch instance with the sample
-`pipeline1` and `pipeline2` configuration. Use a local test server because
-each run creates real check-ins and intentionally incomplete events.
+Run the Goose workload against a disposable Nomarch instance. Each run
+creates real check-ins and intentionally incomplete events. Use the
+[two-pipeline configuration](../examples/config.json) in this checkout.
+
+In one terminal, start at the repository root. Choose a free loopback
+port. Keep this process running only for the duration of the test.
 
 ```sh
 cargo build --release --locked
-NOMARCH_BATCH_SIZE=64 target/release/nomarch-bench \
-  --host http://127.0.0.1:8080 --users 2 --increase-rate 20 --iterations 10
+cd examples
+NOMARCH_BIND=127.0.0.1:18080 ../target/release/nomarch
 ```
+
+In a second terminal at the repository root, enter `bench/` and run a
+fixed workload. Run the remaining commands in this guide from `bench/`.
+
+```sh
+cd bench
+cargo build --release --locked
+NOMARCH_BATCH_SIZE=64 target/release/nomarch-bench \
+  --host http://127.0.0.1:18080 --users 2 --increase-rate 20 --iterations 10
+```
+
+Stop the server with Ctrl+C after checking the counts. The first
+pipeline uses a five-hour tracking window. The second uses ten seconds.
+Startup suppression can hide individual loss lines on the first run.
 
 The default is four users and one ID per batch. Set `NOMARCH_BATCH_SIZE` to
 1–13,000. Supply `--iterations` for a fixed workload or `--run-time 30s` for

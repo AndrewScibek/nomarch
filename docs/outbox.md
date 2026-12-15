@@ -1,9 +1,6 @@
 # Retry a check-in without reopening a ticket
 
-[Docs](README.md) · [Webhook example](use-cases.md#webhook-delivery) · [Run the code](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/outbox.py)
-
-The runnable files are in the [private examples checkout](README.md#run-the-examples).
-Start the commands below in the `nomarch` directory.
+[Docs](README.md) · [Webhook example](use-cases.md#webhook-delivery) · [Run the code](../examples/use-cases/outbox.py)
 
 A help desk opens a ticket for each incoming alert. A worker commits
 the ticket, reports success to Nomarch and stops before saving the
@@ -20,19 +17,19 @@ with `sqlite3`.
 
 ```sh
 cargo build --release --locked
-python3 -B ../nomarch-examples/examples/use-cases/outbox.py
+python3 -B examples/use-cases/outbox.py
 ```
 
 The example starts one Nomarch process on a free loopback port. It
 uses a temporary SQLite file, a queue in memory and the
-[webhook configuration](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/config.json) with a
+[webhook configuration](../examples/use-cases/config.json) with a
 two-second window and a two-ID limit. It verifies the tickets, pending
 rows, report lines and Prometheus counters, then removes the temporary
 files. No broker or Prometheus server is required.
 
 ## A and B survive a sender restart
 
-For each alert, the [inbox](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/webhook.py) assigns
+For each alert, the [inbox](../examples/use-cases/webhook.py) assigns
 a UUID once per provider delivery. A ticket can use that UUID only once.
 A SQLite trigger adds a pending report to the **outbox**, a table the
 sender reads after the transaction commits.
@@ -107,7 +104,7 @@ D's UUID.
   age and failed deliveries separately. If the first observation never
   reaches Nomarch, it has no ID to expire.
 
-Run the [failure tests](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/test_outbox.py) with
-`python3 -B -m unittest discover -s ../nomarch-examples/examples/use-cases -p test_outbox.py`.
+Run the [failure tests](../examples/use-cases/test_outbox.py) with
+`python3 -B -m unittest discover -s examples/use-cases -p test_outbox.py`.
 They cover rollback, duplicate delivery, a lost HTTP response and an
 exhausted retry budget.
