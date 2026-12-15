@@ -1,4 +1,4 @@
-.PHONY: build server dashboard bench test smoke demo
+.PHONY: build server dashboard bench test smoke demo incidents
 
 PYTHON ?= python3
 
@@ -26,3 +26,6 @@ smoke: build
 
 demo: build
 	$(PYTHON) -B ui/checks/live.py --keep-open
+
+incidents: build
+	$(PYTHON) -B ui/checks/live.py --incidents --keep-open

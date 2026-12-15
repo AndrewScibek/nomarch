@@ -1,0 +1,25 @@
+{
+  "version": "incidents-v1",
+  "pipelines": [
+    {
+      "name": "meeting-moved",
+      "max_seconds_to_reach_end": 60,
+      "max_tracked_events": 10000,
+      "services": [
+        {"name": "time-saved", "required": true, "children": ["old-cancelled", "new-scheduled"]},
+        {"name": "old-cancelled", "required": true, "children": []},
+        {"name": "new-scheduled", "required": true, "children": []}
+      ]
+    },
+    {
+      "name": "split-shipment",
+      "max_seconds_to_reach_end": 14400,
+      "max_tracked_events": 10000,
+      "services": [
+        {"name": "expected", "required": true, "children": ["packed"]},
+        {"name": "packed", "required": true, "children": ["carrier-scan"]},
+        {"name": "carrier-scan", "required": true, "children": []}
+      ]
+    }
+  ]
+}

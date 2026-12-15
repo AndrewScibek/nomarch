@@ -250,6 +250,37 @@ def check_capacity(target, address, config):
     return "#pipelines?table=capacity"
 
 
+def check_incidents(target, address, config, log, fixed):
+    import incidents
+
+    results = incidents.exercise("http://" + target, config, fixed)
+    losses = [r for r in results if r.missing]
+    state = sample(address, len(results), losses=len(losses))
+    info = state["log"]
+    if (state["demo"] or state["gaps"] or not info.get("lookup") or info.get("problem")
+            or info["count"] != len(losses) or info["partial"]):
+        raise RuntimeError("Expected uninterrupted samples and a complete incident log")
+    incidents.verify(log, results)
+    reports = get(address, "/api/reports")
+    observed = sorted((r["pipeline"], r["id"], r["mask"], tuple(r["missing"])) for r in reports)
+    expected = sorted((r.pipeline, r.event, r.mask, r.missing) for r in losses)
+    if observed != expected:
+        raise RuntimeError(f"Expected {expected}\nReceived {observed}")
+    for result in results:
+        lookup = get(address, "/api/lookup", {"X-Nomarch-Event": result.event})
+        if lookup["limited"] or len(lookup["rows"]) != 1:
+            raise RuntimeError(f"Expected one match for {result.label}")
+        row = lookup["rows"][0]
+        if (row["pipeline"] != result.pipeline or row["id"] != result.event
+                or row["mask"] != result.mask or tuple(row["missing"] or ()) != result.missing
+                or row["completed"] != (not result.missing)):
+            raise RuntimeError(f"Unexpected lookup for {result.label}")
+    print("All UUID lookups and the loss list match Nomarch's log.")
+    if len(config["pipelines"]) == 1:
+        return "#reports?" + urlencode({"pipeline": results[0].pipeline})
+    return "#reports"
+
+
 def run(directory, args, config):
     path = directory / "config.json"
     path.write_text(json.dumps(config))
@@ -258,6 +289,8 @@ def run(directory, args, config):
         started = time.monotonic()
         dashboard = [args.ui, "-listen", LOCAL, "-nomarch", "http://" + target,
                      "-interval", "2s", "-config", path, "-reports", log]
+        if args.incidents:
+            dashboard.append("-lookup")
         with listener(dashboard, directory / "ui.log") as (ui, address):
             sample(address, 0)  # Establish the baseline before any check-ins.
             if args.capacity:
@@ -267,6 +300,8 @@ def run(directory, args, config):
                 time.sleep(max(0, started + WINDOW + 0.1 - time.monotonic()))
                 if args.batches:
                     fragment = check_batches(target, address, log)
+                elif args.incidents:
+                    fragment = check_incidents(target, address, config, log, args.fixed)
                 else:
                     fragment = applications(server, target, address, config, args.show_limit)
             if args.keep_open:
@@ -292,12 +327,19 @@ def main():
                       help="compare full, partly filled and uncapped windows")
     mode.add_argument("--batches", action="store_true",
                         help="verify the webhook batching example on its own")
+    mode.add_argument("--incidents", action="store_true",
+                      help="inspect application incidents with UUID lookup enabled")
+    parser.add_argument("--fixed", action="store_true", help="replay --incidents after repairs")
     parser.add_argument("--show-limit", action="store_true",
                         help="also reject a three-ID batch in a two-ID window per pipeline")
-    parser.add_argument("pipelines", nargs="*", help="example names, defaults to all eight")
+    parser.add_argument("pipelines", nargs="*", help="example names, defaults to all in the selected set")
     args = parser.parse_args()
     if (args.batches or args.capacity) and (args.pipelines or args.show_limit):
         parser.error("omit pipeline names and --show-limit with --capacity or --batches")
+    if args.fixed and not args.incidents:
+        parser.error("--fixed requires --incidents")
+    if args.incidents and args.show_limit:
+        parser.error("omit --show-limit with --incidents")
     source = args.nomarch.resolve()
     examples = args.examples.resolve() / "examples/use-cases"
     args.server, args.ui = source / "target/release/nomarch", ROOT / "nomarch-ui"
@@ -320,6 +362,12 @@ def main():
         if not hasattr(batching, "send_example"):
             parser.error("the selected batching.py lacks send_example")
         config = batching.configuration(WINDOW)
+    elif args.incidents:
+        try:
+            import incidents
+            config = incidents.configuration(args.pipelines)
+        except (ModuleNotFoundError, FileNotFoundError, ValueError) as error:
+            parser.error(str(error))
     else:
         config = json.loads((examples / "config.json").read_text())
         names = {p["name"] for p in config["pipelines"]}
