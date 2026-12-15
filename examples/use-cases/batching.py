@@ -114,24 +114,30 @@ def example(attempts):
             yield at, service, event
 
 
+def send_example(conn, attempts, *, verbose=False):
+    """Send the scheduled webhook check-ins to an already warmed-up server."""
+    batches = list(schedule(example(attempts), limit=4, wait_ms=10))
+    start = time.monotonic()
+    for batch in batches:
+        remaining = start + batch.due_ms / 1000 - time.monotonic()
+        if remaining > 0:
+            time.sleep(remaining)
+        post(conn, batch.body())
+        if verbose and batch.service == "effect-committed":
+            label = "check-in" if len(batch.rows) == 1 else "check-ins"
+            print(f"{batch.due_ms:2} ms · {batch.reason:5} · {len(batch.rows)} {label}")
+    return len(batches)
+
+
 def run(binary, directory):
     attempts = [str(uuid.uuid4()) for _ in range(12)]
-    batches = list(schedule(example(attempts), limit=4, wait_ms=10))
     with running_server(binary, configuration(WINDOW), directory) as (_, origin, log):
         time.sleep(WINDOW + 0.1)  # Let startup suppression finish.
         with closing(http.client.HTTPConnection(urlsplit(origin).netloc, timeout=5)) as conn:
-            start = time.monotonic()
-            for batch in batches:
-                remaining = start + batch.due_ms / 1000 - time.monotonic()
-                if remaining > 0:
-                    time.sleep(remaining)
-                post(conn, batch.body())
-                if batch.service == "effect-committed":
-                    label = "check-in" if len(batch.rows) == 1 else "check-ins"
-                    print(f"{batch.due_ms:2} ms · {batch.reason:5} · {len(batch.rows)} {label}")
+            count = send_example(conn, attempts, verbose=True)
             time.sleep(WINDOW + 1.5)
-            verify(conn, log, attempts, len(batches), incomplete=True)
-    print(f"Verified 36 check-ins in {len(batches)} requests, 11 completions and 1 loss.")
+            verify(conn, log, attempts, count, incomplete=True)
+    print(f"Verified 36 check-ins in {count} requests, 11 completions and 1 loss.")
     print(f"Retried {attempts[0]}. Missing effect-committed for {attempts[-1]}.")
 
 
