@@ -2,6 +2,9 @@
 
 [Performance](../../performance.md) · [Report writer](../../../src/processor/reports.rs) · [Workload generator](../../../scripts/compare.py)
 
+The [follow-up measurements](follow-up/README.md) separate tracker CPU
+from total process CPU and test sustained arrivals during expiry.
+
 Consider a catalog revision sent to several workers. If search alone
 falls behind, most reports list the same missing service. If each
 worker stalls on different UUIDs, Nomarch has to produce many different
