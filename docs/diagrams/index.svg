@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="354" viewBox="0 0 900 354" role="img" aria-labelledby="title desc">
+  <title id="title">Three records need only two expiry groups</title>
+  <desc id="desc">The checkout batch A, B, A creates positions zero and one. The ledger batch B, C sets another bit for B and appends C. The first two records expire at four seconds. C expires at five. The lookup table stores positions and compares full UUIDs in the records.</desc>
+  <style>
+    text{font:18px system-ui,sans-serif;fill:#162c43;text-anchor:middle}
+    .head{font-size:20px;font-weight:650}
+    .small{font-size:16px;fill:#455f78}
+    .mono{font:18px monospace;white-space:pre}
+    .entry{fill:#fff;stroke:#b8cadd;stroke-width:1.5}
+    .line{stroke:#356ca7;stroke-width:2;fill:none}
+    .first{fill:#deebfc}
+    .later{fill:#d1f3e5}
+  </style>
+  <defs>
+    <marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3">
+      <path d="M0 0 6 3 0 6Z" fill="#356ca7"/>
+    </marker>
+  </defs>
+  <rect width="900" height="354" rx="14" fill="#f4f7fb"/>
+  <text class="head" x="126" y="38">Hash index</text>
+  <text class="head" x="429" y="38">Arrival order</text>
+  <text class="head" x="764" y="38">Expiry groups</text>
+  <text class="small" x="126" y="66">Position per UUID</text>
+  <text class="small" x="429" y="66">Position, UUID, service bits</text>
+  <text class="small" x="764" y="66">New IDs per batch</text>
+  <g class="entry">
+    <rect x="23" y="87" width="206" height="59" rx="9"/>
+    <rect x="23" y="164" width="206" height="59" rx="9"/>
+    <rect x="23" y="241" width="206" height="59" rx="9"/>
+  </g>
+  <text class="mono" x="126" y="123">hash(A) → 0</text>
+  <text class="mono" x="126" y="200">hash(B) → 1</text>
+  <text class="mono" x="126" y="277">hash(C) → 2</text>
+  <g class="line" marker-end="url(#arrow)">
+    <path d="M239 117h41"/><path d="M239 194h41"/><path d="M239 271h41"/>
+  </g>
+  <rect class="first" x="290" y="87" width="278" height="59" rx="9"/>
+  <rect class="first" x="290" y="164" width="278" height="59" rx="9"/>
+  <rect class="later" x="290" y="241" width="278" height="59" rx="9"/>
+  <g class="mono" xml:space="preserve">
+    <text class="mono" x="429" y="123">#0     A     0001</text>
+    <text class="mono" x="429" y="200">#1     B     0011</text>
+    <text class="mono" x="429" y="277">#2     C     0010</text>
+  </g>
+  <path class="line" d="M580 117h29v77h-29m29-39h31M580 271h60"/>
+  <rect class="first" x="650" y="102" width="228" height="106" rx="10"/>
+  <rect class="later" x="650" y="232" width="228" height="77" rx="10"/>
+  <text class="head" x="764" y="147">2 IDs at 4 s</text>
+  <text class="small" x="764" y="177">First seen at 0 s</text>
+  <text class="head" x="764" y="265">1 ID at 5 s</text>
+  <text class="small" x="764" y="290">First seen at 1 s</text>
+  <text class="small" x="450" y="335">B keeps its first deadline when the ledger checks in.</text>
+</svg>
