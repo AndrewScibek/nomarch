@@ -163,8 +163,7 @@ async fn serve(processors: &mut Vec<std::thread::JoinHandle<()>>) -> std::io::Re
     let registry = web::Data::new(metrics::registry().map_err(std::io::Error::other)?);
     let mut routes = Routes::new();
     for pipeline in config.pipelines {
-        let metrics =
-            PipelineMetrics::new(&registry, &pipeline.name).map_err(std::io::Error::other)?;
+        let metrics = PipelineMetrics::new(&registry, &pipeline).map_err(std::io::Error::other)?;
         let (sender, worker) = processor::start(pipeline.clone(), metrics.clone());
         processors.push(worker);
         routes.insert(

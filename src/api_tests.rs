@@ -18,7 +18,7 @@ fn fixture() -> (web::Data<Routes>, Receiver<EventBatch>) {
     let route = Route::new(
         &pipeline,
         sender,
-        PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap(),
+        PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap(),
     );
     (
         web::Data::new(HashMap::from([("demo".to_string(), route)])),
@@ -33,6 +33,7 @@ fn post_events() -> test::TestRequest {
 #[actix_web::test]
 async fn metadata_logging_is_a_per_pipeline_choice_after_full_validation() {
     let mut routes = Routes::new();
+    let registry = web::Data::new(metrics::registry().unwrap());
     let (sender, receiver) = bounded(1);
     for (name, enabled) in [
         ("default", None),
@@ -49,14 +50,32 @@ async fn metadata_logging_is_a_per_pipeline_choice_after_full_validation() {
             value["log_metadata"] = json!(flag);
         }
         let pipeline = serde_json::from_value(value).unwrap();
-        let metrics = PipelineMetrics::new(&prometheus::Registry::new(), name).unwrap();
+        let metrics = PipelineMetrics::new(&registry, &pipeline).unwrap();
         routes.insert(
             name.to_owned(),
             Route::new(&pipeline, sender.clone(), metrics),
         );
     }
-    let app = test::init_service(App::new().app_data(web::Data::new(routes)).configure(api)).await;
+    let app = test::init_service(
+        App::new()
+            .app_data(registry)
+            .app_data(web::Data::new(routes))
+            .configure(api),
+    )
+    .await;
+    let response =
+        test::call_and_read_body(&app, test::TestRequest::get().uri("/metrics").to_request()).await;
+    let settings = std::str::from_utf8(&response).unwrap();
     for (name, logged) in [("default", true), ("quiet", false), ("verbose", true)] {
+        assert!(settings.lines().any(|line| line
+            == format!(
+                r#"nomarch_metadata_logging_enabled{{pipeline="{name}"}} {}"#,
+                u8::from(logged)
+            )));
+        assert!(settings
+            .lines()
+            .any(|line| line
+                == format!(r#"nomarch_completion_logging_enabled{{pipeline="{name}"}} 0"#)));
         for count in [1, 128] {
             let mut payload = json!({"pipeline":name, "service":"worker", "events":vec![ID; count],
                                     "meta":{"tags":["x","y"]}});
@@ -174,7 +193,7 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
         "services":[{"name":"start","children":[],"required":true}]
     }))
     .unwrap();
-    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap();
+    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap();
     let (sender, worker) = processor::start(pipeline.clone(), metrics.clone());
     let route = Route::new(&pipeline, sender, metrics.clone());
     let routes = web::Data::new(Routes::from([(pipeline.name, route)]));
@@ -202,16 +221,18 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
 #[actix_web::test]
 async fn scrape_reports_queue_pressure_without_request_data() {
     let registry = web::Data::new(metrics::registry().unwrap());
-    let metrics = PipelineMetrics::new(&registry, "demo").unwrap();
-    let other = PipelineMetrics::new(&registry, "other").unwrap();
-    let (sender, receiver) = bounded(1);
-    let route = Route {
-        metrics,
-        limited: false,
-        log_metadata: true,
-        sender,
-        services: HashMap::from([("a".into(), 1)]),
+    let config = |name: &str| {
+        serde_json::from_value(json!({
+            "name":name, "max_seconds_to_reach_end":10,
+            "services":[{"name":"a","children":[],"required":true}]
+        }))
+        .unwrap()
     };
+    let pipeline = config("demo");
+    let metrics = PipelineMetrics::new(&registry, &pipeline).unwrap();
+    let other = PipelineMetrics::new(&registry, &config("other")).unwrap();
+    let (sender, receiver) = bounded(1);
+    let route = Route::new(&pipeline, sender, metrics);
     let routes = web::Data::new(Routes::from([("demo".into(), route)]));
     let app = test::init_service(
         App::new()
@@ -247,6 +268,8 @@ async fn scrape_reports_queue_pressure_without_request_data() {
     assert!(body.contains(r#"nomarch_queued_batches{pipeline="demo"} 1"#));
     assert!(body.contains(r#"nomarch_queue_full_total{pipeline="demo"} 1"#));
     assert!(body.contains(r#"nomarch_queue_full_total{pipeline="other"} 0"#));
+    assert!(body.contains(r#"nomarch_completion_logging_enabled{pipeline="demo"} 1"#));
+    assert!(body.contains(r#"nomarch_metadata_logging_enabled{pipeline="demo"} 1"#));
     assert_eq!(other.queue_full.get(), 0);
     drop(receiver);
     test::call_service(&app, request()).await;

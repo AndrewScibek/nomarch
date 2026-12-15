@@ -32,7 +32,11 @@ pub struct PipelineMetrics {
 }
 
 impl PipelineMetrics {
-    pub fn new(registry: &Registry, pipeline: &str) -> prometheus::Result<Self> {
+    pub fn new(
+        registry: &Registry,
+        config: &crate::pipeline::Pipeline,
+    ) -> prometheus::Result<Self> {
+        let pipeline = config.name.as_str();
         let opts = |name: &str, help: &str| Opts::new(name, help).const_label("pipeline", pipeline);
         let counter = |name, help| -> prometheus::Result<IntCounter> {
             let metric = IntCounter::with_opts(opts(name, help))?;
@@ -44,6 +48,18 @@ impl PipelineMetrics {
             registry.register(Box::new(metric.clone()))?;
             Ok(metric)
         };
+        // Publish the settings loaded by this process, independently of
+        // any config file read by a dashboard. The registry owns the gauges.
+        gauge(
+            "nomarch_completion_logging_enabled",
+            "Whether this pipeline writes individual completion reports.",
+        )?
+        .set(i64::from(config.log_completions));
+        gauge(
+            "nomarch_metadata_logging_enabled",
+            "Whether this pipeline writes nonempty request metadata with its UUIDs.",
+        )?
+        .set(i64::from(config.log_metadata));
         let histogram = HistogramOpts::new(
             "nomarch_batch_processing_seconds",
             "Time processing accepted batches including report writes, excluding queue wait and expiry.",

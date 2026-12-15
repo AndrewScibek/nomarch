@@ -89,18 +89,16 @@ fn grace_ends_after_one_window_even_without_successes() {
 fn processor_exits_cleanly_when_senders_drop() {
     let (send, recv) = bounded(1);
     drop(send);
-    process(
-        Pipeline {
-            name: "demo".into(),
-            max_seconds_to_reach_end: 1,
-            max_tracked_events: None,
-            log_completions: true,
-            log_metadata: true,
-            services: vec![],
-        },
-        recv,
-        PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap(),
-    );
+    let pipeline = Pipeline {
+        name: "demo".into(),
+        max_seconds_to_reach_end: 1,
+        max_tracked_events: None,
+        log_completions: true,
+        log_metadata: true,
+        services: vec![],
+    };
+    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap();
+    process(pipeline, recv, metrics);
 }
 
 #[test]
@@ -319,7 +317,7 @@ fn concurrent_batches_compete_for_whole_slots_and_can_retry_when_full() {
         ]
     }))
     .unwrap();
-    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline.name).unwrap();
+    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap();
     let (sender, worker) = start(pipeline, metrics.clone());
     let submit = |service_mask, events| {
         let (reply, decision) = tokio::sync::oneshot::channel();
