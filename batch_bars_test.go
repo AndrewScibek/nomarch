@@ -27,7 +27,7 @@ func TestBatchBarsRespectWeightedTotalsGapsAndFilters(t *testing.T) {
 	record(10*second, 99, 21, 2, 1)
 	record(10125*time.Millisecond, 100, 22, 2, 1)
 	end := origin.UnixMilli()
-	whole := h.view(5*time.Minute, "", nil)
+	whole := h.view(5*time.Minute, "", nil, true)
 	want := []BatchBar{
 		{Through: end, Checkins: 18, Batches: 6},
 		{Through: end + 10000, Checkins: 21, Batches: 2},
@@ -39,7 +39,7 @@ func TestBatchBarsRespectWeightedTotalsGapsAndFilters(t *testing.T) {
 	if whole.Summary.checkins() != 40 || whole.Summary.Batches != 9 || whole.Summary.refused() != 32 {
 		t.Fatalf("rejected batches leaked into totals: %+v", whole.Summary)
 	}
-	selected := h.view(5*time.Minute, "alpha", nil)
+	selected := h.view(5*time.Minute, "alpha", nil, true)
 	want[0] = BatchBar{Through: end, Checkins: 12, Batches: 5}
 	want[1] = BatchBar{Through: end + 10000, Checkins: 87, Batches: 16}
 	if selected.Gaps != 0 || !slices.Equal(selected.BatchBars, want) {
@@ -59,7 +59,7 @@ func TestBatchBarsAreBoundedAndAbsentWhenIdle(t *testing.T) {
 		}
 		record(20)
 		record(20)
-		quiet := h.view(time.Hour, "", nil)
+		quiet := h.view(time.Hour, "", nil, true)
 		encoded, err := json.Marshal(quiet)
 		if err != nil || strings.Contains(string(encoded), "batchBars") || quiet.Lifetime.Batches != 20 {
 			t.Fatalf("quiet range: %s, %v", encoded, err)
@@ -68,7 +68,7 @@ func TestBatchBarsAreBoundedAndAbsentWhenIdle(t *testing.T) {
 			record(uint64(i + 20))
 		}
 		for _, window := range []time.Duration{5 * time.Minute, 15 * time.Minute, time.Hour} {
-			v := h.view(window, "", nil)
+			v := h.view(window, "", nil, true)
 			if len(v.BatchBars) > 31 || len(v.BatchBars) == 0 || v.BarPeriod < interval.Milliseconds() || len(v.Intake) != 0 {
 				t.Fatalf("%s at %s: %d columns, period %d", window, interval, len(v.BatchBars), v.BarPeriod)
 			}

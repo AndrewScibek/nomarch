@@ -925,7 +925,10 @@ async function load() {
   const settings = {cache: 'no-store', signal: request.signal}
   try {
     const pipeline = page === 'connection' ? '' : selected
-    const res = await fetch('/api/state?' + new URLSearchParams({range, pipeline}), settings)
+    const charts = page === 'overview' || (page === 'pipelines' && pipeline !== '')
+    const params = new URLSearchParams({range, pipeline})
+    if (!charts) params.set('view', 'summary')
+    const res = await fetch('/api/state?' + params, settings)
     if (request !== pending) return
     if (res.status === 404 && pipeline) {
       showToast('That pipeline is no longer available')
@@ -935,7 +938,7 @@ async function load() {
     if (!res.ok) throw new Error('State unavailable')
     const next = await res.json()
     let rows = [], issue = ''
-    if (next.log.enabled && (page === 'overview' || page === 'reports' || (page === 'pipelines' && pipeline))) {
+    if (next.log.enabled && (charts || page === 'reports')) {
       try {
         const response = await fetch('/api/reports', settings)
         if (!response.ok) throw new Error('Reports unavailable')

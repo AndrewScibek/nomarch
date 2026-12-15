@@ -888,6 +888,16 @@ async function main() {
     await page.getByText(/Automatic updates are paused/).waitFor()
     await assert.rejects(page.waitForRequest(r => isState(r, '15m'), {timeout: demo.interval + 300}),
       {name: 'TimeoutError'})
+    for (const section of ['pipelines', 'connection', 'reports', 'overview']) {
+      const state = await loadState(page, '15m', '', () => page.locator('nav a[href^="#' + section + '"]').click())
+      assert.equal(state.pipelines.length, demo.pipelines.length)
+      if (section === 'overview') {
+        assert.ok(state.points.length && state.batchBars.length)
+      } else {
+        assert.deepEqual(state.points, [])
+        for (const field of ['intake', 'batchBars', 'barPeriod']) assert.equal(field in state, false)
+      }
+    }
     const chart = page.getByRole('slider')
     await chart.focus()
     await chart.press('Home')
@@ -905,13 +915,16 @@ async function main() {
     assert.equal(await range.getAttribute('aria-pressed'), 'true')
     const pipeline = await inspectFromSearch(page, 'desktop')
     const filter = page.getByRole('combobox', {name: 'Filter by pipeline'})
-    assert.equal((await loadState(page, '5m', pipeline, () => filter.selectOption(pipeline))).selected, pipeline)
+    const filtered = await loadState(page, '5m', pipeline, () => filter.selectOption(pipeline))
+    assert.equal(filtered.selected, pipeline)
+    assert.deepEqual(filtered.points, [])
     await loadState(page, '5m', pipeline, () => page.getByRole('link', {name: 'Overview'}).click())
     const rows = page.locator('table.pipelines tbody tr')
     await rows.first().waitFor()
     assert.equal(await rows.count(), 1)
     assert.equal(await rows.first().getByRole('rowheader').innerText(), pipeline)
-    await loadState(page, '5m', pipeline, () => rows.first().getByRole('button').click())
+    const details = await loadState(page, '5m', pipeline, () => rows.first().getByRole('button').click())
+    assert.ok(details.points.length)
     const latest = await loadState(page, '5m', pipeline, () => page.locator('#batch-history').click())
     await page.locator('.plot .bar').first().waitFor()
     assert.equal(await page.locator('#chart-metric').inputValue(), 'batches')

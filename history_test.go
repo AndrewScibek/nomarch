@@ -98,7 +98,7 @@ func TestHistoryTotalsByWindowAndSelection(t *testing.T) {
 	}
 	definition := &Definition{Name: "alpha", Window: 60}
 	window := 10 * time.Second
-	v := h.view(window, "unknown", map[string]*Definition{"alpha": definition})
+	v := h.view(window, "unknown", map[string]*Definition{"alpha": definition}, true)
 	if v.Selected != "" || len(v.Pipelines) != 2 || v.Pipelines[0].Name != "alpha" ||
 		v.Pipelines[0].Definition != definition || v.Pipelines[1].Name != "zebra" {
 		t.Fatalf("unexpected fallback selection and rows: %q, %+v", v.Selected, v.Pipelines)
@@ -125,7 +125,7 @@ func TestHistoryTotalsByWindowAndSelection(t *testing.T) {
 	}
 	checkP95(t, v.Summary, .0034, false)
 
-	current := h.view(5*time.Second, "", nil)
+	current := h.view(5*time.Second, "", nil, true)
 	total := alpha[2].Counters
 	total.add(zebra[2].Counters)
 	if v.Lifetime != (Totals{Counters: total, Batches: 360}) || current.Lifetime != v.Lifetime {
@@ -135,7 +135,7 @@ func TestHistoryTotalsByWindowAndSelection(t *testing.T) {
 		current.Summary.checkins() != 34 || current.Summary.Rate != 6.8 || current.Summary.Completed != 7 {
 		t.Errorf("unexpected 5-second view: %+v", current)
 	}
-	selected := h.view(window, "alpha", nil)
+	selected := h.view(window, "alpha", nil, true)
 	if selected.Lifetime != (Totals{Counters: alpha[2].Counters, Batches: 140}) {
 		t.Errorf("cumulative selection included the wrong counters: %+v", selected.Lifetime)
 	}
@@ -158,14 +158,14 @@ func TestHistorySkipsOutagesRestartsAndSlowScrapes(t *testing.T) {
 		}, nil)
 	}
 	record(0, 1000, 100)
-	initial := h.view(time.Minute, "", nil)
+	initial := h.view(time.Minute, "", nil, true)
 	if initial.Lifetime.Added != 100 || initial.Lifetime.Batches != 100 ||
 		initial.Summary.Added != 0 || initial.Summary.Batches != 0 || initial.Summary.Seconds != 0 {
 		t.Fatalf("first scrape confused prior traffic with observed traffic: %+v", initial)
 	}
 	record(5, 1000, 115)
 	h.record(at(10), nil, errors.New("scrape failed"))
-	failed := h.view(time.Minute, "", nil)
+	failed := h.view(time.Minute, "", nil, true)
 	if failed.At != at(5).UnixMilli() || failed.Attempt != at(10).UnixMilli() ||
 		failed.Problem != "scrape failed" || failed.Summary.Added != 15 || failed.Lifetime.Added != 115 {
 		t.Fatalf("failed scrape lost valid history or status: %+v", failed)
@@ -174,12 +174,12 @@ func TestHistorySkipsOutagesRestartsAndSlowScrapes(t *testing.T) {
 	record(15, 1000, 150)
 	record(20, 1000, 155)
 	record(25, 1100, 157)
-	if after := h.view(time.Minute, "", nil); after.Lifetime.Added != 157 || after.Lifetime.Batches != 157 {
+	if after := h.view(time.Minute, "", nil, true); after.Lifetime.Added != 157 || after.Lifetime.Batches != 157 {
 		t.Fatalf("restart should use only the new process counters: %+v", after.Lifetime)
 	}
 	record(30, 1100, 160)
 	record(45, 1100, 180)
-	v := h.view(time.Minute, "", nil)
+	v := h.view(time.Minute, "", nil, true)
 	if v.Problem != "" || v.At != at(45).UnixMilli() || v.Gaps != 3 ||
 		v.Summary.Added != 23 || v.Summary.Seconds != 15 || len(v.Points) != 6 {
 		t.Fatalf("wrong gap count or totals after recovery: %+v", v)
@@ -205,16 +205,16 @@ func TestHistoryCounterResetOnlyAffectsSelectedPipeline(t *testing.T) {
 			},
 		}, nil)
 	}
-	all := h.view(time.Minute, "", nil)
+	all := h.view(time.Minute, "", nil, true)
 	if all.Gaps != 1 || all.Summary.Added != 14 || all.Summary.Seconds != 5 ||
 		len(all.Points) != 2 || !all.Points[0].Gap || all.Points[1].Gap {
 		t.Errorf("aggregate kept a partial interval across counter reset: %+v", all)
 	}
-	healthy := h.view(time.Minute, "healthy", nil)
+	healthy := h.view(time.Minute, "healthy", nil, true)
 	if healthy.Gaps != 0 || healthy.Summary.Added != 20 || healthy.Summary.Seconds != 10 {
 		t.Errorf("reset hid the healthy pipeline's history: %+v", healthy)
 	}
-	reset := h.view(time.Minute, "reset", nil)
+	reset := h.view(time.Minute, "reset", nil, true)
 	if reset.Gaps != 1 || reset.Summary.Added != 4 || reset.Summary.Seconds != 5 {
 		t.Errorf("bad delta across reset in a selected pipeline: %+v", reset)
 	}
@@ -240,7 +240,7 @@ func TestHistoryRejectsPartialHistogramBeforeAndAfterABadSample(t *testing.T) {
 		}
 		h.record(at, &Reading{At: at, Pipelines: rows}, nil)
 	}
-	all := h.view(time.Minute, "", nil)
+	all := h.view(time.Minute, "", nil, true)
 	if all.Gaps != 4 || all.Summary.Added != 36 || all.Summary.Batches != 36 ||
 		all.Pipelines[0].Batches != 70 || all.Pipelines[1].Batches != 6 {
 		t.Fatalf("wrong totals across missing samples or bucket changes: %+v", all)
@@ -249,7 +249,7 @@ func TestHistoryRejectsPartialHistogramBeforeAndAfterABadSample(t *testing.T) {
 	checkP95(t, all.Pipelines[0].Stats, .005, true)
 	// The first point in this shorter view still needs its out-of-range
 	// predecessor to detect that the bounds changed back.
-	recent := h.view(12*time.Second, "", nil)
+	recent := h.view(12*time.Second, "", nil, true)
 	if len(recent.Points) != 3 || !recent.Points[0].Gap || recent.Gaps != 1 || recent.Summary.Batches != 24 {
 		t.Fatalf("wrong short-window history: %+v", recent)
 	}
@@ -265,7 +265,7 @@ func TestHistoryHistogramDeltaCanFallInOpenBucket(t *testing.T) {
 		at := start.Add(time.Duration(i) * h.interval)
 		h.record(at, &Reading{At: at, Pipelines: map[string]*Pipeline{"orders": {Batch: batch}}}, nil)
 	}
-	v := h.view(time.Minute, "", nil)
+	v := h.view(time.Minute, "", nil, true)
 	// Both final cumulative samples are monotonic, but a bucket delta of
 	// eight before a bucket delta of five cannot represent observations.
 	if v.Gaps != 1 || v.Summary.Seconds != 5 || v.Summary.Batches != 10 {

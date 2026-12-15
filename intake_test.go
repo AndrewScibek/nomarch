@@ -29,7 +29,7 @@ func TestIntakeBarsUseOnlyCompleteIntervals(t *testing.T) {
 	sample(10*s+125*time.Millisecond, 21, 1, 1)
 
 	end := boundary.UnixMilli()
-	view := h.view(5*time.Minute, "", nil)
+	view := h.view(5*time.Minute, "", nil, true)
 	want := []IntakeRow{
 		{Through: end, Pipeline: "alpha", QueueFull: 3},
 		{Through: end, Pipeline: "zeta", LimitRejected: 1, Unavailable: 1},
@@ -41,7 +41,7 @@ func TestIntakeBarsUseOnlyCompleteIntervals(t *testing.T) {
 		!slices.Equal(view.Intake, want) {
 		t.Fatalf("unexpected intake bars (%d ms, %d gaps): %+v", view.BarPeriod, view.Gaps, view.Intake)
 	}
-	only := h.view(5*time.Minute, "alpha", nil)
+	only := h.view(5*time.Minute, "alpha", nil, true)
 	if only.Gaps != 0 || only.Summary.refused() != 21 || !slices.Equal(only.Intake, []IntakeRow{
 		{Through: end, Pipeline: "alpha", QueueFull: 3},
 		{Through: end + 10000, Pipeline: "alpha", QueueFull: 18},
@@ -49,7 +49,7 @@ func TestIntakeBarsUseOnlyCompleteIntervals(t *testing.T) {
 		t.Fatalf("selected pipeline lost its independent coverage: %+v", only.Intake)
 	}
 	for window, period := range map[time.Duration]int64{15 * time.Minute: 30000, time.Hour: 120000} {
-		v := h.view(window, "", nil)
+		v := h.view(window, "", nil, true)
 		if v.BarPeriod != period || len(v.Intake) != 4 || v.Intake[3] != (IntakeRow{
 			Through: v.At, Pipeline: "zeta", LimitRejected: 1, Unavailable: 1,
 		}) {
@@ -70,7 +70,7 @@ func TestIntakeOmitsQuietRangesAndBoundsSustainedIssues(t *testing.T) {
 		}
 		add(0)
 		add(0)
-		encoded, err := json.Marshal(h.view(5*time.Minute, "", nil))
+		encoded, err := json.Marshal(h.view(5*time.Minute, "", nil, true))
 		if err != nil || strings.Contains(string(encoded), `"intake"`) || strings.Contains(string(encoded), `"barPeriod"`) {
 			t.Fatalf("quiet ranges should omit intake details: %s (%v)", encoded, err)
 		}
@@ -78,7 +78,7 @@ func TestIntakeOmitsQuietRangesAndBoundsSustainedIssues(t *testing.T) {
 			add(uint64(i))
 		}
 		for _, window := range []time.Duration{5 * time.Minute, 15 * time.Minute, time.Hour} {
-			v := h.view(window, "", nil)
+			v := h.view(window, "", nil, true)
 			period := max(((interval.Milliseconds()+999)/1000)*1000, window.Milliseconds()/30)
 			if v.BarPeriod != period || len(v.Intake) > 31 {
 				t.Fatalf("excessive detail for %s at %s: %d bars, period %d", window, interval, len(v.Intake), v.BarPeriod)

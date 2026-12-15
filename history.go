@@ -167,7 +167,7 @@ func (v *View) addIntake(at int64, changes []IntakeRow, positions map[string]int
 	}
 }
 
-func (a Counters) since(b Counters) (Counters, bool) {
+func (a *Counters) since(b *Counters) (Counters, bool) {
 	if a.Added < b.Added || a.Updated < b.Updated || a.Completed < b.Completed ||
 		a.Expired < b.Expired || a.Incomplete < b.Incomplete || a.Suppressed < b.Suppressed ||
 		a.QueueFull < b.QueueFull || a.LimitRejected < b.LimitRejected || a.Unavailable < b.Unavailable {
@@ -196,7 +196,7 @@ func (c *Counters) add(d Counters) {
 func (c Counters) refused() uint64  { return c.QueueFull + c.LimitRejected + c.Unavailable }
 func (c Counters) checkins() uint64 { return c.Added + c.Updated }
 
-func (s *Stats) addBatch(now, prev Histogram) {
+func (s *Stats) addBatch(now, prev *Histogram) {
 	s.Batches += now.Count - prev.Count
 	if s.hist == nil {
 		s.hist = make([]uint64, len(now.Bounds))
@@ -232,8 +232,17 @@ func (s *Stats) finish(bounds []float64) {
 	s.Above = true
 }
 
-func compatible(now, prev Histogram, bounds []float64) bool {
-	if now.Count < prev.Count || !slices.Equal(now.Bounds, bounds) || !slices.Equal(prev.Bounds, bounds) {
+// A reading with different bucket boundaries breaks both adjacent
+// intervals, just like an absent pipeline. Check each sample once.
+func matchingBuckets(p *Pipeline, bounds []float64) *Pipeline {
+	if p == nil || !slices.Equal(p.Batch.Bounds, bounds) {
+		return nil
+	}
+	return p
+}
+
+func compatible(now, prev *Histogram) bool {
+	if now.Count < prev.Count {
 		return false
 	}
 	var last uint64
@@ -250,7 +259,7 @@ func compatible(now, prev Histogram, bounds []float64) bool {
 	return true
 }
 
-func (h *History) view(window time.Duration, selected string, config map[string]*Definition) View {
+func (h *History) view(window time.Duration, selected string, config map[string]*Definition, charts bool) View {
 	h.mu.RLock()
 	v := View{Interval: h.interval.Milliseconds(), Range: window.Milliseconds(), Problem: h.problem, Pipelines: []Row{}, Points: []Point{}}
 	if !h.lastAttempt.IsZero() {
@@ -272,7 +281,9 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	entries := slices.Clone(h.entries[start:])
 	h.mu.RUnlock()
 
-	v.Points = make([]Point, 0, len(entries)-1)
+	if charts {
+		v.Points = make([]Point, 0, len(entries)-1)
+	}
 	v.Pipelines = make([]Row, 0, len(latest.Pipelines))
 	v.Version = latest.Version
 	v.RSS = latest.RSS
@@ -298,7 +309,7 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	// Carry the lookup forward, including nil when a pipeline disappeared.
 	previous := make([]*Pipeline, len(v.Pipelines))
 	for j := range v.Pipelines {
-		previous[j] = entries[0].Pipelines[v.Pipelines[j].Name]
+		previous[j] = matchingBuckets(entries[0].Pipelines[v.Pipelines[j].Name], bounds)
 	}
 	// Stage each interval's histogram alongside its counters. Any selected
 	// pipeline can invalidate the interval, including the last one visited.
@@ -322,16 +333,16 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 		combined := Stats{hist: buckets}
 		for j := range v.Pipelines {
 			row := &v.Pipelines[j]
-			prev, now := previous[j], b.Pipelines[row.Name]
+			prev, now := previous[j], matchingBuckets(b.Pipelines[row.Name], bounds)
 			previous[j] = now
 			include := v.Selected == "" || v.Selected == row.Name
-			if gap || prev == nil || now == nil || !compatible(now.Batch, prev.Batch, bounds) {
+			if gap || prev == nil || now == nil || !compatible(&now.Batch, &prev.Batch) {
 				if include {
 					point.Gap = true
 				}
 				continue
 			}
-			delta, ok := now.Counters.since(prev.Counters)
+			delta, ok := now.Counters.since(&prev.Counters)
 			if !ok {
 				if include {
 					point.Gap = true
@@ -340,11 +351,11 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			}
 			row.Counters.add(delta)
 			row.Seconds += elapsed.Seconds()
-			row.addBatch(now.Batch, prev.Batch)
+			row.addBatch(&now.Batch, &prev.Batch)
 			if include && !point.Gap {
 				combined.Counters.add(delta)
-				combined.addBatch(now.Batch, prev.Batch)
-				if delta.refused() != 0 {
+				combined.addBatch(&now.Batch, &prev.Batch)
+				if charts && delta.refused() != 0 {
 					intake = append(intake, IntakeRow{Pipeline: row.Name, QueueFull: delta.QueueFull,
 						LimitRejected: delta.LimitRejected, Unavailable: delta.Unavailable})
 				}
@@ -358,6 +369,9 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			v.Summary.Batches += combined.Batches
 			for k, delta := range buckets {
 				v.Summary.hist[k] += delta
+			}
+			if !charts {
+				continue
 			}
 			point.Rate = float64(combined.checkins()) / elapsed.Seconds()
 			point.CompleteRate = float64(combined.Completed) / elapsed.Seconds()
@@ -373,7 +387,9 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 				v.addIntake(point.Time, intake, positions)
 			}
 		}
-		v.Points = append(v.Points, point)
+		if charts {
+			v.Points = append(v.Points, point)
+		}
 	}
 	for i := range v.Pipelines {
 		v.Pipelines[i].finish(bounds)

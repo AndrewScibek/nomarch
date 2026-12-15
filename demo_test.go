@@ -101,7 +101,7 @@ func checkDemoTotals(t *testing.T, h *History, d *Demo, log *ReportLog) {
 		allLifetime.Batches += p.Batch.Count
 		tracked += p.Tracked
 	}
-	lifetime := h.view(time.Hour, "", d.config)
+	lifetime := h.view(time.Hour, "", d.config, true)
 	if lifetime.Lifetime != allLifetime || lifetime.Summary.Tracked != tracked {
 		t.Errorf("aggregate lifetime or retained IDs wrong: %+v tracked=%d", lifetime.Lifetime, lifetime.Summary.Tracked)
 	}
@@ -141,7 +141,7 @@ func checkDemoRanges(t *testing.T, h *History, d *Demo, log *ReportLog, now time
 		var aggregate Counters
 		var allLosses uint64
 		for name := range demoExpectations {
-			v := h.view(window, name, d.config)
+			v := h.view(window, name, d.config, true)
 			p := d.latest[name]
 			if v.Gaps != 0 || v.Summary.Seconds == 0 || v.Selected != name ||
 				v.Lifetime.Counters != p.Counters || v.Lifetime.Batches != p.Batch.Count ||
@@ -159,7 +159,7 @@ func checkDemoRanges(t *testing.T, h *History, d *Demo, log *ReportLog, now time
 			aggregate.add(v.Summary.Counters)
 			allLosses += counts[name]
 		}
-		all := h.view(window, "", d.config)
+		all := h.view(window, "", d.config, true)
 		var refused uint64
 		for _, row := range all.Intake {
 			refused += row.QueueFull

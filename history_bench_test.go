@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http"
 	"testing"
 	"time"
 )
@@ -29,27 +28,9 @@ func BenchmarkHistory(b *testing.B) {
 		b.Run(tc.window.String()+"/"+tc.pipeline, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				v := d.history.view(tc.window, tc.pipeline, d.config)
+				v := d.history.view(tc.window, tc.pipeline, d.config, true)
 				if len(v.Points) != int(tc.window/d.history.interval) || len(v.Pipelines) != 8 || v.Selected != tc.pipeline || v.Summary.Batches == 0 {
 					b.Fatal("incomplete history")
-				}
-			}
-		})
-	}
-}
-
-func BenchmarkDashboardState(b *testing.B) {
-	handler := benchmarkDashboard(b).routes()
-	for _, q := range []string{"range=5m", "range=15m", "range=1h", "range=1h&pipeline=github-checks"} {
-		b.Run(q, func(b *testing.B) {
-			path := "/api/state?" + q
-			expected := dashboardRequest(handler, http.MethodGet, path).Body.Len()
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				rec := dashboardRequest(handler, http.MethodGet, path)
-				if rec.Code != http.StatusOK || rec.Body.Len() != expected {
-					b.Fatal("incomplete response")
 				}
 			}
 		})

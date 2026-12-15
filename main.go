@@ -67,15 +67,27 @@ func (d *dashboard) collect(ctx context.Context, source Source) {
 	}
 }
 
-func writeJSON(w http.ResponseWriter, status int, data any) {
-	body, err := json.Marshal(data)
-	if err != nil {
-		http.Error(w, "Cannot encode dashboard response", http.StatusInternalServerError)
-		return
+// Commit the status only when the encoder has a valid document. This
+// avoids copying its buffer into a second slice for each refresh.
+type jsonResponse struct {
+	dst    http.ResponseWriter
+	status int
+}
+
+func (out *jsonResponse) Write(p []byte) (int, error) {
+	if out.status != 0 {
+		out.dst.Header().Set("Content-Type", "application/json; charset=utf-8")
+		out.dst.WriteHeader(out.status)
+		out.status = 0
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = w.Write(body)
+	return out.dst.Write(p)
+}
+
+func writeJSON(w http.ResponseWriter, status int, data any) {
+	out := jsonResponse{dst: w, status: status}
+	if err := json.NewEncoder(&out).Encode(data); err != nil && out.status != 0 {
+		http.Error(w, "Cannot encode dashboard response", http.StatusInternalServerError)
+	}
 }
 
 func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
@@ -92,8 +104,13 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Choose 5m, 15m or 1h"})
 		return
 	}
+	view := query.Get("view")
+	if view != "" && view != "full" && view != "summary" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Choose full or summary"})
+		return
+	}
 	selected := query.Get("pipeline")
-	v := d.history.view(window, selected, d.config)
+	v := d.history.view(window, selected, d.config, view != "summary")
 	if len(v.Pipelines) != 0 && v.Selected != selected {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Unknown pipeline"})
 		return
