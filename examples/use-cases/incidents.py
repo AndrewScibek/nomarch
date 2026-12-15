@@ -12,6 +12,8 @@ import uuid
 import ci_shards
 import config_reload
 import meeting_moved
+import podcast_mix
+import repeated_hour
 import split_shipment
 from simulate import DEFAULT_BINARY, HERE, WINDOW, report_lines, running_server, terminate
 
@@ -30,6 +32,12 @@ CASES = {
     }),
     "config-reload": (config_reload.exercise, {
         "poster-a": (), "poster-b": ("file-current", "process-current"), "poster-c": ("process-current",),
+    }),
+    "repeated-hour": (repeated_hour.exercise, {
+        "01:00 -04:00": ("visible",), "01:00 -05:00": (), "02:00 -05:00": (),
+    }),
+    "podcast-mix": (podcast_mix.exercise, {
+        "Theme": (), "Guest": ("mono-signal",),
     }),
 }
 

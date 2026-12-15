@@ -42,6 +42,27 @@
         {"name": "file-current", "required": true, "children": ["process-current"]},
         {"name": "process-current", "required": true, "children": []}
       ]
+    },
+    {
+      "name": "repeated-hour",
+      "max_seconds_to_reach_end": 600,
+      "max_tracked_events": 10000,
+      "services": [
+        {"name": "expected", "required": true, "children": ["written"]},
+        {"name": "written", "required": true, "children": ["visible"]},
+        {"name": "visible", "required": true, "children": []}
+      ]
+    },
+    {
+      "name": "podcast-mix",
+      "max_seconds_to_reach_end": 900,
+      "max_tracked_events": 10000,
+      "services": [
+        {"name": "planned", "required": true, "children": ["rendered"]},
+        {"name": "rendered", "required": true, "children": ["download-verified"]},
+        {"name": "download-verified", "required": true, "children": ["mono-signal"]},
+        {"name": "mono-signal", "required": true, "children": []}
+      ]
     }
   ]
 }
