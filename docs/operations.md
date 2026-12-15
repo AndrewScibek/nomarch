@@ -36,6 +36,7 @@ on the pipeline where they apply. Each entry in `services` contains
 | `max_seconds_to_reach_end` | Positive whole seconds from the first observation. Allow for slow workers, retries, network delays and batching. |
 | `max_tracked_events` | Optional positive limit on distinct live IDs **per pipeline**, including completed IDs. Omit it for time-based retention alone. |
 | `log_completions` | Defaults to `true`. Set it to `false` to keep success counts and individual loss reports while skipping lines for successful IDs. |
+| `log_metadata` | Defaults to `true`. Set it to `false` to skip lines that print request metadata and every UUID in the batch. See [how the two logging settings interact](log-output.md). |
 | `services` | One to 32 services per pipeline. Each needs a unique nonblank `name`, a `required` boolean and a `children` array of names in the same pipeline. Use `[]` for a leaf. |
 
 The [private examples checkout](README.md#run-the-examples) includes a
@@ -96,10 +97,12 @@ also work. `events` must be a nonempty array of UUID strings.
 }
 ```
 
-The optional `meta` object maps strings to arrays of strings. Nonempty
-metadata is logged together with the batch's UUIDs even if
-`log_completions` is disabled. Keep secrets and customer data out of
-metadata. Control access to stdout and set log retention deliberately.
+The optional `meta` object maps strings to arrays of strings. By default,
+a nonempty object causes Nomarch to log the entire batch's UUIDs and
+metadata, even with `log_completions` off. Set `log_metadata` to `false`
+to skip that line. [Check the loaded setting](log-output.md#check-what-the-running-process-loaded)
+on each instance. The same request validation and body limit apply
+either way. Keep secrets and customer data out of metadata.
 
 ### Responses
 
@@ -138,8 +141,8 @@ matrix and a Kubernetes rollout, with a repeated-burst memory test.
   introduce too many distinct IDs is rejected in full.
 - If the queue fills, look for a slow stdout consumer and large bursts of
   expiries. Compare [batch sizes and a maximum wait](batching.md) for
-  the traffic your workers receive. Try `log_completions: false` when
-  you only need individual loss reports.
+  the traffic your workers receive. If you only need individual loss
+  reports, try turning off both [logging settings](log-output.md).
 - To scale out, partition by pipeline or consistently route each
   `(pipeline, UUID)` pair to one instance. Split batches by destination.
   A routing change inside the window can separate check-ins for one ID.
@@ -165,9 +168,14 @@ counters update at the failure. Use several scrapes for rates.
 | How many incomplete IDs were suppressed during startup? | `increase(nomarch_events_suppressed_total[5m])` |
 | How many IDs occupy slots, including completed IDs? | `nomarch_tracked_events` |
 | How many batches are waiting? | `nomarch_queued_batches` |
+| Is individual completion logging enabled? | `nomarch_completion_logging_enabled` |
+| Can tagged batches print their UUIDs and metadata? | `nomarch_metadata_logging_enabled` |
 | How long do 95% of batches take to process, in seconds? | `histogram_quantile(0.95, rate(nomarch_batch_processing_seconds_bucket[5m]))` |
 | How many CPU cores does the process use on Linux? | `rate(process_cpu_seconds_total[5m])` |
 | What is its resident memory on Linux? | `process_resident_memory_bytes` |
+
+Both logging gauges describe the settings read at startup. A value of
+`1` means enabled, `0` means disabled and a missing gauge means unknown.
 
 The histogram includes report writes for accepted batches. It excludes
 HTTP parsing, queue wait, admission checks and expiry. A slow backlog can

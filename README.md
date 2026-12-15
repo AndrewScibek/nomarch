@@ -111,6 +111,8 @@ deadlines and the speed of your log destination all affect the result.
   [private examples repository](https://github.com/AndrewScibek/nomarch-examples).
 - [Configure and operate Nomarch](docs/operations.md) covers deadlines,
   optional services, memory limits, retry handling and PromQL.
+- [Choose what to log](docs/log-output.md) shows which UUIDs you can
+  see during a failed CI run and how to verify the running settings.
 - [Monitor Nomarch in Grafana](docs/grafana.md) explains how to import
   the dashboard, configure Prometheus and generate sample traffic.
 - [Find the delivery behind a spike](docs/investigation.md) follows a

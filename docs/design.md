@@ -22,7 +22,8 @@ last available slot.
    through the general decoder. A bad final UUID rejects the entire batch.
 3. [Look up the route](../src/main.rs). A shared table maps the pipeline
    and service names to a sender and one bit. No worker needs to copy the
-   configuration per request.
+   configuration per request. If `log_metadata` is off, the worker
+   discards the validated `meta` map before queueing the batch.
 4. **Enqueue or reject.** A nonblocking send keeps a backed-up pipeline
    from tying up an HTTP worker. Uncapped pipelines can acknowledge here.
    A capped pipeline replies asynchronously after its processor checks
@@ -107,9 +108,14 @@ A single completion need not wait for another request. Lines in a chunk
 share its timestamp, so the timestamps are unsuitable for measuring
 individual processing latency.
 
-`log_completions: false` skips success formatting and writes. Tracking,
-loss reports, summaries and metrics still work. Slow output can block that
-processor and create queue pressure. The [metrics endpoint](../src/metrics.rs)
+`log_completions: false` skips success formatting and writes. The
+[separate metadata setting](log-output.md) controls a batch line that
+can contain thousands of IDs. It runs after admission and before the
+processor updates the tracker. Either setting leaves loss reports,
+summaries and metrics intact.
+
+Slow output can block that processor and create queue pressure.
+The [metrics endpoint](../src/metrics.rs)
 publishes counters and the processing histogram in batches to keep shared
 counter updates out of the per-ID loop.
 

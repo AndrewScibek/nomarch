@@ -48,6 +48,8 @@ if your working directories have different names.
   misleading losses for one signup, then group each batch by UUID.
 - [Operate Nomarch](operations.md) and choose deadlines, size the live
   window, handle rejected batches and monitor [Prometheus metrics](operations.md#metrics).
+- [Choose which IDs reach stdout](log-output.md). Follow two CI attempts
+  and see why a successful run can appear even with completion logs off.
 - [Size for bursts](capacity.md) by counting new signups, workflow runs
   and rollouts. Compare live memory with what remains after expiry.
 - [Import a Grafana dashboard](grafana.md) and watch a SaaS signup, a
