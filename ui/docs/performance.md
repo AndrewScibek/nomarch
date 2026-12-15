@@ -11,6 +11,28 @@ summaries**. The collector spent about 0.30 µs more per sample.
 See [how a reset affects two pipelines](intervals.md#why-checking-the-middle-matters)
 and [how to repeat the measurements](intervals.md#reproduce-the-comparison).
 
+## Batch processing times
+
+The [Time breakdown](operations.md#count-batches-over-a-processing-time)
+on **Pipelines** uses the counts already summed for p95. Opening the
+dialog or changing the threshold sends no request. The page adds
+`timings=1` to each refresh so the total and every band come from
+the same reading.
+
+| 1-hour request, eight demo pipelines | Without counts | With counts | Extra JSON |
+| --- | ---: | ---: | ---: |
+| Pipelines list, summary | 6,072 B | 6,225 B | 153 B |
+| `github-checks` details, full charts | 64,801 B | 64,935 B | 134 B |
+
+These sizes include nine finite demo boundaries. A live histogram can
+have a different number of buckets. To check your build, run the
+following in `ui/` and compare `bodyB/op`, the uncompressed response
+size. `B/op` measures allocations in the Go test process.
+
+```sh
+go test -run '^$' -bench '^BenchmarkBatchTimings$' -benchtime 400x -benchmem
+```
+
 ## The Connection page
 
 [CPU and memory history](operations.md#compare-cpu-and-memory) adds one
@@ -77,9 +99,9 @@ every five seconds in the eight-pipeline demo. It needs the counts,
 the available time range and the pipeline names. The list of missing
 IDs comes from a separate endpoint.
 
-Loss reports and the Pipelines list use
-`GET /api/state?range=1h&view=summary` for that range. At the time of
-this measurement Connection used the same request. The state response
+At the time of this measurement, Loss reports, the Pipelines list and
+Connection used `GET /api/state?range=1h&view=summary` for that range.
+The state response
 fell from **70,987 to 6,072 bytes**, a 91% reduction. Overview and the
 details for a selected pipeline still request the full chart history.
 

@@ -46,6 +46,8 @@ The check starts a temporary Nomarch instance and a matching dashboard.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
   and processing latency. Switch to [**Batches**](docs/operations.md#compare-batch-sizes)
   to compare request rates with the number of check-ins each batch carries.
+  Open [Time breakdown](docs/operations.md#count-batches-over-a-processing-time)
+  to count how many took longer than 1 ms or another measured threshold.
   Follow [Size history](docs/operations.md#see-when-batches-shrink) to
   see when that number changed.
   Switch to [**Capacity**](docs/operations.md#compare-id-capacity) to
@@ -129,7 +131,8 @@ The tests use generated samples, temporary files and local test servers.
 With both binaries built, `python3 -B checks/live.py` runs all eight
 examples and exits after verifying the dashboard's counters and reports.
 Use `python3 -B checks/live.py --batches` to check the batch-size chart
-against 36 webhook observations and one missing alert.
+against 36 webhook observations and one missing alert. It also compares
+every processing threshold with the server's Prometheus histogram.
 The [capacity check](docs/walkthrough.md#compare-three-tracking-windows)
 compares a full rollout window, a signup pipeline with spare slots and
 an uncapped GitHub Actions pipeline.

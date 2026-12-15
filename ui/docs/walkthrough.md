@@ -127,6 +127,11 @@ wait for four.
 
 ![Live webhook run with 36 check-ins in 12 batches, 11 completions and one incomplete ID.](batches.png)
 
+Open [Time breakdown](operations.md#count-batches-over-a-processing-time).
+The row counts should add up to 12. Select a different threshold and
+watch the dividing line move. The script checks those counts against
+the server's histogram. Your machine determines which bands fill up.
+
 Look at **Event counts**. There are 12 new IDs and 24 updates. The last
 service retried the first alert instead of recording the twelfth. The
 check-in count still looks right. **Loss reports** identifies the one

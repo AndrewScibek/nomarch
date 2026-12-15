@@ -267,6 +267,33 @@ its own sort order while the page is open. Bookmark `#pipelines?table=batches`
 to return to this view. The [webhook walkthrough](walkthrough.md#check-the-size-of-a-batch)
 gives you exact counts to check against a running server.
 
+### Count batches over a processing time
+
+How many webhook batches took longer than 1 ms to process? Open the
+[webhook demo](http://127.0.0.1:18082/#pipelines?pipeline=webhook-delivery&table=batches).
+Under **Batch processing**, select **Time breakdown**. Choose **1 ms**
+in **Batches over**. The count and share change immediately as you try
+other thresholds. The sample stays fixed until you close the dialog.
+
+<img src="timings.png" width="560" alt="Webhook demo with 34,785 of 139,138 batches over 1 ms. A line separates the slower bands below it from those at or below the threshold.">
+
+In this 15-minute demo snapshot, about one in four batches took more
+than 1 ms. Choose **5 ms** and the count falls to 4,174, about 3%.
+Both answers come from measured bucket counts. By contrast, **p95**
+estimates where the 95th percentile falls inside a bucket. The demo
+cannot tell you exactly how many batches exceeded 3 ms because it
+groups everything over 1 ms through 5 ms together.
+
+- Each row counts a batch once. A batch taking exactly 1 ms belongs
+  above the dividing line when **1 ms** is selected. The final row
+  includes everything slower than the largest measured threshold.
+- The timer covers Nomarch's batch processing. Check queue depth and
+  sender timings separately if the HTTP request or webhook was slow.
+- Check **observed** time and [gaps](#explain-a-gap) before comparing
+  pipelines. The count, share and p95 all use the same valid intervals.
+  A quiet interval can have zero batches. Without a valid pair of
+  readings, the UI waits for data.
+
 ### See when batches shrink
 
 Choose **Size history** in **Batch processing**, or switch the chart on
@@ -696,6 +723,7 @@ once and omits configuration, logs and the Grafana URL.
 | `GET /healthz` | UI liveness. The server can be healthy while Nomarch is unreachable. |
 | `GET /api/state?range=15m&pipeline=tenant-onboarding` | Current snapshot, pipeline rows, range deltas in `summary`, cumulative counts in `lifetime` and chart points. Omit `pipeline` for aggregate data. |
 | `GET /api/state?range=1h&view=summary` | Same counters, rates, histogram estimates, gap counts and log status. Returns an empty `points` array and omits `batchBars`, `intake` and `barPeriod`. |
+| `GET /api/state?range=15m&view=summary&timings=1` | Adds [batch processing counts](#count-batches-over-a-processing-time) for the selected pipelines. Works with full and summary views. |
 | `GET /api/state?range=1h&view=process` | The all-pipeline summary plus `processBars` and `barPeriod` when readings exist. A pipeline name returns HTTP 400. |
 | `GET /api/reports` | The retained report list, or an empty array when disabled. The browser applies the time range and search. |
 | `GET /api/lookup` | Available when `log.lookup` is true. Supply one UUID in the `X-Nomarch-Event` request header. The response contains `rows` and a `limited` flag. |
@@ -712,6 +740,14 @@ and selected pipeline details use this response. Loss reports and the
 Pipelines list use the [smaller summary response](performance.md).
 Connection requests `view=process`. All three views read the same
 history and keep the collector on the same schedule.
+
+Pipelines adds `timings=1` to its request. Each `timings.atMost[i]`
+counts batches that took at most `timings.upperSeconds[i]` seconds.
+Subtract it from `summary.batches` to count slower batches. For example,
+if 6 of 10 took at most 1 ms and 8 took at most 5 ms, two took over 1 ms
+through 5 ms and two took over 5 ms. Bounds come from the connected
+server. With no usable intervals the response omits `timings`. During
+an observed idle interval it returns zero counts.
 
 Each pipeline row can include `completionLogging` and `metadataLogging`.
 The UI reads these optional booleans from `nomarch_completion_logging_enabled`

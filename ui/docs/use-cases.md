@@ -44,6 +44,17 @@ to inspect all affected pipelines together.
 | [Kubernetes rollout](http://127.0.0.1:18082/#reports?pipeline=k8s-rollout&range=1h) | `rollout-ready` with no `route-verified` points to the version probe. Compare its response with the intended build and check where the Service routed it. |
 | [Scheduled backup](http://127.0.0.1:18082/#reports?pipeline=scheduled-backup&range=1h) | A missing `restore-verified` can mean the verification job failed. If `job-complete` is also missing, first check whether the backup Job ran. |
 
+## Are slow webhook requests spending their time in Nomarch?
+
+Open [webhook delivery](http://127.0.0.1:18082/#pipelines?pipeline=webhook-delivery&table=batches)
+and choose **Time breakdown**. Compare the share over **1 ms** with
+the share over **5 ms**. In the demo most batches that cross 1 ms
+finish by 5 ms. A slow end-to-end delivery could still be waiting for
+a sender to flush, a queue to drain or the consumer to commit its work.
+Check [batch size over time](operations.md#see-when-batches-shrink),
+the sender's acknowledgement times and the missing service for the
+affected UUID before changing the batch limit.
+
 ## When a Kubernetes Service routes a signup to two pods
 
 Suppose the identity worker logged a successful check-in but the first
