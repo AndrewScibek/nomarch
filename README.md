@@ -16,6 +16,9 @@ Nomarch matches the UUID on each duck to its sightings, so you know to
 look for Bo. The same check can find a delayed job or a file that never
 reached its destination.
 
+Want a real application example? [Try eight use cases](docs/use-cases.md)
+for SaaS, microservices, CI/CD, GitHub Actions and Kubernetes.
+
 ## See it happen
 
 Use a recent stable Rust toolchain. From the repository root, build the
@@ -89,6 +92,8 @@ deadlines and the speed of your log destination all affect the result.
 
 ## Learn more
 
+- [Documentation and examples](docs/README.md) includes a local simulator,
+  a Python client and a GitHub Actions workflow you can adapt.
 - [Configure and operate Nomarch](docs/operations.md) covers deadlines,
   optional services, memory limits, retry handling and PromQL.
 - [How the tracker works](docs/design.md) follows a batch through the index,

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="314" viewBox="0 0 900 314" role="img" aria-labelledby="title desc">
+  <title id="title">The owner received the welcome message but still cannot sign in</title>
+  <desc id="desc">One onboarding UUID connects the workspace and three workers. The schema and optional email workers checked in. After five minutes Nomarch reports that owner-access is missing.</desc>
+  <style>
+    text{font:18px system-ui,sans-serif;fill:#162c43}
+    .name{font-weight:650}
+    .note{font-size:16px;fill:#465e75}
+    .ok{fill:#086449}
+    .warn{fill:#93400d}
+    .card{fill:white;stroke:#bdcddd;stroke-width:1.5}
+    .branch{fill:none;stroke:#476985;stroke-width:2}
+  </style>
+  <defs>
+    <marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3">
+      <path d="M0 0 6 3 0 6Z" fill="#476985"/>
+    </marker>
+  </defs>
+  <rect width="900" height="314" rx="14" fill="#f4f7fb"/>
+  <g text-anchor="middle">
+    <text x="133" y="37" class="note">One signup UUID</text>
+    <text x="433" y="37" class="note">Three independent workers</text>
+    <text x="744" y="37" class="note">At the five-minute deadline</text>
+    <path d="M242 175H275V86H310M275 175H310M275 175V264H310" class="branch" marker-end="url(#arrow)"/>
+    <path d="M553 86H586V264H553" class="branch" stroke-dasharray="5 4"/>
+    <path d="M553 175H609" class="branch" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+    <rect x="23" y="135" width="219" height="80" rx="10" class="card"/>
+    <text x="133" y="167" class="name">workspace-created</text>
+    <text x="133" y="192" class="ok">Seen</text>
+    <rect x="313" y="51" width="240" height="70" rx="10" class="card"/>
+    <text x="433" y="80" class="name">schema-ready</text>
+    <text x="433" y="104" class="ok">Seen</text>
+    <rect x="313" y="140" width="240" height="70" rx="10" stroke="#c5671a" stroke-width="1.5" fill="#fff2df"/>
+    <text x="433" y="169" class="name">owner-access</text>
+    <text x="433" y="193" class="warn">Missing</text>
+    <rect x="313" y="229" width="240" height="70" rx="10" class="card" stroke-dasharray="5 3"/>
+    <text x="433" y="258" class="name">welcome-email</text>
+    <text x="433" y="282" class="ok">Seen · optional</text>
+    <rect x="612" y="116" width="265" height="118" rx="10" fill="#172f45"/>
+    <text x="744" y="148" class="name" style="fill:white">Nomarch report</text>
+    <text x="744" y="177" style="fill:#ffcf92">Missing owner-access</text>
+    <text x="744" y="205" class="note" style="fill:#d3e2f3">Check the access worker</text>
+  </g>
+</svg>

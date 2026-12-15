@@ -1,0 +1,23 @@
+# Nomarch docs
+
+Start with the [rubber duck race](../README.md#see-it-happen) to see how
+one duplicate can hide a missing event. The [eight runnable use cases](use-cases.md#run-the-examples)
+take the same idea into distributed applications and delivery systems.
+
+| If you work on… | Try these examples |
+| --- | --- |
+| SaaS | [New workspace access](use-cases.md#tenant-onboarding) · [Customer exports](use-cases.md#saas-export) |
+| Microservices | [Webhook delivery](use-cases.md#webhook-delivery) · [Cache and search updates](use-cases.md#catalog-change) |
+| CI/CD | [Signing and publishing a release](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |
+| Kubernetes | [Rollout and route checks](use-cases.md#k8s-rollout) · [Scheduled backups and restores](use-cases.md#scheduled-backup) |
+
+## Guides
+
+- [Connect your own workers](use-cases.md#connect-your-own-workers) with a
+  small Python client and the [HTTP API](operations.md#http-api).
+- [Operate Nomarch](operations.md) and choose deadlines, size the live
+  window, handle rejected batches and monitor [Prometheus metrics](operations.md#metrics).
+- [Follow an event through the tracker](design.md) to see how the queue,
+  UUID index, bitmask and deadline interact.
+- [Compare performance](performance.md) and reproduce the CPU, memory and
+  reporting measurements from the fork's history.

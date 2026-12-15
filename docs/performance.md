@@ -1,6 +1,6 @@
 # Performance and upstream comparison
 
-[Run the example](../README.md) · [Tracker design](design.md) · [Operations](operations.md)
+[Use cases](use-cases.md) · [Run the example](../README.md) · [Tracker design](design.md) · [Operations](operations.md)
 
 ## What changed
 

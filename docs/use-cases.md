@@ -1,0 +1,239 @@
+# Where can Nomarch catch a missed step?
+
+[Docs](README.md) · [Example configuration](../examples/use-cases/config.json) · [Run the examples](#run-the-examples)
+
+A new customer gets a welcome email. Their workspace exists, but they
+still can't sign in. Which signup missed the access grant? A count of
+emails or a green worker health check can't answer that. Nomarch can
+point you to the signup UUID that never checked in at `owner-access`.
+
+| Environment | Question to ask | Example window |
+| --- | --- | ---: |
+| SaaS | [Can the owner use the new workspace?](#tenant-onboarding) | 5 min |
+| SaaS | [Can the customer download the export?](#saas-export) | 15 min |
+| Microservices | [Did the webhook change application state?](#webhook-delivery) | 2 min |
+| Microservices | [Did cache and search see the same change?](#catalog-change) | 90 s |
+| CI/CD | [Did the published build pass a smoke test?](#release-candidate) | 30 min |
+| GitHub Actions | [Which test suite never reported a pass?](#github-checks) | 20 min |
+| Kubernetes | [Is the intended revision serving requests?](#k8s-rollout) | 10 min |
+| Kubernetes CronJobs | [Was the scheduled backup restored successfully?](#scheduled-backup) | 1 hr |
+
+## Run the examples
+
+From the repository root, use a stable Rust toolchain and Python 3.9+
+with its standard library. Run all eight cases or name the ones you want.
+
+```sh
+cargo build --release --locked
+python3 -B examples/use-cases/simulate.py
+python3 -B examples/use-cases/simulate.py tenant-onboarding github-checks k8s-rollout
+```
+
+The [simulator](../examples/use-cases/simulate.py) starts a private
+loopback process on a free port. It copies the selected configuration
+into a temporary directory, shortens each window to two seconds, waits
+out startup suppression and sends real HTTP requests. It verifies every
+UUID, mask and missing service against stdout and stops the process.
+You can run it without a cluster, GitHub runner or cloud account.
+
+Every checkpoint gets two observations. The last required step sees
+attempt A twice and misses B. Even the optional steps see both attempts.
+Here's a pair of lines from `tenant-onboarding` with the log prefixes removed.
+
+```text
+event id 5083e920-9fae-4148-adac-c2e6217dca91 completed pipeline "tenant-onboarding" : 0b00000000000000000000000000001111
+event id 7627feea-c2af-4373-a6f0-8d0606938d29 did not complete pipeline "tenant-onboarding" : 0b00000000000000000000000000001011 missing ["owner-access"]
+```
+
+Use the second UUID to find the relevant request in your application logs.
+The missing name tells you where to look. The work could have failed, run
+late, or succeeded while its check-in failed.
+
+## Connect your own workers
+
+Create a UUID for **one attempt**. Save it with the initiating request and
+pass it through job arguments, message headers or workflow outputs. Keep
+the UUID stable when retrying delivery. Give the next independent attempt
+a new UUID, even for the same customer, commit or deployment.
+
+To try individual steps, start the server in `examples/use-cases` using
+the original windows. Run each block in a separate terminal,
+starting at the repository root.
+
+```sh
+cd examples/use-cases
+NOMARCH_BIND=127.0.0.1:18081 ../../target/release/nomarch
+```
+
+```sh
+export NOMARCH_URL=http://127.0.0.1:18081
+id=$(python3 -c 'import uuid; print(uuid.uuid4())')
+python3 examples/use-cases/report.py tenant-onboarding workspace-created "$id"
+python3 examples/use-cases/report.py tenant-onboarding owner-access "$id"
+python3 examples/use-cases/report.py tenant-onboarding schema-ready "$id"
+```
+
+The third request completes the attempt even if the email hasn't gone
+out. On a fresh server, use the simulator to see an immediate example
+of a missing check-in. During [startup suppression](operations.md#deadlines-and-retries)
+Nomarch counts early incomplete expiries separately.
+
+The [small client](../examples/use-cases/report.py) sends one request
+per invocation and accepts several UUIDs for the same step. For sustained
+traffic, batch IDs asynchronously, reuse connections and monitor
+[rejections](operations.md#responses). Keep customer data, credentials and
+message bodies out of check-ins. Route each pipeline and UUID to one
+instance on a trusted network.
+
+## SaaS
+
+### tenant-onboarding
+
+![Three workers share a signup UUID. The schema and welcome email succeed. At five minutes Nomarch reports the missing owner-access grant.](diagrams/tenant-onboarding.svg)
+
+Record `workspace-created` after the workspace transaction commits. Send
+the signup UUID to the schema and identity workers. Check in at
+`schema-ready` after migrations succeed and at `owner-access` once the
+owner can use their role. The welcome email is optional.
+
+If only `owner-access` is missing, look up the role binding and the identity
+worker's retry queue before provisioning anything again. Replaying a
+check-in is safe inside the window. Running provisioning twice may create
+a second workspace.
+
+### saas-export
+
+Track one export request through `accepted`, `rendered`, `stored` and
+`downloadable`. Pass the export UUID in the background job. Have a probe
+using the intended access policy read the finished object before reporting
+`downloadable`. An email worker can report `notified` independently.
+
+A file that reached `stored` but missed `downloadable` gives support a
+specific object to check for a bad link or access policy. An export that
+missed `rendered` points you back to the job queue. Keep the object path
+and signed URL in your application.
+
+## Microservices
+
+### webhook-delivery
+
+Assign a UUID when you persist the incoming webhook and retain the mapping
+from the provider's delivery key for retries. Report `persisted` after the
+write, `published` after broker acknowledgement, and `effect-committed`
+after the consumer commits its change.
+
+If the broker acknowledged the message but the final check-in is missing,
+inspect redeliveries, the dead-letter queue and the consumer's transaction
+log. Use an idempotency key in the consumer itself. Nomarch only deduplicates
+observations.
+
+### catalog-change
+
+Publish a UUID per product revision. The publisher reports `published`.
+A cache worker reports `cache-invalidated` after eviction. A search worker
+reports `search-visible` when a query sees that revision. Either worker
+can finish first. `analytics` is optional.
+
+If the product page updates while search stays stale, use the UUID to
+check the indexer's offset and refresh delay. Two updates to one product
+need different IDs or a late result for the first can complete the second.
+If some products intentionally skip search, give them a separate pipeline
+with different requirements.
+
+## CI/CD
+
+### release-candidate
+
+Give each build attempt a UUID. Carry it alongside the artifact digest
+through `built`, `signed`, `published` and `smoke-passed`. The smoke test
+should fetch the published artifact, verify its identity and exercise it
+before sending the final check-in.
+
+A missing `smoke-passed` with the other three present narrows the search
+to the test trigger, runner, artifact under test or reporting path. Keep
+release gates in CI. Nomarch accepts observations in any order and cannot
+enforce signing or block a deployment.
+
+### github-checks
+
+The [GitHub Actions workflow](../examples/use-cases/github-actions.yml)
+generates a UUID in a start job. Both test jobs use the same
+[job output](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs).
+The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations)
+runs Rust and Python independently. Each job reports its own pass only
+after its tests succeed. The reporting steps may fail without turning a
+passing test red.
+
+- To adapt it, keep `report.py` in the repository, set the `NOMARCH_URL`
+  variable to a trusted endpoint reachable from the runners, and review
+  the [checkout step](https://github.com/actions/checkout) and test commands.
+  The example lives outside `.github/workflows` and runs only if installed
+  and manually dispatched.
+- Rerun the whole workflow for a fresh attempt. A partial rerun can reuse
+  the previous start job's UUID. Save the UUID alongside
+  [`GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
+  in your own logs to locate the exact run.
+- If `python-passed` is missing, look for a failed, skipped or cancelled
+  job and check the reporting step. If the workflow never starts, no job
+  can report `started`. Observe the expected dispatch separately to detect
+  that case.
+
+## Kubernetes
+
+### k8s-rollout
+
+Assign a UUID to one deployment attempt. Report `applied` after the API
+accepts the change. Capture the revision for **that** change in the
+deployment tool. By default [`kubectl rollout status`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/)
+can follow a newer rollout. Pin the revision so a later deploy cannot
+satisfy the earlier check.
+
+Here the deployment tool supplies the variables and the version endpoint
+returns a plain-text build ID. The release checks fail the script. A
+failed monitoring request produces a warning.
+
+```sh
+set -eu
+check_in() {
+  python3 examples/use-cases/report.py k8s-rollout "$1" "$EVENT_ID" ||
+    echo "Nomarch missed $1" >&2
+}
+check_in applied
+kubectl rollout status "deployment/$NAME" --namespace "$NS" \
+  --revision="$REVISION" --timeout=8m
+check_in rollout-ready
+served=$(curl -fsS --max-time 10 "$VERSION_URL")
+test "$served" = "$EXPECTED_BUILD"
+check_in route-verified
+```
+
+A ready rollout with a missing `route-verified` is a reason to inspect
+the Service selector, ingress routing and the response from the route
+your users actually reach. Budget time for the probe inside the deadline.
+
+### scheduled-backup
+
+Have an independent scheduler record `expected` for each planned backup
+and give the [Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/)
+the same UUID. If the only observer runs inside the Pod, a missing Pod
+leaves no evidence in Nomarch.
+
+Use [`kubectl wait`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/)
+or a controller to report `job-complete` after that specific Job succeeds.
+Restore its snapshot into an isolated environment and verify the contents
+before reporting `restore-verified`. If only `expected` appears, check
+scheduling and Job creation. If only verification is missing, inspect
+the restore and its validation logs.
+
+## Choose the window and capacity
+
+The example windows and 10,000-ID limits illustrate the configuration.
+Size each pipeline using the peak **new attempts per second** times its
+window, then leave room for bursts. At 20 signups per second for five
+minutes, about 6,000 IDs stay live even if most complete in seconds.
+Longer windows also delay reports. Include queueing and retries when
+choosing the deadline.
+
+Check the [metrics](operations.md#metrics) for rejected batches and
+suppressed expiries alongside missing IDs. A restart discards live windows.
+Keep durable records in your application for replay and reconciliation.

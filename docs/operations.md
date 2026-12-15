@@ -1,6 +1,6 @@
 # Operating Nomarch
 
-[Run the example](../README.md#see-it-happen) · [Tracker design](design.md) · [Performance measurements](performance.md)
+[Use cases](use-cases.md) · [Run the example](../README.md#see-it-happen) · [Tracker design](design.md) · [Performance measurements](performance.md)
 
 ## Choose what a check-in means
 

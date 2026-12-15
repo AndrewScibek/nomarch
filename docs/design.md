@@ -1,6 +1,6 @@
 # How Nomarch tracks an event
 
-[Try the duck race](../README.md#see-it-happen) · [Operations](operations.md) · [Measurements](performance.md)
+[Use cases](use-cases.md) · [Try the duck race](../README.md#see-it-happen) · [Operations](operations.md) · [Measurements](performance.md)
 
 The work splits at a queue. HTTP workers decode and route batches. One
 processor per pipeline owns every live ID in that pipeline. Only that
