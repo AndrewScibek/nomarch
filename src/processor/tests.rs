@@ -304,3 +304,55 @@ fn sliding_window_matches_a_reference_map_through_churn() {
     assert_eq!(tracker.pending, 0);
     assert!(tracker.seen.is_empty());
 }
+
+#[test]
+fn concurrent_batches_compete_for_whole_slots_and_can_retry_when_full() {
+    // Seven disjoint pairs fit. Replaying a winning pair in reverse order
+    // must still succeed, even when a producer also duplicates one ID.
+    let pipeline: Pipeline = serde_json::from_value(serde_json::json!({
+        "name": "capped", "max_seconds_to_reach_end": 60,
+        "max_tracked_events": 14, "log_completions": false,
+        "services": [
+            {"name":"start","children":["end"],"required":true},
+            {"name":"end","children":[],"required":true}
+        ]
+    }))
+    .unwrap();
+    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline.name).unwrap();
+    let (sender, worker) = start(pipeline, metrics.clone());
+    let submit = |service_mask, events| {
+        let (reply, decision) = tokio::sync::oneshot::channel();
+        sender
+            .send(EventBatch {
+                admission: Some(reply),
+                service_mask,
+                events,
+                meta: HashMap::new(),
+            })
+            .unwrap();
+        decision.blocking_recv().unwrap()
+    };
+    let barrier = std::sync::Barrier::new(16);
+    let admitted = thread::scope(|scope| {
+        let mut jobs = Vec::new();
+        for pair in 0..16 {
+            let barrier = &barrier;
+            jobs.push(scope.spawn(move || {
+                let a = Uuid::from_u128(pair * 2);
+                let b = Uuid::from_u128(pair * 2 + 1);
+                barrier.wait();
+                let accepted = submit(1, vec![a, b]);
+                assert_eq!(submit(2, vec![b, a, b]), accepted);
+                accepted
+            }));
+        }
+        jobs.into_iter()
+            .map(|job| job.join().unwrap())
+            .filter(|&ok| ok)
+            .count()
+    });
+    assert_eq!(admitted, 7);
+    assert_eq!(metrics.limit_rejected.get(), 2 * (16 - 7));
+    drop(sender);
+    worker.join().unwrap();
+}
