@@ -63,6 +63,8 @@ The check starts a temporary Nomarch instance and a matching dashboard.
 - **Loss reports** shows which services missed a check-in and
   [which ones missed it together](docs/use-cases.md#read-one-github-actions-report).
   Filter by service or exact combination, then search the matching UUIDs.
+  The tab [reuses unchanged reports](docs/report-refresh.md) and keeps
+  the time range moving as new samples arrive.
   Select an event to see its full mask or
   [trace a missing check-in](docs/use-cases.md#trace-an-export-on-the-service-map).
   With [UUID lookup](docs/operations.md#look-up-a-uuid) enabled, check

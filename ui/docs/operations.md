@@ -672,6 +672,13 @@ Keep the original logs if you need a complete history. The
 [reader benchmarks](report-reader.md) show what the UI processes when
 10,000 IDs expire together.
 
+While **Loss reports** is open, the tab keeps the last list in memory
+and reapplies the selected time range on every refresh. A report can
+therefore leave the table without a change in the file. With a single
+log the tab can [fetch just the new rows](report-refresh.md). A new
+match in a second log can change an older report, so the tab requests
+the complete comparison when it changes.
+
 ## Open the same range in Grafana
 
 Use this when you want to compare a missing job with longer-term queue
@@ -725,7 +732,7 @@ once and omits configuration, logs and the Grafana URL.
 | `GET /api/state?range=1h&view=summary` | Same counters, rates, histogram estimates, gap counts and log status. Returns an empty `points` array and omits `batchBars`, `intake` and `barPeriod`. |
 | `GET /api/state?range=15m&view=summary&timings=1` | Adds [batch processing counts](#count-batches-over-a-processing-time) for the selected pipelines. Works with full and summary views. |
 | `GET /api/state?range=1h&view=process` | The all-pipeline summary plus `processBars` and `barPeriod` when readings exist. A pipeline name returns HTTP 400. |
-| `GET /api/reports` | The retained report list, or an empty array when disabled. The browser applies the time range and search. |
+| `GET /api/reports` | The retained report list, or an empty array when disabled. A client with a previous list can [request changes](report-refresh.md#reading-updates-from-the-api) with `Nomarch-Report-After`. |
 | `GET /api/lookup` | Available when `log.lookup` is true. Supply one UUID in the `X-Nomarch-Event` request header. The response contains `rows` and a `limited` flag. |
 
 Times in the JSON API use Unix milliseconds except for `started`, which

@@ -11,6 +11,14 @@ summaries**. The collector spent about 0.30 µs more per sample.
 See [how a reset affects two pipelines](intervals.md#why-checking-the-middle-matters)
 and [how to repeat the measurements](intervals.md#reproduce-the-comparison).
 
+## Loss reports
+
+A tab displaying 500 retained signup losses used to download the same
+list at every refresh. A quiet refresh now transfers just the current
+state. With one new loss each time, total JSON per refresh fell from
+89,560 to 6,247 bytes. Replacing all 500 reports still requires a full
+download. See [the update diagram and six paired workloads](report-refresh.md).
+
 ## Batch processing times
 
 The [Time breakdown](operations.md#count-batches-over-a-processing-time)
