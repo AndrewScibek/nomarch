@@ -106,15 +106,35 @@ a second workspace.
 
 ### saas-export
 
-Track one export request through `accepted`, `rendered`, `stored` and
-`downloadable`. Pass the export UUID in the background job. Have a probe
-using the intended access policy read the finished object before reporting
-`downloadable`. An email worker can report `notified` independently.
+A customer requests two monthly seat reports. Both download links work
+and both return HTTP 200. The customer opens June's file and sees May's
+numbers again.
 
-A file that reached `stored` but missed `downloadable` gives support a
-specific object to check for a bad link or access policy. An export that
-missed `rendered` points you back to the job queue. Keep the object path
-and signed URL in your application.
+```sh
+python3 -B examples/use-cases/simulate.py saas-export
+```
+
+The [export worker and probe](../examples/use-cases/saas_export.py)
+render two CSVs, save the expected digest for each UUID and serve the
+files on a temporary loopback port. A stale lookup points both links at
+the first object. The probe downloads May twice and June once.
+
+| Request | CSV the worker stored | Bytes the probe read | What Nomarch sees |
+| --- | --- | --- | --- |
+| May | `May,12` | `May,12` twice | One completion, even after the retry |
+| June | `June,15` | `May,12` | `downloadable` missing at expiry |
+
+Report `accepted` when the request is saved, `rendered` when the worker
+finishes the CSV and `stored` after the object write succeeds. The
+optional `notified` step records the notification. Only the probe can
+report `downloadable` after it verifies the bytes for that request.
+Nomarch sees the check-ins. The probe does the content comparison.
+
+In production, use the intended access policy for the probe and keep
+the digest, object path and signed URL in your application. Look up a
+missing `downloadable` by export UUID to check the link mapping, cache
+key, access policy and probe logs. If `rendered` is also missing, start
+with the worker queue.
 
 ## Microservices
 
@@ -193,6 +213,8 @@ enforce signing or block a deployment.
 
 ### github-checks
 
+![The start job and Rust job check in with one UUID. At 20 minutes, the mask ends in 011 and Python's pass is missing.](diagrams/github-checks.svg)
+
 The [GitHub Actions workflow](../examples/use-cases/github-actions.yml)
 generates a UUID in a start job. Both test jobs use the same
 [job output](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs).
@@ -200,6 +222,15 @@ The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-w
 runs Rust and Python independently. Each job reports its own pass only
 after its tests succeed. The reporting steps may fail without turning a
 passing test red.
+
+Try the two outcomes locally. Run A sends `python-passed` twice and
+finishes once. Run B gets no Python result. Its mask ends in `011`
+because only `started` and `rust-passed` checked in. The simulator
+uses a two-second deadline and runs without a GitHub connection.
+
+```sh
+python3 -B examples/use-cases/simulate.py github-checks
+```
 
 - To adapt it, keep `report.py` in the repository, set the `NOMARCH_URL`
   variable to a trusted endpoint reachable from the runners, and review

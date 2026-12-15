@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="364" viewBox="0 0 920 364" role="img" aria-labelledby="title desc">
+  <title id="title">One GitHub Actions attempt is missing the Python result</title>
+  <desc id="desc">The start job shares one UUID with the Rust and Python jobs. Rust reports a pass. No Python pass arrives. After 20 minutes the two low bits are set and Nomarch names python-passed as missing.</desc>
+  <defs>
+    <marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3">
+      <path d="M0 0 6 3 0 6Z" fill="#526f89"/>
+    </marker>
+  </defs>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#17334d}
+    .label{font-weight:650;font-size:19px}
+    .small{font-size:15px;fill:#49647e}
+    .card{fill:#fff;stroke:#bfcede;stroke-width:1.5}
+    .line{stroke:#526f89;stroke-width:2;fill:none;marker-end:url(#arrow)}
+    .ok{fill:#006348}
+    .warn{fill:#93400d}
+    .bit{font-size:23px;font-weight:700}
+  </style>
+  <rect width="920" height="364" rx="16" fill="#f4f7fb"/>
+  <g text-anchor="middle">
+    <text x="137" y="40" class="label">Start job</text>
+    <text x="430" y="40" class="label">Test matrix</text>
+    <text x="763" y="40" class="label">Nomarch at 20 min</text>
+    <path class="line" d="M242 170H276V112H310"/>
+    <path class="line" d="M276 170V228H310"/>
+    <rect x="30" y="112" width="212" height="116" rx="12" class="card"/>
+    <text x="136" y="144" class="small">One attempt UUID</text>
+    <text x="136" y="176" class="label">started</text>
+    <text x="136" y="205" class="ok">Bit 0 set</text>
+    <rect x="314" y="64" width="232" height="96" rx="12" class="card"/>
+    <text x="430" y="103" class="label">rust-passed</text>
+    <text x="430" y="133" class="ok">Pass reported · bit 1 set</text>
+    <rect x="314" y="180" width="232" height="96" rx="12" fill="#fff1df" stroke="#c56113" stroke-dasharray="5 4" stroke-width="1.5"/>
+    <text x="430" y="219" class="label warn">python-passed</text>
+    <text x="430" y="249" class="warn">No report · bit 2 clear</text>
+    <path class="line" d="M546 112H585V170H620"/>
+    <rect x="624" y="64" width="268" height="212" rx="12" class="card"/>
+    <g class="small">
+      <text x="682" y="100" class="small">Python</text>
+      <text x="758" y="100" class="small">Rust</text>
+      <text x="834" y="100" class="small">Start</text>
+    </g>
+    <rect x="651" y="112" width="62" height="50" rx="8" fill="#ffe4bf"/>
+    <rect x="727" y="112" width="62" height="50" rx="8" fill="#d8f5e9"/>
+    <rect x="803" y="112" width="62" height="50" rx="8" fill="#d8f5e9"/>
+    <text x="682" y="145" class="bit warn">0</text>
+    <text x="758" y="145" class="bit ok">1</text>
+    <text x="834" y="145" class="bit ok">1</text>
+    <path d="M646 182H870" stroke="#d5dfeb"/>
+    <text x="758" y="213" class="small">Missing for this UUID</text>
+    <text x="758" y="245" class="label warn">python-passed</text>
+    <rect x="30" y="298" width="862" height="46" rx="9" fill="#e5ecf5"/>
+    <text x="461" y="327">Check the Python job and its reporting step. Another run’s pass has a different UUID.</text>
+  </g>
+</svg>
