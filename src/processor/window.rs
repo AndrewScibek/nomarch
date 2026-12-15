@@ -207,7 +207,10 @@ impl Window {
     // capacity without returning any memory after a burst.
     pub(super) fn trim(&mut self) {
         if self.index.num_buckets() > 4096.max(self.len() * 4) {
-            self.rebuild(self.len() * 2);
+            // Leave 50% headroom. After reserving hashbrown's empty buckets
+            // and rounding up to a power of two this still fits in fewer
+            // than four buckets per record, so the next idle tick is cheap.
+            self.rebuild(self.len() + self.len() / 2);
         }
         if self.pages.capacity() > 16.max(self.pages.len() * 4) {
             self.pages.shrink_to(self.pages.len() * 2);
@@ -263,6 +266,24 @@ mod tests {
         assert_eq!(window.pages.len(), 2);
         window.clear();
         assert_eq!(*window.mask_or_insert(id(n - 1)).1, 0);
+    }
+
+    #[test]
+    fn trim_always_reduces_an_oversized_table() {
+        let mut window = Window::default();
+        for i in 0..2000 {
+            window.mask_or_insert(Uuid::from_u128(i));
+        }
+        // 4,000 slots round up to 8,192 buckets. Asking for that many
+        // again would leave the same table eligible to trim on every tick.
+        window.rebuild(4000);
+        let before = window.index.num_buckets();
+        window.trim();
+        let after = window.index.num_buckets();
+        assert!(after < before);
+        window.trim();
+        assert_eq!(after, window.index.num_buckets());
+        assert_eq!(window.len(), 2000);
     }
 
     #[test]
