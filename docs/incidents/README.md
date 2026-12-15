@@ -1,0 +1,64 @@
+# Reproduce a missed step, then fix it
+
+[Docs](../README.md) · [Application examples](../use-cases.md) · [Open the dashboard](../../ui/docs/walkthrough.md#investigate-an-incident)
+
+Three meetings move. Three reminders are waiting. Would you tell the
+customers everything went well?
+
+Try these short investigations. Each one runs a small application twice
+if you follow both commands. The second run changes how the application
+works. Nomarch uses the same checkpoints in both runs.
+
+| What looks fine? | What would you check? | Give a UUID to each… |
+| --- | --- | --- |
+| [Three meetings, three reminders](meeting-moved.md) | Did the old reminder go away **and** the new one appear? | Calendar edit |
+| [Two boxes, two imported scans](split-shipment.md) | Did the importer read the scan for the speakers? | Box on the packing list |
+
+## Try one
+
+From the repository root, use stable Rust and Python 3.9+ with SQLite.
+
+```sh
+cargo build --release --locked
+python3 -B examples/use-cases/incidents.py meeting-moved
+python3 -B examples/use-cases/incidents.py meeting-moved --fixed
+```
+
+The terminal pairs application evidence with each UUID and its verified
+Nomarch result. Compare the **names** across runs. Every run gets a fresh
+server and new UUIDs. In a real application, a retry of the same attempt
+keeps its original UUID.
+
+Use `--list` to see the choices. Omit the names to run every incident,
+or pass several names in one command. To open the results in the
+[dashboard](../../ui/docs/walkthrough.md#investigate-an-incident), use
+`make incidents` with Go 1.23+ and Make. Press Ctrl+C to stop it.
+
+## What the example checks
+
+The [runner](../../examples/use-cases/incidents.py) copies
+[the selected pipelines](../../examples/use-cases/incidents.json) into
+a temporary directory. It shortens each deadline to two seconds, waits
+for startup suppression to end, then sends real HTTP requests to its
+own loopback server. It never uses `NOMARCH_URL`. Both versions exit
+successfully only when the UUIDs, service masks and missing names match
+the expected outcomes. A deliberate loss is a passing test of detection.
+
+## Adapt it to your application
+
+1. Finish this sentence. “Once we see **this particular item**, within
+   **this long** we expect to see **these results**.” Choose the smallest
+   item you might need to recover.
+2. Record the UUID where the item becomes expected. A worker that never
+   runs cannot start its own timer. Keep a way to map a UUID back to the
+   item in your application.
+3. Have each worker report the result it can verify. Keep names, customer
+   data and business records out of the check-in. The labels you see in
+   the terminal come from the example application.
+4. Try a known failure and a healthy item together. Check
+   [rejected batches and startup suppression](../operations.md#metrics)
+   before interpreting a quiet dashboard.
+
+Prefer a direct database constraint when a single transaction can enforce
+the whole rule. Nomarch is most useful when independent services can each
+finish their own work while an individual item still goes missing.

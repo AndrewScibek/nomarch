@@ -16,8 +16,17 @@ Nomarch matches the UUID on each duck to its sightings, so you know to
 look for Bo. The same check can find a delayed job or a file that never
 reached its destination.
 
-Want a real application example? [Try eight use cases](docs/use-cases.md)
-for SaaS, microservices, CI/CD, GitHub Actions and Kubernetes.
+## Where would I use it?
+
+| What you hear | What to track |
+| --- | --- |
+| “I moved the meeting. Why did I get two reminders?” | [One UUID per calendar edit](docs/incidents/meeting-moved.md) shows which old reminder stayed in the queue. |
+| “The turntable arrived. Where are the speakers?” | [One UUID per box](docs/incidents/split-shipment.md) reveals a scan skipped between two pages of results. |
+| “The release is green. Why do I still see yesterday's site?” | [Follow one release](docs/release-path.md) from GitHub Actions through packaging to the version served by Kubernetes. |
+
+[Reproduce an incident and try the fix](docs/incidents/README.md) or
+[browse eight application examples](docs/use-cases.md) for SaaS,
+microservices, CI/CD, GitHub Actions and Kubernetes.
 
 ## Open the dashboard
 

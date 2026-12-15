@@ -30,6 +30,8 @@ rollout from the pipeline list to a specific event.
 To [run the scenarios against a real server](docs/walkthrough.md#run-the-application-examples),
 use the [server](../README.md) and [examples](../examples/README.md) in this checkout.
 The check starts a temporary Nomarch instance and a matching dashboard.
+You can also [investigate missed work and replay a fix](docs/walkthrough.md#investigate-an-incident)
+with `make incidents` from the repository root.
 
 - **Overview** plots check-ins and completed IDs per second. Open the
   **Throughput** menu to [find a burst of incomplete IDs or intake

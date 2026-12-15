@@ -77,6 +77,46 @@ Open **Pipelines**. Expect 2 new IDs, 4 updates, 1 completion,
 1 incomplete ID and 1 batch under **ID limit reached**. The rejected
 UUIDs have no reports because they never entered the tracker.
 
+## Investigate an incident
+
+The [incident examples](../../docs/incidents/README.md) print application
+evidence beside each UUID. Use the dashboard to see what an operator can
+learn from the check-ins alone. In `ui/`, after building both binaries, run
+
+```sh
+python3 -B checks/live.py --incidents --keep-open meeting-moved split-shipment
+```
+
+Open the printed URL. The terminal names five items. **Loss reports**
+shows just three. Your UUIDs will differ from this run.
+
+![Loss reports lists two calendar edits missing different reminder checks and one shipment missing a carrier scan.](meeting-and-shipment.png)
+
+1. Paste the **Speakers** UUID into the search field. Select the row.
+   The report shows `expected` and `packed` as **Seen**. Only `carrier-scan`
+   is missing. Compare that with the [carrier's own rows](../../docs/incidents/split-shipment.md#read-the-next-page-by-hand).
+2. Press Escape. Replace the search with the **Turntable** UUID. There's
+   no loss for it. Choose **Look up UUID** to find the **Completed** line
+   in the log. Expand **Observed mask** and check the final three bits,
+   `111`.
+3. Close the dialog and clear the search. Select `meeting-moved` in the
+   pipeline menu. Match the two remaining UUIDs to **Design** and **Launch**
+   in the terminal. [Which one has two reminders?](../../docs/incidents/meeting-moved.md)
+
+Press Ctrl+C. Run the repaired versions in a fresh dashboard.
+
+```sh
+python3 -B checks/live.py --incidents --fixed --keep-open meeting-moved split-shipment
+```
+
+Open the **new** URL. The loss list is empty. Choose **Look up UUID**
+and paste the **new** Speakers UUID to confirm completion. The check
+compares every lookup with the server log, including successful attempts.
+Press Ctrl+C to clean up. Omit `--keep-open` to run the checks and exit.
+
+This exercise enables [UUID lookup](operations.md#look-up-a-uuid) for
+its temporary log. In a normal live connection, lookup is off by default.
+
 ## Compare three tracking windows
 
 Run the [capacity check](../checks/live.py) after building both binaries.

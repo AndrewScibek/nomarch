@@ -3,6 +3,7 @@
 Start with the [rubber duck race](../README.md#see-it-happen) to see how
 one duplicate can hide a missing event. The [eight runnable use cases](use-cases.md#run-the-examples)
 take the same idea into distributed applications and delivery systems.
+To compare a failure with the repaired application, [run an incident](incidents/README.md).
 
 | If you work on… | Try these examples |
 | --- | --- |
@@ -10,6 +11,8 @@ take the same idea into distributed applications and delivery systems.
 | Microservices | [Redeliver a webhook without opening two tickets](use-cases.md#webhook-delivery) · [Index product changes that arrive out of order](use-cases.md#catalog-change) |
 | CI/CD | [Find a missing file in a published ZIP](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |
 | Kubernetes | [Verify a rollout and the build it serves](use-cases.md#k8s-rollout) · [Catch a backup that omits attachments](use-cases.md#scheduled-backup) |
+| Scheduling | [Find the meeting that kept both reminders](incidents/meeting-moved.md) |
+| Fulfillment | [Find a carrier scan skipped at a page boundary](incidents/split-shipment.md) |
 
 ## Run the examples
 

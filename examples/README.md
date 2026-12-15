@@ -36,6 +36,23 @@ depend on the settings that the server exposes.
 Open the same scenarios in the [dashboard](../ui/docs/walkthrough.md)
 to match a UUID with the stage that missed it.
 
+## Reproduce an incident and test the fix
+
+Build the server as above. Pick a case from the
+[incident guide](../docs/incidents/README.md) or try these two together.
+
+```sh
+python3 -B examples/use-cases/incidents.py --list
+python3 -B examples/use-cases/incidents.py meeting-moved split-shipment
+python3 -B examples/use-cases/incidents.py meeting-moved split-shipment --fixed
+```
+
+The first run with both names finds three missed steps across five UUIDs.
+The second run changes how the calendar updates its queue and how the
+importer reads the next page of scans. All five complete. Run
+`make incidents` with Go 1.23+ and Make to [inspect the reports](../ui/docs/walkthrough.md#investigate-an-incident)
+for all cases in a temporary dashboard.
+
 ## Contents
 
 | Directory or file | What it contains |

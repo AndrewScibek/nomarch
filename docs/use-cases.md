@@ -18,6 +18,11 @@ point you to the signup UUID that never checked in at `owner-access`.
 | Kubernetes | [Is the intended revision serving requests?](#k8s-rollout) | 10 min |
 | Kubernetes CronJobs | [Was the scheduled backup restored successfully?](#scheduled-backup) | 1 hr |
 
+Want to change the application and see the result? [Replay an incident](incidents/README.md).
+Track [both sides of a meeting change](incidents/meeting-moved.md) or
+[a missing box in a split order](incidents/split-shipment.md), then run
+the same checks with `--fixed`.
+
 ## Run the examples
 
 From the repository root, use a stable Rust toolchain and Python 3.9+
