@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import median, quantiles
 import sys
 
-from run import CASES, plan
+from run import CASES, RECHECK, plan
 
 
 BASE = Path(__file__).resolve().parent
@@ -57,8 +57,8 @@ def formatter(path):
                               for i in ROUNDS])
 
 
-def servers(rows):
-    expected = [(i, name, build) for i in ROUNDS for name, order in plan(i) for build in order]
+def servers(rows, workloads=CASES):
+    expected = [(i, name, build) for i in ROUNDS for name, order in plan(i, workloads) for build in order]
     if [(int(r["round"]), r["case"], r["binary"]) for r in rows] != expected:
         raise ValueError("server identity, case or run order differs from the plan")
     fields = ("processor_ns_per_checkin", "cpu_ns_per_checkin", "accepted_per_s",
@@ -67,7 +67,7 @@ def servers(rows):
     post_count = checkins = completions = meta_count = 0
     for row in rows:
         name = row["case"]
-        layout, mode, size, events = CASES[name]
+        layout, mode, size, events = workloads[name]
         if (row["layout"] != layout or row["mode"] != mode
                 or int(row["batch"]) != size or int(row["events"]) != events
                 or int(row["checkins"]) != events * 2 or int(row["shutdown_stderr"])):
@@ -85,7 +85,7 @@ def servers(rows):
         completions += events
     print(f"{len(rows)} processes, {post_count:,} requests, {meta_count:,} metadata records, "
           f"{checkins:,} check-ins, {completions:,} completions")
-    for name in CASES:
+    for name in workloads:
         print(name)
         target = "same" if name == "same" else "candidate"
         for field in fields:
@@ -102,3 +102,6 @@ if __name__ == "__main__":
     else:
         formatter(BASE / "formatter.csv")
         servers(read(BASE / "http.csv"))
+        if (BASE / "recheck.csv").exists():
+            print("Follow-up with matched layouts, changed ordering and one CPU")
+            servers(read(BASE / "recheck.csv"), RECHECK)

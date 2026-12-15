@@ -113,6 +113,10 @@ processor and create queue pressure. The [metrics endpoint](../src/metrics.rs)
 publishes counters and the processing histogram in batches to keep shared
 counter updates out of the per-ID loop.
 
+A separate [metadata experiment](benchmarks/metadata/README.md)
+compares formatting the UUID list one ID at a time and in groups. It
+shows why a faster formatter can have mixed results for a whole server.
+
 ## Check the invariants
 
 ```sh
