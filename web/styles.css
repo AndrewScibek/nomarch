@@ -141,6 +141,12 @@ select option {background:var(--panel)}
 .legend span:before {content:"";width:14px;height:3px;background:var(--accent-line);border-radius:3px}
 .legend .done:before {background:var(--indigo-line)}
 .chart,.recent {display:flex;flex-direction:column}
+.chart-body {position:relative;display:flex;flex-direction:column;flex:1}
+.quiet {position:absolute;inset:0 0 10% 6%;margin:auto;width:fit-content;height:fit-content;background:var(--panel);padding:7px 16px;pointer-events:none;display:grid;gap:3px;text-align:center;font-size:14px}
+.plot:has(.tooltip:not([hidden])) + .quiet {visibility:hidden}
+.totals .card-head {flex-wrap:wrap}
+.totals .card-head .muted {font-size:12px}
+.totals .facts div {padding-block:12px}
 .plot {position:relative;min-width:0;height:224px;flex:1 0 224px;margin:1px 18px 19px 12px;color:var(--accent-line)}
 .plot > svg {display:block;position:absolute;inset:0}
 .plot text {font-size:11px;fill:var(--muted)}

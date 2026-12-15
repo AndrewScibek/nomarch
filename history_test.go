@@ -74,11 +74,19 @@ func TestHistoryTotalsByWindowAndSelection(t *testing.T) {
 	checkP95(t, v.Summary, .0034, false)
 
 	current := h.view(5*time.Second, "", nil)
+	total := alpha[2].Counters
+	total.add(zebra[2].Counters)
+	if v.Lifetime != total || current.Lifetime != total {
+		t.Errorf("cumulative totals changed with the range: %+v, %+v", v.Lifetime, current.Lifetime)
+	}
 	if len(current.Points) != 1 || current.Points[0] != v.Points[1] ||
 		current.Summary.checkins() != 34 || current.Summary.Rate != 6.8 || current.Summary.Completed != 7 {
 		t.Errorf("unexpected 5-second view: %+v", current)
 	}
 	selected := h.view(window, "alpha", nil)
+	if selected.Lifetime != alpha[2].Counters {
+		t.Errorf("cumulative selection included the wrong counters: %+v", selected.Lifetime)
+	}
 	if selected.Selected != "alpha" || selected.Summary.Counters != selected.Pipelines[0].Counters ||
 		selected.Summary.checkins() != 35 || selected.Summary.Tracked != 4 || selected.Summary.Queued != 2 ||
 		selected.Summary.Rate != 3.5 || selected.Summary.Batches != 40 || selected.Pipelines[1].Rate != 2.3 {
@@ -98,17 +106,24 @@ func TestHistorySkipsOutagesRestartsAndSlowScrapes(t *testing.T) {
 		}, nil)
 	}
 	record(0, 1000, 100)
+	initial := h.view(time.Minute, "", nil)
+	if initial.Lifetime.Added != 100 || initial.Summary.Added != 0 || initial.Summary.Seconds != 0 {
+		t.Fatalf("first scrape confused prior traffic with observed traffic: %+v", initial)
+	}
 	record(5, 1000, 115)
 	h.record(at(10), nil, errors.New("scrape failed"))
 	failed := h.view(time.Minute, "", nil)
 	if failed.At != at(5).UnixMilli() || failed.Attempt != at(10).UnixMilli() ||
-		failed.Problem != "scrape failed" || failed.Summary.Added != 15 {
+		failed.Problem != "scrape failed" || failed.Summary.Added != 15 || failed.Lifetime.Added != 115 {
 		t.Fatalf("failed scrape lost valid history or status: %+v", failed)
 	}
 
 	record(15, 1000, 150)
 	record(20, 1000, 155)
 	record(25, 1100, 157)
+	if after := h.view(time.Minute, "", nil); after.Lifetime.Added != 157 {
+		t.Fatalf("restart should use only the new process counters: %+v", after.Lifetime)
+	}
 	record(30, 1100, 160)
 	record(45, 1100, 180)
 	v := h.view(time.Minute, "", nil)

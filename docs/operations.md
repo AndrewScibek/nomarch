@@ -47,6 +47,15 @@ breaks the series. The aggregate skips an interval if a selected pipeline
 cannot provide a valid delta. Individual pipeline rows can have more
 coverage. The header shows the observed duration.
 
+**Since Nomarch started** uses the latest cumulative counters, including
+activity before the UI connected. These totals change with the pipeline
+filter and survive a UI restart. A Nomarch restart resets them. The
+time selector only changes the range statistics and the chart. For
+example, a quiet five-minute window can show zero check-ins even when
+Nomarch has processed thousands of IDs since startup. Find the totals on
+**Connection** for all pipelines or beside **Throughput** when running
+without a report file.
+
 | Field | Interpretation |
 | --- | --- |
 | Check-ins/s | New IDs plus updates, divided by observed seconds. Updates include retries. |
@@ -94,7 +103,7 @@ Keep the original logs if you need a complete history.
 | Request | Response |
 | --- | --- |
 | `GET /healthz` | UI liveness. The server can be healthy while Nomarch is unreachable. |
-| `GET /api/state?range=15m&pipeline=tenant-onboarding` | Current snapshot, pipeline rows, selected summary and chart points. Omit `pipeline` for aggregate data. |
+| `GET /api/state?range=15m&pipeline=tenant-onboarding` | Current snapshot, pipeline rows, range deltas in `summary`, cumulative counts in `lifetime` and chart points. Omit `pipeline` for aggregate data. |
 | `GET /api/reports` | The retained report list, or an empty array when disabled. The browser applies the time range and search. |
 
 Times in the JSON API use Unix milliseconds except for `started`, which

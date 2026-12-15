@@ -24,12 +24,14 @@ explains which workers saw that signup and which one missed it.
 
 - **Overview** plots check-ins and completed IDs per second. Hover over the
   chart or focus it and press the arrow keys. Use Home and End to jump.
+  Without a report file, the panel beside the chart shows totals since
+  Nomarch started. Pick a pipeline to narrow those totals.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
   and processing latency. Select a name to see its configured services.
 - **Loss reports** searches the recent reports by UUID, pipeline or missing
   service. Select a UUID to see the full mask.
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
-  memory and the report reader's status.
+  memory, server totals and the report reader's status.
 
 The pipeline and time range are in the URL fragment. Search terms and
 individual IDs stay out of the address. Pause holds automatic updates in
@@ -71,5 +73,19 @@ go vet ./...
 ```
 
 The tests use generated samples, temporary files and local test servers.
-Rebuild after editing `web/`. To check the browser interactions, use
-the [verification steps](docs/walkthrough.md#check-the-dashboard).
+Rebuild after editing `web/`. Follow the
+[manual checks](docs/walkthrough.md#check-the-dashboard) or run the
+optional [browser checks](checks/browser.cjs) with Node.js, Playwright
+Core and its matching Chromium. With Go dependencies already cached,
+these commands use a temporary directory for the test package.
+
+```sh
+tools=$(mktemp -d)
+npm install --prefix "$tools" playwright-core@1.65.2
+"$tools/node_modules/.bin/playwright-core" install chromium
+NODE_PATH="$tools/node_modules" node checks/browser.cjs
+```
+
+The check starts a local demo on a free port, exercises desktop and
+mobile layouts, verifies focus during live updates and checks a quiet
+server fixture. It stops the demo and removes its binary on exit.

@@ -30,7 +30,15 @@ function describe(p) {
   ].join('\n')
 }
 
-function track(root, points, left, right, x, y, chart) {
+// Remember the sample under keyboard inspection while the series advances.
+// Once it ages out, fall back to the earliest available point.
+export function cursorState() {
+  const cursor = document.activeElement
+  if (!cursor?.classList.contains('cursor')) return null
+  return {at: Number(cursor.dataset.at), hidden: cursor.parentElement.querySelector('.tooltip').hidden}
+}
+
+function track(root, points, left, right, x, y, chart, previous) {
   const guide = svg('g', {visibility: 'hidden'})
   const arrow = svg('line', {y1: 7, y2: '87%', class: 'guide'})
   const dots = ['rate', 'completeRate'].map(key => svg('circle', {class: key + ' ring', r: 4.5}))
@@ -47,9 +55,14 @@ function track(root, points, left, right, x, y, chart) {
   cursor.setAttribute('aria-valuemin', 1)
   cursor.setAttribute('aria-valuemax', points.length)
   let index = points.length - 1
+  if (previous && !previous.hidden) {
+    const next = points.findIndex(p => p.at >= previous.at)
+    if (next >= 0) index = next
+  }
   function select(i) {
     index = Math.max(0, Math.min(points.length - 1, i))
     const p = points[index]
+    cursor.dataset.at = p.at
     const at = x(p)
     guide.setAttribute('visibility', 'visible')
     arrow.setAttribute('x1', at)
@@ -95,9 +108,13 @@ function track(root, points, left, right, x, y, chart) {
     select(lo)
   }
   root.append(cursor, label)
+  if (previous) {
+    cursor.focus({preventScroll: true})
+    if (previous.hidden) hide()
+  }
 }
 
-function draw(root, data) {
+function draw(root, data, previous) {
   const w = root.clientWidth, h = root.clientHeight
   const points = data.points
   if (!w || !h || !points.length) return
@@ -148,16 +165,19 @@ function draw(root, data) {
     }
   }
   root.replaceChildren(chart)
-  track(root, points, left, right, x, y, chart)
+  track(root, points, left, right, x, y, chart, previous)
 }
 
 let resize
-export function plot(root, data) {
+export function plot(root, data, previous) {
   resize?.disconnect()
   if (!root) return
-  draw(root, data)
-  resize = new ResizeObserver(entries => {
-    if (entries[0].contentRect.width !== Number(root.querySelector('svg')?.getAttribute('width'))) draw(root, data)
+  draw(root, data, previous)
+  resize = new ResizeObserver(() => {
+    const svg = root.querySelector('svg')
+    if (!svg || root.clientWidth !== Number(svg.getAttribute('width')) || root.clientHeight !== Number(svg.getAttribute('height'))) {
+      draw(root, data, cursorState())
+    }
   })
   resize.observe(root)
 }

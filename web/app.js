@@ -1,4 +1,4 @@
-import { plot } from './chart.js'
+import { plot, cursorState } from './chart.js'
 
 const $ = id => document.getElementById(id)
 const titles = {overview: 'Overview', pipelines: 'Pipelines', reports: 'Loss reports', connection: 'Connection'}
@@ -49,8 +49,8 @@ function el(tag, attributes, ...children) {
   return node
 }
 
-function button(label, action, cls = 'text-link', symbol) {
-  return el('button', {type: 'button', class: cls, onclick: action}, label, symbol && icon(symbol))
+function button(label, action, cls = 'text-link', symbol, id) {
+  return el('button', {type: 'button', class: cls, onclick: action, ...(id && {id})}, label, symbol && icon(symbol))
 }
 
 const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2})
@@ -105,6 +105,8 @@ let mode = 'light'
 const current = () => data.pipelines.find(row => row.name === selected)
 const relevant = () => reports.filter(r => (!selected || r.pipeline === selected) && r.at > data.at - data.range && r.at <= data.at)
 const selectedRows = () => data.pipelines.filter(row => !selected || row.name === selected)
+// Rows can move between scrapes. Tie focus to the item, never to its rank.
+const reportKey = r => 'loss-' + r.at + '-' + r.id + '-' + encodeURIComponent(r.pipeline)
 
 function metric(label, value, hint, name, tone, unit = '') {
   return el('article', 'card metric',
@@ -126,8 +128,11 @@ function metrics() {
 }
 
 function throughput() {
-  const graph = data.summary.seconds > 0 ?
-    el('div', {id: 'plot', class: 'plot'}) :
+  const s = data.summary
+  const quiet = !fault && !data.problem && !data.gaps && !s.added && !s.updated && !s.completed
+  const graph = s.seconds > 0 ?
+    el('div', 'chart-body', el('div', {id: 'plot', class: 'plot'}),
+      quiet && el('div', 'quiet', el('strong', '', 'No check-ins'), small(duration(s.seconds) + ' observed'))) :
     empty('Collecting samples', 'The chart needs two readings without a gap.', 'pulse')
   const legend = el('div', 'legend', el('span', 'volume', 'Check-ins/s'), el('span', 'done', 'Completed/s'))
   return card('Throughput', graph, legend, 'chart')
@@ -143,10 +148,21 @@ function issueState() {
   return null
 }
 
+function totals() {
+  const c = data.lifetime
+  const age = data.started && data.at ? duration(data.at / 1000 - data.started) : ''
+  return card('Since Nomarch started', list([
+    ['New IDs', fmt(c.added)], ['Updates and retries', fmt(c.updated)],
+    ['Completed', fmt(c.completed)], ['Reported incomplete', fmt(c.incomplete)],
+    ['Batches refused or unconfirmed', fmt(refused(c))],
+  ]), age && small(age), 'totals')
+}
+
 function lossPreview() {
-  const view = button('View all', () => navigate('reports'), 'text-link', 'arrow')
+  if (!data.log.enabled) return totals()
+  const view = button('View all', () => navigate('reports'), 'text-link', 'arrow', 'view-reports')
   const rows = relevant().slice(0, 3).map(r =>
-    el('button', {class: 'recent-row', onclick: () => openReport(r)},
+    el('button', {id: reportKey(r), class: 'recent-row', onclick: () => openReport(r)},
       el('span', 'loss-indicator'), el('span', 'recent-label', rowName(r.missing.join(', ')), rowName(r.pipeline, 'muted')),
       el('time', {title: date(r.at)}, time(r.at)), icon('right')))
   const body = issueState() || el('div', 'recent-body', rows)
@@ -196,9 +212,9 @@ function pipelines() {
     const value = order === 'name' ? a.name.localeCompare(b.name) : a[order] - b[order]
     return (descending ? -value : value) || a.name.localeCompare(b.name)
   })
-  const rows = items.map((s, i) => {
+  const rows = items.map(s => {
     const choose = () => navigate('pipelines', s.name)
-    const name = el('button', {class: 'row-link', id: 'row-' + i, onclick: choose}, icon('pipeline'), rowName(s.name))
+    const name = el('button', {class: 'row-link', id: 'row-' + encodeURIComponent(s.name), onclick: choose}, icon('pipeline'), rowName(s.name))
     const cells = [fmt(valid(s, s.rate)), fmt(s.tracked), fmt(valid(s, s.completed)),
       fmt(valid(s, s.incomplete)), p95(s), fmt(s.queued)]
     return el('tr', '',
@@ -207,7 +223,7 @@ function pipelines() {
       cells.map((value, index) => el('td', index === 3 && s.incomplete ? 'loss' : '',
         el('span', 'cell-label', columns[index+2][1]), value)))
   })
-  const link = page === 'overview' ? button('Inspect pipelines', () => navigate('pipelines'), 'text-link', 'arrow') : small('Select a name for service details')
+  const link = page === 'overview' ? button('Inspect pipelines', () => navigate('pipelines'), 'text-link', 'arrow', 'inspect-pipelines') : small('Select a name for service details')
   return card('Pipelines', [sortMenu, table(headers, rows, 'pipelines')], link)
 }
 
@@ -247,7 +263,8 @@ function inspections() {
     const note = def ? 'Window ' + duration(def.max_seconds_to_reach_end) + ' · ' +
       (def.max_tracked_events ? fmt(def.max_tracked_events) + ' ID limit' : 'No ID limit') +
       ' · Completion logs ' + (def.log_completions === false ? 'off' : 'on') : ''
-    sections.unshift(card(selected, el('div', '', note && el('p', 'subhead', note), serviceList(def)), button('All pipelines', () => navigate('pipelines', ''))))
+    const back = button('All pipelines', () => navigate('pipelines', ''), 'text-link', null, 'all-pipelines')
+    sections.unshift(card(selected, el('div', '', note && el('p', 'subhead', note), serviceList(def)), back))
     sections.push(el('div', 'split', throughput(), lossPreview()))
   } else {
     sections.unshift(pipelines())
@@ -306,15 +323,15 @@ function openReport(r) {
 function reportTable() {
   const term = query.trim().toLowerCase()
   const list = relevant().filter(r => [r.pipeline, r.id, ...r.missing].some(label => label.toLowerCase().includes(term)))
-  const rows = list.slice(0, batch).map((r, i) =>
+  const rows = list.slice(0, batch).map(r =>
     el('tr', '',
       el('td', '', el('time', {title: date(r.at)}, time(r.at))),
       el('td', '', rowName(r.pipeline)),
       el('td', '', rowName(r.missing.join(', '), 'loss')),
-      el('td', '', el('button', {id: 'loss-' + i, class: 'row-link', onclick: () => openReport(r)},
+      el('td', '', el('button', {id: reportKey(r), class: 'row-link', onclick: () => openReport(r)},
         el('code', '', r.id), icon('right')))))
   const head = ['Reported', 'Pipeline', 'Missing services', 'Event UUID'].map(v => el('th', {scope: 'col'}, v))
-  const showMore = button('Show 25 more', () => { batch += 25; updateReportList() }, 'secondary')
+  const showMore = button('Show 25 more', () => { batch += 25; updateReportList() }, 'secondary', null, 'show-more')
   const caption = el('div', 'results', small('Showing ' + rows.length + ' of ' + list.length + ' reports'), list.length > rows.length ? showMore : null)
   if (!list.length) return issueState() || empty('No matching reports', 'Clear your search or change the pipeline and time range.', 'find')
   return el('div', '', table(head, rows, 'report-table'), caption)
@@ -353,10 +370,11 @@ function connection() {
         ['Valid time in range', duration(data.summary.seconds)],
       ]), icon('server'))),
     el('div', 'pair',
-      card('Individual reports', list([['Report reader', fileStatus], ['Reports retained', data.log.count + ' / 500'], ['History limited', data.log.partial ? 'Yes' : 'No']])),
+      data.at ? totals() : null,
+      card('Individual reports', list([['Report reader', fileStatus], ['Reports retained', data.log.count + ' / 500'], ['History limited', data.log.partial ? 'Yes' : 'No']]))),
       card('About these numbers', el('div', 'copy',
-        el('p', '', 'Rates use the valid intervals in the selected range. A counter reset or missed scrape leaves a gap. Tracked IDs and queue depth use the latest sample.'),
-        el('p', '', 'Batch p95 estimates processor time from histogram buckets. It excludes queue wait and expiry. CPU and memory refer to the entire Nomarch process.')))),
+        el('p', '', 'Rates use the valid intervals in the selected range. A counter reset or missed scrape leaves a gap. Tracked IDs and queue depth use the latest sample. Startup totals include activity before the dashboard connected.'),
+        el('p', '', 'Batch p95 estimates processor time from histogram buckets. It excludes queue wait and expiry. CPU and memory refer to the entire Nomarch process.'))),
     notice(data.demo ? 'Demo mode generates metrics and matching loss reports in memory. It never contacts a running Nomarch instance.' :
       'The collector only reads GET / and GET /metrics. Use -config for service definitions and -reports for individual losses. Restart the UI to change sources.'),
   ]
@@ -408,6 +426,7 @@ function render() {
     return
   }
   const focus = document.activeElement?.id
+  const cursor = cursorState()
   const activeSearch = focus === 'query' ? [$('query').selectionStart, $('query').selectionEnd] : null
   const scroll = document.querySelector('.scroll')?.scrollLeft || 0
   updateHeader()
@@ -420,7 +439,7 @@ function render() {
     contents = {overview, pipelines: inspections, reports: lossReports, connection}[page]()
   }
   $('content').replaceChildren(...contents)
-  plot($('plot'), data)
+  plot($('plot'), data, cursor)
   if (focus && $(focus) && $(focus) !== document.activeElement) {
     $(focus).focus({preventScroll: true})
     if (activeSearch) $(focus).setSelectionRange(...activeSearch)
@@ -479,7 +498,7 @@ function schedule() {
   clearTimeout(timer)
   if (paused || document.hidden) return
   timer = setTimeout(() => {
-    if ($('detail').open || document.activeElement?.classList.contains('cursor')) schedule()
+    if ($('detail').open) schedule()
     else load()
   }, Math.max(2000, data?.interval || 3000))
 }

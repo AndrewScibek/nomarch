@@ -88,6 +88,7 @@ type View struct {
 	Pipelines []Row    `json:"pipelines"`
 	Selected  string   `json:"selected"`
 	Summary   Stats    `json:"summary"`
+	Lifetime  Counters `json:"lifetime"`
 	Points    []Point  `json:"points"`
 	Gaps      int      `json:"gaps"`
 	Log       LogInfo  `json:"log"`
@@ -200,6 +201,8 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 		bounds = current.Batch.Bounds
 		v.Pipelines = append(v.Pipelines, Row{Name: name, Stats: Stats{Tracked: current.Tracked, Queued: current.Queued}, Definition: config[name]})
 		if v.Selected == "" || v.Selected == name {
+			// Source counters include traffic before the UI's first scrape.
+			v.Lifetime.add(current.Counters)
 			v.Summary.Tracked += current.Tracked
 			v.Summary.Queued += current.Queued
 		}

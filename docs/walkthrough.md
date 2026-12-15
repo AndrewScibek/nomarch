@@ -65,6 +65,12 @@ Open **Loss reports** and search for `finish`. Open Bo's UUID to see the
 two observations. The photo service is optional. You can copy the UUID
 and look it up in the log.
 
+Open **Connection** and look for **Since Nomarch started**. On this
+fresh server, the counts should match the race. Restart just the UI
+without `-reports`. The totals now appear on **Overview** even before
+the first rate is available. Once there are two good samples, the chart
+shows no new check-ins until you send another race.
+
 ## Check the dashboard
 
 - Change the range and sort by **Incomplete**. Check that selecting a

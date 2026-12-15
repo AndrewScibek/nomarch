@@ -1,0 +1,227 @@
+'use strict'
+
+const assert = require('node:assert/strict')
+const {execFileSync, spawn} = require('node:child_process')
+const {once} = require('node:events')
+const {mkdtempSync, rmSync} = require('node:fs')
+const {tmpdir} = require('node:os')
+const {join, resolve} = require('node:path')
+const {chromium} = require('playwright-core')
+
+const paths = new Set(['/', '/app.js', '/chart.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports'])
+
+function listening(child) {
+  return new Promise((ok, fail) => {
+    let log = ''
+    const timeout = setTimeout(() => fail(Error('Dashboard did not start: ' + log)), 8000)
+    child.stderr.on('data', chunk => {
+      log += chunk
+      const url = log.match(/Nomarch UI listening on (http:\/\/127\.0\.0\.1:\d+)/)?.[1]
+      if (url) { clearTimeout(timeout); ok(url) }
+    })
+    child.once('error', error => { clearTimeout(timeout); fail(error) })
+    child.once('close', code => { clearTimeout(timeout); fail(Error('Dashboard exited: ' + code + '\n' + log)) })
+  })
+}
+
+async function stop(child) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return
+  const exited = once(child, 'exit')
+  const force = setTimeout(() => child.kill('SIGKILL'), 6000)
+  child.kill('SIGTERM')
+  try { await exited } finally { clearTimeout(force) }
+}
+
+async function openPage(browser, origin, problems, viewport, quiet) {
+  const context = await browser.newContext({
+    viewport, serviceWorkers: 'block', colorScheme: 'light', locale: 'en-US', timezoneId: 'UTC',
+  })
+  const hits = []
+  await context.route('**/*', route => {
+    const request = route.request(), url = new URL(request.url())
+    if (url.origin !== origin || request.method() !== 'GET' || !paths.has(url.pathname)) {
+      problems.push(request.method() + ' ' + url)
+      return route.abort()
+    }
+    hits.push(url.pathname)
+    if (quiet && url.pathname === '/api/state') return route.fulfill({json: quiet})
+    return route.continue()
+  })
+  await context.routeWebSocket('**/*', socket => {
+    problems.push('WebSocket ' + socket.url())
+    socket.close()
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(6000)
+  page.on('pageerror', error => problems.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') problems.push(message.text()) })
+  page.on('response', response => { if (response.status() >= 400) problems.push(response.status() + ' ' + response.url()) })
+  return {page, hits}
+}
+
+function isState(request, range, pipeline = '') {
+  const url = new URL(request.url())
+  return url.pathname === '/api/state' && url.searchParams.get('range') === range &&
+    url.searchParams.get('pipeline') === pipeline
+}
+
+async function loadState(page, range, pipeline, action) {
+  const [response] = await Promise.all([page.waitForResponse(r => isState(r, range, pipeline)), action()])
+  assert.equal(response.status(), 200)
+  return response.json()
+}
+
+async function noOverflow(page, view) {
+  const width = await page.evaluate(() => ({visible: document.documentElement.clientWidth,
+    scroll: document.documentElement.scrollWidth}))
+  assert.equal(width.scroll, width.visible, view + ' has horizontal page overflow')
+}
+
+async function inspectFromSearch(page, view) {
+  const searchHeading = page.getByRole('heading', {name: 'Incomplete events'})
+  await page.getByRole('link', {name: 'Loss reports'}).click()
+  await searchHeading.waitFor()
+  const search = page.getByRole('searchbox')
+  const reports = page.locator('.report-table tbody tr')
+  await reports.first().waitFor()
+  await noOverflow(page, view + ' reports')
+  const id = await reports.first().locator('code').textContent()
+  const pipeline = await reports.first().getByRole('cell').nth(1).innerText()
+  assert.match(id, /^[0-9a-f-]{36}$/)
+  await search.fill(id)
+  assert.equal(await reports.count(), 1)
+  await reports.getByRole('button', {name: id}).click()
+  const dialog = page.getByRole('dialog', {name: 'Loss report'})
+  await dialog.waitFor()
+  assert.equal(await dialog.locator('#eventID').innerText(), id)
+  assert.match(await dialog.locator('.mask').innerText(), /^0b[01]{32}$/)
+  await dialog.getByRole('heading', {name: 'Missing required services'}).waitFor()
+  assert(!page.url().includes(id), 'Report UUID entered the address')
+  await noOverflow(page, view + ' dialog')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state: 'hidden'})
+  await search.fill('no-synthetic-matches-here')
+  await page.getByText('No matching reports', {exact: true}).waitFor()
+  await search.fill('')
+  return pipeline
+}
+
+function quietState(demo) {
+  const idle = data => Object.fromEntries(Object.entries(data).map(([key, value]) => [
+    key, typeof value === 'number' && key !== 'seconds' ? 0 : value,
+  ]))
+  return {...demo, demo: false, log: {enabled: false, partial: false, count: 0}, gaps: 0,
+    summary: {...idle(demo.summary), p95: null, above: false}, lifetime: {...idle(demo.lifetime), added: 137},
+    pipelines: demo.pipelines.map(row => ({...idle(row), p95: null, above: false})),
+    points: demo.points.map(({at}) => ({at, rate: 0, completeRate: 0, incomplete: 0, rejected: 0})),
+  }
+}
+
+async function checkLiveCursor(page) {
+  const chart = page.getByRole('slider')
+  await chart.focus()
+  await chart.press('ArrowLeft')
+  const stamp = await chart.getAttribute('data-at')
+  assert(Number(stamp) > 0)
+  const updated = await page.locator('#updated').innerText()
+  await page.waitForFunction(old => document.getElementById('updated').innerText !== old, updated, {timeout: 9000})
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.at), stamp)
+  await page.locator('.tooltip').waitFor()
+  await chart.press('Escape')
+}
+
+async function checkReordering(page, fixture) {
+  const rows = page.locator('table.pipelines .row-link')
+  const last = rows.last()
+  const name = await last.innerText()
+  await last.focus()
+  fixture.pipelines.find(p => p.name === name).incomplete = 1
+  fixture.summary.incomplete = 1
+  fixture.lifetime.incomplete = 1
+  await page.evaluate(() => document.getElementById('refresh').click())
+  await rows.first().filter({hasText: name}).waitFor()
+  assert.equal(await page.evaluate(() => document.activeElement.innerText), name)
+}
+
+async function main() {
+  const work = mkdtempSync(join(tmpdir(), 'nomarch-ui-browser-'))
+  let server, browser
+  try {
+    const binary = join(work, 'nomarch-ui')
+    execFileSync('go', ['build', '-o', binary, '.'], {
+      cwd: resolve(__dirname, '..'), stdio: 'inherit', timeout: 120000,
+      env: {...process.env, GOPROXY: 'off', GOSUMDB: 'off', GOTOOLCHAIN: 'local'},
+    })
+    server = spawn(binary, ['-demo', '-listen', '127.0.0.1:0', '-interval', '2s'], {
+      cwd: work, stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    const origin = await listening(server)
+    browser = await chromium.launch({headless: true})
+    const problems = []
+    const {page} = await openPage(browser, origin, problems, {width: 1440, height: 1000})
+    const demo = await loadState(page, '15m', '', () => page.goto(origin))
+    assert.equal(demo.demo, true)
+    await page.locator('.recent-row').first().waitFor()
+    await noOverflow(page, 'desktop overview')
+    await checkLiveCursor(page)
+
+    await page.getByRole('button', {name: 'Pause automatic updates'}).click()
+    await page.getByText(/Automatic updates are paused/).waitFor()
+    await assert.rejects(page.waitForRequest(r => isState(r, '15m'), {timeout: demo.interval + 300}),
+      {name: 'TimeoutError'})
+    const chart = page.getByRole('slider')
+    await chart.focus()
+    await chart.press('Home')
+    assert.equal(await chart.getAttribute('aria-valuenow'), '1')
+    await chart.press('ArrowRight')
+    assert.equal(await chart.getAttribute('aria-valuenow'), '2')
+    await page.locator('.tooltip').waitFor()
+    await chart.press('End')
+    assert.equal(await chart.getAttribute('aria-valuenow'), await chart.getAttribute('aria-valuemax'))
+    await chart.press('Escape')
+    await page.locator('.tooltip').waitFor({state: 'hidden'})
+
+    const range = page.getByRole('button', {name: '5m', exact: true})
+    assert.equal((await loadState(page, '5m', '', () => range.click())).range, 300000)
+    assert.equal(await range.getAttribute('aria-pressed'), 'true')
+    const pipeline = await inspectFromSearch(page, 'desktop')
+    const filter = page.getByRole('combobox', {name: 'Filter by pipeline'})
+    assert.equal((await loadState(page, '5m', pipeline, () => filter.selectOption(pipeline))).selected, pipeline)
+    await loadState(page, '5m', pipeline, () => page.getByRole('link', {name: 'Overview'}).click())
+    const rows = page.locator('table.pipelines tbody tr')
+    await rows.first().waitFor()
+    assert.equal(await rows.count(), 1)
+    assert.equal(await rows.first().getByRole('rowheader').innerText(), pipeline)
+    await loadState(page, '5m', pipeline, () => page.getByRole('button', {name: 'Resume automatic updates'}).click())
+    await page.waitForResponse(r => isState(r, '5m', pipeline))
+    await page.context().close()
+    console.log('Desktop filters, search, chart focus across refresh and pause/resume passed')
+
+    const {page: mobile} = await openPage(browser, origin, problems, {width: 390, height: 844})
+    await mobile.goto(origin)
+    await mobile.locator('.recent-row').first().waitFor()
+    await noOverflow(mobile, 'mobile overview')
+    await inspectFromSearch(mobile, 'mobile')
+    await mobile.context().close()
+    console.log('Mobile overview, report search and detail fit without page overflow')
+
+    const fixture = quietState(demo)
+    const {page: quiet, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, fixture)
+    await quiet.goto(origin)
+    await quiet.getByText('No check-ins', {exact: true}).waitFor()
+    await quiet.getByRole('heading', {name: 'Since Nomarch started'}).waitFor()
+    assert.equal(await quiet.locator('.totals dd').first().innerText(), '137')
+    await checkReordering(quiet, fixture)
+    await quiet.getByRole('link', {name: 'Loss reports'}).click()
+    await quiet.getByText('Individual reports are off', {exact: true}).waitFor()
+    assert(!hits.includes('/api/reports'), 'Metrics-only page requested individual reports')
+    assert.deepEqual(problems, [])
+    console.log('Quiet chart, startup totals, row focus and disabled reports passed')
+  } finally {
+    try { await browser?.close() } finally {
+      try { await stop(server) } finally { rmSync(work, {recursive: true, force: true}) }
+    }
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1 })
