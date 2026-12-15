@@ -14,12 +14,12 @@ last available slot.
    declared length and decoded size. A body that arrives in one chunk can
    be parsed in place after the stream ends. Larger bodies are assembled
    within the 512 KiB limit.
-2. **Validate the full request.** For a dense array of quoted, hyphenated
-   UUIDs, Nomarch parses the surrounding JSON with Serde and confirms that
-   the selected brackets belong to `events`. It then decodes the UUIDs
-   directly from bytes, using SIMD where supported. Other layouts, escaped
-   strings and errors go through the general decoder. A bad final UUID
-   prevents the entire batch from entering the queue.
+2. **Validate the full request.** For a large array of quoted, hyphenated
+   UUIDs, Nomarch asks Serde to check the surrounding JSON and confirm
+   which brackets belong to `events`. It decodes UUIDs directly from
+   bytes, using SIMD where supported. [Indented arrays and metadata](benchmarks/request-layouts/README.md)
+   can use the same path. Small requests, escaped UUIDs and errors go
+   through the general decoder. A bad final UUID rejects the entire batch.
 3. [Look up the route](../src/main.rs). A shared table maps the pipeline
    and service names to a sender and one bit. No worker needs to copy the
    configuration per request.

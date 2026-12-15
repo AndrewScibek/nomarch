@@ -34,6 +34,10 @@ request can contain many check-ins. The chart compares medians from
 different parts of the work. Server CPU includes processing and expiry.
 Acceptance rate ends at the final HTTP response in each burst.
 
+A [separate comparison of JSON layouts](benchmarks/request-layouts/README.md)
+tests two later Nomarch builds. Indented batches of 5,000 IDs used 11%
+less CPU with the newer decoder. Compact JSON results varied by run order.
+
 ## Reporting completions
 
 Each trial sent 100,000 distinct UUIDs to two required services. Each
