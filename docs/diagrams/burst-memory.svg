@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="398" viewBox="0 0 920 398" role="img" aria-labelledby="title desc">
+  <title id="title">Resident memory after each million-ID burst</title>
+  <desc id="desc">One process handles three bursts in succession. With default glibc settings the median after each burst is 33.45, 8.41 and 9.86 MiB. With the trim threshold set to 128 KiB it is 5.92, 6.29 and 6.76 MiB. These measurements exclude the higher live peaks.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#17334d}
+    .head{font-size:19px;font-weight:650}
+    .number{font-size:16px;font-weight:600}
+    .note{font-size:15px;fill:#445b70}
+    .stock{fill:#315f98}
+    .fixed{fill:#087967}
+  </style>
+  <rect width="920" height="398" rx="14" fill="#f4f7fb"/>
+  <text x="22" y="36" class="head">After expiry · median process RSS</text>
+  <rect x="482" y="21" width="16" height="16" rx="3" class="stock"/>
+  <text x="506" y="35">Default glibc</text>
+  <rect x="662" y="21" width="16" height="16" rx="3" class="fixed"/>
+  <text x="686" y="35">Fixed at 128 KiB</text>
+  <rect x="12" y="82" width="896" height="256" fill="white" rx="9"/>
+  <g text-anchor="middle">
+    <text x="146" y="70" class="note">0</text>
+    <text x="326" y="70" class="note">10 MiB</text>
+    <text x="506" y="70" class="note">20 MiB</text>
+    <text x="686" y="70" class="note">30 MiB</text>
+    <text x="866" y="70" class="note">40 MiB</text>
+  </g>
+  <path d="M146 82v256" stroke="#7b90a6"/>
+  <path d="M326 82v256M506 82v256M686 82v256M866 82v256" stroke="#c1ccda" stroke-dasharray="5 4"/>
+  <path d="M30 170H887M30 250H887" stroke="#e3ebf1"/>
+  <g text-anchor="end">
+    <text x="124" y="136">Burst 1</text>
+    <text x="124" y="216">Burst 2</text>
+    <text x="124" y="296">Burst 3</text>
+  </g>
+  <g class="stock">
+    <rect x="146" y="102" width="602.05" height="23" rx="3"/>
+    <rect x="146" y="182" width="151.38" height="23" rx="3"/>
+    <rect x="146" y="262" width="177.47" height="23" rx="3"/>
+  </g>
+  <g class="fixed">
+    <rect x="146" y="134" width="106.49" height="23" rx="3"/>
+    <rect x="146" y="214" width="113.13" height="23" rx="3"/>
+    <rect x="146" y="294" width="121.75" height="23" rx="3"/>
+  </g>
+  <text x="758" y="120" class="number">33.45</text>
+  <text x="262" y="152" class="number">5.92</text>
+  <text x="307" y="200" class="number">8.41</text>
+  <text x="269" y="232" class="number">6.29</text>
+  <text x="333" y="280" class="number">9.86</text>
+  <text x="278" y="312" class="number">6.76</text>
+  <text x="22" y="374" class="note">Six processes per setting · three bursts per process · one million missing IDs per burst · glibc 2.39</text>
+</svg>

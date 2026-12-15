@@ -2,6 +2,9 @@
 
 [Results and limitations](../performance.md) · [Runner](../../scripts/compare.py) · [Build script](../../scripts/build-comparison.sh)
 
+For a comparison of allocator settings on one release, see the separate
+[glibc experiment](glibc/README.md) and its per-burst readings.
+
 The main comparison contains 208 individual process trials across seven
 workloads. Each CSV ends with one summary row per build. The first six
 workloads below used eight fresh processes per build. The last used four.

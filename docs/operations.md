@@ -118,6 +118,8 @@ expiry groups, report buffers, in-flight HTTP bodies, metadata, and the
 **64 queued batches per pipeline**. A 512 KiB request can expand into many
 allocations. Measure RSS under a representative mix of sizes and deadlines.
 An allocator may retain memory for the next burst after all IDs expire.
+The [capacity guide](capacity.md) works through a signup import, a CI
+matrix and a Kubernetes rollout, with a repeated-burst memory test.
 
 - At capacity, updates for known IDs still fit. A mixed batch that would
   introduce too many distinct IDs is rejected in full.

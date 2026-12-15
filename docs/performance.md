@@ -116,7 +116,9 @@ The optimized build held 67% less resident memory after draining than the
 intermediate build. Its acceptance rate was 8.1% lower and its p95 was
 34.4% higher in the same comparison.
 RSS can stay elevated after records expire because the allocator retains
-pages for reuse.
+pages for reuse. A [separate allocator comparison](capacity.md#why-one-burst-can-be-misleading)
+tracks three million-ID bursts in the same process, including the CPU
+cost of returning memory sooner.
 
 ## Why the verifier checks IDs
 

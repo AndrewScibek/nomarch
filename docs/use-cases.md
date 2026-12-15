@@ -313,6 +313,10 @@ minutes, about 6,000 IDs stay live even if most complete in seconds.
 Longer windows also delay reports. Include queueing and retries when
 choosing the deadline.
 
+For a signup import that arrives on top of steady traffic, see
+[Size Nomarch for bursts](capacity.md). It covers which batches fit
+and which memory readings to check before setting a container limit.
+
 Check the [metrics](operations.md#metrics) for rejected batches and
 suppressed expiries alongside missing IDs. A restart discards live windows.
 Keep durable records in your application for replay and reconciliation.
