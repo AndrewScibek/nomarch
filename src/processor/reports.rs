@@ -35,7 +35,10 @@ impl<'a, W: Write> Reports<'a, W> {
             required: pipeline.required_services_mask(),
             missing: Vec::new(),
             sink,
-            bytes: Vec::new(),
+            // Reserve before growing the window. A long-lived allocation at
+            // the top of the heap during the first loss burst can pin freed
+            // pages below it. Allow room for one typical line past CHUNK.
+            bytes: Vec::with_capacity(CHUNK + 256),
             second: None,
             prefix: Vec::new(),
             suffixes: Default::default(),
