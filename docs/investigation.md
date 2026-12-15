@@ -15,7 +15,9 @@ UUID that needs investigation.
 | Starting point | First check | What it tells you |
 | --- | --- | --- |
 | An alert for incomplete IDs | In Grafana, select one job, one instance and the affected pipeline. Compare the time of the spike with queue depth and rejections. | Whether the server was rejecting requests while the work was in flight. |
+| A CI job log | Save a [Stats snapshot](../stats/README.md#keep-a-deployment-snapshot) with the chosen pipeline and time range. | Whether there was observed traffic, a gap or a refusal during the rollout. |
 | A recent burst of losses | In Nomarch UI, open **Overview → Incomplete IDs**. Select a bar, then choose the missing service. | Which observed IDs expired in that interval without that check-in. |
+| HTTP 503 with `pipeline event limit reached` | In [**Pipelines → Capacity**](../ui/docs/operations.md#compare-id-capacity), select the **ID refusals** count, then press Enter. | Which interval saw the last ID-limit refusal, even if slots have since reopened. |
 | A specific release attempt | With UUID lookup enabled, search the primary log for its UUID. | Which [release stages](release-path.md) logged completion or expiry for that attempt. |
 | An empty report list | Check the scrape, log source, startup window and time range. Search the original server logs. | Whether any evidence is available to the dashboard. |
 
@@ -73,6 +75,33 @@ numbers. Prometheus estimates rates across its scrape intervals.
 Nomarch UI uses counter changes between valid adjacent samples.
 A few requests can therefore fall into different intervals.
 
+### Why can one dashboard show a refusal and another show zero?
+
+Check the job, instance and pipeline first. Then match the **time
+basis**. Grafana's [pipeline snapshot](grafana.md#why-can-an-empty-queue-reject-a-rollout)
+reads the latest counter. The UI chart counts changes observed in
+its current range. In **Pipelines → Event counts**, choose
+[**Compare totals**](../ui/docs/operations.md#compare-totals)
+to see both on the same sample.
+
+We started the UI after three pipelines each completed four IDs. A
+fifth rollout had already hit its ID limit. The next two tenant signups
+finished after the UI connected. For all pipelines together, the UI
+had two seconds of observations in its five-minute range.
+
+| What we checked | Observed in range | Since server start |
+| --- | ---: | ---: |
+| Check-ins | 8 | 49 |
+| Completed IDs | 2 | 14 |
+| Processed batches | 4 | 15 |
+| Batches refused at the ID limit | 0 | 1 |
+
+Filtering to `k8s-rollout` showed zero recent check-ins and thirteen
+since start. Four IDs reached all three services and one service
+retried a known ID. The refused batch added no check-ins. To time the
+refusal, use Prometheus samples that cover that earlier period or
+the sender's HTTP log. The startup counter alone cannot timestamp it.
+
 ## A gap in the chart
 
 Suppose the ticket team sees no check-ins on part of the chart even
@@ -99,7 +128,9 @@ missed poll and a counter that decreased warrant different checks.
   and may have a good sample.
 - If one pipeline disappeared or its counters reset, select a healthy
   pipeline. It can still have a valid rate for that interval even when
-  the combined chart skips it.
+  the combined chart skips it. A [worked counter reset](../ui/docs/intervals.md#why-checking-the-middle-matters)
+  shows how a drop to zero and a quick recovery can disappear when
+  you compare only the first and last readings.
 - If you need to know whether a particular ticket exists, use the
   worker's durable record. The report file has its own timestamps and
   can include an expiry during a gap in the metrics.

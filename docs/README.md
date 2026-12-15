@@ -30,6 +30,8 @@ and [connect an existing client](operations.md#http-api).
 
 ## Guides
 
+- [Read a snapshot in the terminal](../stats/README.md). Follow a GitHub
+  Actions retry and save the rollout counters as JSON in a CI job.
 - [Connect your own workers](use-cases.md#connect-your-own-workers) with a
   small Python client and the [HTTP API](operations.md#http-api).
 - [Follow a release from GitHub Actions to Kubernetes](release-path.md).
@@ -43,10 +45,13 @@ and [connect an existing client](operations.md#http-api).
   misleading losses for one signup, then group each batch by UUID.
 - [Operate Nomarch](operations.md) and choose deadlines, size the live
   window, handle rejected batches and monitor [Prometheus metrics](operations.md#metrics).
+- [Choose which IDs reach stdout](log-output.md). Follow two CI attempts
+  and see why a successful run can appear even with completion logs off.
 - [Size for bursts](capacity.md) by counting new signups, workflow runs
   and rollouts. Compare live memory with what remains after expiry.
 - [Import a Grafana dashboard](grafana.md) and watch a SaaS signup, a
   GitHub Actions run and a Kubernetes rollout miss different steps.
+  See [why an empty queue can reject a rollout](grafana.md#why-can-an-empty-queue-reject-a-rollout).
 - [Find the delivery behind a spike](investigation.md). Use the
   [Nomarch UI](../ui/README.md) to connect a missing ticket to a specific alert UUID and
   [explain gaps in a chart](investigation.md#a-gap-in-the-chart).

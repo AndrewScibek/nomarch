@@ -38,11 +38,11 @@ completions **and** 0.1 cores. A fresh process start time still breaks
 the interval. If the upstream drops the process metrics, those values
 become unavailable.
 
-- The [collector](../nomarch.go) checks every health response and keeps
+- The [collector](https://github.com/AndrewScibek/nomarch/blob/f0749c19a0534f3456684f4bfd1fa4601819b3d1/ui/nomarch.go) checks every health response and keeps
   the version and timestamp for the current poll. The limits are 64 KiB
   for health and 8 MiB for metrics. A short read with an error fails the
   poll even if the preceding bytes could form a valid scrape.
-- The [cache](../scrape_cache.go) remembers one validated block of
+- The [cache](https://github.com/AndrewScibek/nomarch/blob/f0749c19a0534f3456684f4bfd1fa4601819b3d1/ui/scrape_cache.go) remembers one validated block of
   `nomarch_` lines per upstream. It compares every byte, including labels,
   histogram buckets and settings. A different value, new pipeline,
   rearranged group or unexpected suffix takes the full decoder.
@@ -56,14 +56,14 @@ become unavailable.
   [history](intervals.md) use additional memory. Once a reading enters
   history, its pipeline data stays immutable.
 
-The [tests](../scrape_cache_test.go) compare changes and failures with
+The [tests](https://github.com/AndrewScibek/nomarch/blob/f0749c19a0534f3456684f4bfd1fa4601819b3d1/ui/scrape_cache_test.go) compare changes and failures with
 the full decoder. They cover concurrent reads, short chunks, read errors,
 size limits, restarts, missing process statistics and a return to valid
 data after a failed poll.
 
 ## Measured costs
 
-The [benchmark](../scrape_bench_test.go) rotates ten in-memory HTTP
+The [benchmark](https://github.com/AndrewScibek/nomarch/blob/f0749c19a0534f3456684f4bfd1fa4601819b3d1/ui/scrape_bench_test.go) rotates ten in-memory HTTP
 responses. The process CPU value changes every time. The tracked ID
 count of the final pipeline either stays fixed, changes every fifth
 read or changes every read. The latter path forces a full decode even

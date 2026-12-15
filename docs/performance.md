@@ -34,6 +34,10 @@ request can contain many check-ins. The chart compares medians from
 different parts of the work. Server CPU includes processing and expiry.
 Acceptance rate ends at the final HTTP response in each burst.
 
+A [separate comparison of JSON layouts](benchmarks/request-layouts/README.md)
+tests two later Nomarch builds. Indented batches of 5,000 IDs used 11%
+less CPU with the newer decoder. Compact JSON results varied by run order.
+
 ## Reporting completions
 
 Each trial sent 100,000 distinct UUIDs to two required services. Each
@@ -93,6 +97,17 @@ RSS than upstream. The earlier build already named the missing
 services, but spent more CPU on this workload than upstream. Batching
 reports cut the process-wide write count from 100,040 on `83d0e54` to
 318 while preserving all 100,000 individual loss lines.
+
+### When the missing workers vary
+
+The previous loss test repeats a single service mask. A real incident
+can affect different workers on each UUID. In a
+[separate comparison of report writers](benchmarks/reporting/README.md)
+with 511 different missing combinations, the revised writer used
+33.5% less CPU per check-in in the median pair. Uniform completion
+reports used 11.9% more in the same campaign. The results depend on
+the pattern of check-ins. See the per-workload data and same-binary
+controls before extrapolating these changes to your traffic.
 
 ## Memory across repeated bursts
 

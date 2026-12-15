@@ -2,10 +2,19 @@
 
 [Results and limitations](../performance.md) · [Runner](../../scripts/compare.py) · [Build script](../../scripts/build-comparison.sh)
 
-For a comparison of allocator settings on one release, see the separate
-[glibc experiment](glibc/README.md) and its per-burst readings.
-For different ways to send the same webhook traffic, see the
-[batching experiment](../batching.md) and its [raw trials](webhook-batches/trials.csv).
+Choose the measurement that matches the decision you need to make.
+
+| Question | What to compare |
+| --- | --- |
+| How long should a webhook sender hold a batch? | [Batch size and flush delay](../batching.md) for a steady stream and a backlog, plus the [raw trials](webhook-batches/trials.csv) |
+| Does JSON layout matter? | [Compact, spaced and indented requests](request-layouts/README.md) with metadata before or after the IDs |
+| Which log lines can I turn off? | [Four logging policies](log-output/README.md) on the same binary, including their effect on bytes sent to stdout |
+| Where does the cost of logging a tagged batch come from? | [Formatting UUIDs in isolation and over HTTP](metadata/README.md), including a second run with shuffled requests |
+| What if a different worker misses each job? | [Report writer costs](reporting/README.md) and a [follow-up](reporting/follow-up/README.md) that separates tracking from expiry |
+| Why is the server still using memory after a burst? | [Live IDs, capacity and resident memory](../capacity.md) and the [glibc experiment](glibc/README.md) |
+| How much work does the dashboard do when nothing changes? | [Polling a quiet or busy server](../../ui/docs/collector.md) and [drawing the results in a browser](../../ui/docs/performance.md) |
+
+## Original server comparison
 
 The main comparison contains 208 individual process trials across seven
 workloads. Each CSV ends with one summary row per build. The first six

@@ -3,7 +3,8 @@
 A local, read-only dashboard for [Nomarch](../README.md).
 Start with the check-in rate, find a pipeline with incomplete events, then
 open a loss report to see its UUID and the missing workers. One collector
-serves every open browser tab.
+serves every open browser tab. [Nomarch Stats](../stats/README.md)
+reads the same pipeline counters for a terminal or CI job.
 
 ![The generated demo shows check-in rates, recent losses and eight pipelines sorted by incomplete events.](docs/overview.png)
 

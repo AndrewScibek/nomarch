@@ -28,12 +28,15 @@ from the repository root.
 make demo
 ```
 
-The demo builds the server and [dashboard](ui/README.md), sends real
-check-ins for eight applications on loopback and prints a local URL.
+The demo builds the server, [dashboard](ui/README.md) and
+[Stats](stats/README.md). It sends real check-ins for eight applications
+on loopback and prints a local URL.
 Open **Loss reports**, select `tenant-onboarding` and find the signup
-that missed `owner-access`. Press Ctrl+C in the terminal to stop both
-processes. The [walkthrough](ui/docs/walkthrough.md) includes the
-individual commands. You can also [try the UI on its own](ui/README.md#try-it-without-a-server).
+that missed `owner-access`. The terminal also prints a Stats command for
+[reading the counts in another shell](stats/README.md#try-a-failed-workflow).
+Press Ctrl+C in the first terminal to stop the server and dashboard.
+The [walkthrough](ui/docs/walkthrough.md) includes the individual
+commands. You can also [try the UI on its own](ui/README.md#try-it-without-a-server).
 
 ## Run the server
 
@@ -126,6 +129,8 @@ deadlines and the speed of your log destination all affect the result.
   and GitHub Actions template.
 - [Configure and operate Nomarch](docs/operations.md) covers deadlines,
   optional services, memory limits, retry handling and PromQL.
+- [Choose what to log](docs/log-output.md) shows which UUIDs you can
+  see during a failed CI run and how to verify the running settings.
 - [Monitor Nomarch in Grafana](docs/grafana.md) explains how to import
   the dashboard, configure Prometheus and generate sample traffic.
 - [Find the delivery behind a spike](docs/investigation.md) follows a
@@ -145,11 +150,11 @@ deadlines and the speed of your log destination all affect the result.
 | [ui](ui/README.md) | Read-only Go dashboard | `make dashboard` |
 | [examples](examples/README.md) | Senders, scenarios and monitoring files | `make smoke` |
 | [bench](bench/README.md) | Goose load generator and Linux measurement scripts | `make bench` |
-| [stats](stats/README.md) | Original Go starter, retained for reference | `cd stats && go test ./...` |
+| [stats](stats/README.md) | Terminal and JSON dashboard snapshots | `make stats` |
 | [docs](docs/README.md) | Application guides, diagrams and measured results | [Browse the guides](docs/README.md) |
 
-`make build` builds the server and UI. `make test` runs the Rust, Go
+`make build` builds the server, UI and Stats. `make test` runs the Rust, Go
 and Python test suites. `make smoke` checks eight scenarios against
-both binaries and exits. All three commands run from the repository
-root. Rust and Go components keep their own dependency files so a
+the server and dashboard, then exits. Run all three commands from the
+repository root. Each component has its own dependency files, so a
 server-only build still needs just Cargo.

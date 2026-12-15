@@ -14,15 +14,16 @@ last available slot.
    declared length and decoded size. A body that arrives in one chunk can
    be parsed in place after the stream ends. Larger bodies are assembled
    within the 512 KiB limit.
-2. **Validate the full request.** For a dense array of quoted, hyphenated
-   UUIDs, Nomarch parses the surrounding JSON with Serde and confirms that
-   the selected brackets belong to `events`. It then decodes the UUIDs
-   directly from bytes, using SIMD where supported. Other layouts, escaped
-   strings and errors go through the general decoder. A bad final UUID
-   prevents the entire batch from entering the queue.
+2. **Validate the full request.** For a large array of quoted, hyphenated
+   UUIDs, Nomarch asks Serde to check the surrounding JSON and confirm
+   which brackets belong to `events`. It decodes UUIDs directly from
+   bytes, using SIMD where supported. [Indented arrays and metadata](benchmarks/request-layouts/README.md)
+   can use the same path. Small requests, escaped UUIDs and errors go
+   through the general decoder. A bad final UUID rejects the entire batch.
 3. [Look up the route](../src/main.rs). A shared table maps the pipeline
    and service names to a sender and one bit. No worker needs to copy the
-   configuration per request.
+   configuration per request. If `log_metadata` is off, the worker
+   discards the validated `meta` map before queueing the batch.
 4. **Enqueue or reject.** A nonblocking send keeps a backed-up pipeline
    from tying up an HTTP worker. Uncapped pipelines can acknowledge here.
    A capped pipeline replies asynchronously after its processor checks
@@ -100,18 +101,43 @@ missing services still has to write a report for every reportable loss.
 ## What reaches stdout and Prometheus
 
 The [report writer](../src/processor/reports.rs) caches a timestamp prefix
-and the text for recently seen service masks. It checks the full mask
-before reuse. The processor formats reports in its own buffer and writes
+and seven recent report endings. Each pipeline has its own cache. The
+mask modulo seven selects a slot. The full mask determines whether that
+slot can be reused.
+
+- A matching mask reuses the entire ending.
+- If only optional bits changed, the missing required workers are the
+  same. The writer replaces just the 32 binary digits in the cached line.
+- If the missing set changed, it walks the missing bits from lowest to
+  highest and appends the corresponding names in configuration order.
+  The writer quotes each service name once when the pipeline starts.
+
+For example, `0011` and `1011` both lack the owner grant in the
+[signup example](use-cases.md#tenant-onboarding). They use separate
+cache slots. With eight optional workers there can be 256 different
+masks for the same missing grant, so collisions are frequent. See
+[measurements for both patterns](benchmarks/reporting/README.md).
+
+The processor formats reports in its own buffer and writes
 roughly 64 KiB at a time, flushing the remainder after a batch or expiry.
 A single completion need not wait for another request. Lines in a chunk
 share its timestamp, so the timestamps are unsuitable for measuring
 individual processing latency.
 
-`log_completions: false` skips success formatting and writes. Tracking,
-loss reports, summaries and metrics still work. Slow output can block that
-processor and create queue pressure. The [metrics endpoint](../src/metrics.rs)
+`log_completions: false` skips success formatting and writes. The
+[separate metadata setting](log-output.md) controls a batch line that
+can contain thousands of IDs. It runs after admission and before the
+processor updates the tracker. Either setting leaves loss reports,
+summaries and metrics intact.
+
+Slow output can block that processor and create queue pressure.
+The [metrics endpoint](../src/metrics.rs)
 publishes counters and the processing histogram in batches to keep shared
 counter updates out of the per-ID loop.
+
+A separate [metadata experiment](benchmarks/metadata/README.md)
+compares formatting the UUID list one ID at a time and in groups. It
+shows why a faster formatter can have mixed results for a whole server.
 
 ## Check the invariants
 
