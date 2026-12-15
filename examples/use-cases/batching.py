@@ -146,7 +146,7 @@ def main():
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     binary = parser.parse_args().binary.resolve()
     if not binary.is_file():
-        parser.error(f"missing {binary}, build ../nomarch with 'cargo build --release --locked' or pass --binary")
+        parser.error(f"missing {binary}, build the server at the repository root with 'cargo build --release --locked' or pass --binary")
     try:
         with tempfile.TemporaryDirectory() as work:
             run(binary, Path(work))

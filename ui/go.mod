@@ -1,4 +1,4 @@
-module github.com/AndrewScibek/nomarch-ui
+module github.com/AndrewScibek/nomarch/ui
 
 go 1.23.0
 

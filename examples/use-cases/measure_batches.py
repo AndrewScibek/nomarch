@@ -130,7 +130,7 @@ def main():
     args = parser.parse_args()
     args.binary = args.binary.resolve()
     if not args.binary.is_file():
-        parser.error("build ../nomarch with 'cargo build --release --locked' or pass --binary")
+        parser.error("build the server at the repository root with 'cargo build --release --locked' or pass --binary")
     if not sys.platform.startswith("linux"):
         parser.error("measuring server CPU requires Linux")
     if args.trials < 1:

@@ -95,10 +95,10 @@ def run(work, server, ui, examples, keep_open):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--nomarch", type=Path, default=ROOT.parent / "nomarch",
-                        help="path to the Nomarch server checkout")
-    parser.add_argument("--examples", type=Path, default=ROOT.parent / "nomarch-examples",
-                        help="path to the private nomarch-examples checkout")
+    parser.add_argument("--nomarch", type=Path, default=ROOT.parent,
+                        help="repository root containing target/release/nomarch")
+    parser.add_argument("--examples", type=Path, default=ROOT.parent,
+                        help="repository root containing examples/use-cases")
     parser.add_argument("--keep-open", action="store_true", help="inspect the verified dashboard until Ctrl+C")
     args = parser.parse_args()
     source = args.nomarch.resolve()

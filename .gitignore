@@ -2,3 +2,7 @@
 /config.json
 *.swp
 *.swo
+__pycache__/
+*.py[cod]
+*.log
+/.venv/

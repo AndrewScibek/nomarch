@@ -130,7 +130,7 @@ def main():
         parser.error("--monitor-seconds must be nonnegative")
     binary = args.binary.resolve()
     if not binary.is_file():
-        parser.error(f"missing {binary}, build ../nomarch or pass --binary")
+        parser.error(f"missing {binary}, build the server at the repository root or pass --binary")
     try:
         with tempfile.TemporaryDirectory() as folder:
             run(binary, Path(folder), args.monitor_seconds)

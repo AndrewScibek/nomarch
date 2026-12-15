@@ -1,6 +1,3 @@
-__pycache__/
-*.py[cod]
-*.log
 /server/
 /trials.csv
 /.venv/

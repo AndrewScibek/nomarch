@@ -265,10 +265,10 @@ def run(directory, args, config):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--nomarch", type=Path, default=ROOT.parent / "nomarch",
-                        help="path to the Nomarch server checkout")
-    parser.add_argument("--examples", type=Path, default=ROOT.parent / "nomarch-examples",
-                        help="path to the private nomarch-examples checkout")
+    parser.add_argument("--nomarch", type=Path, default=ROOT.parent,
+                        help="repository root containing target/release/nomarch")
+    parser.add_argument("--examples", type=Path, default=ROOT.parent,
+                        help="repository root containing examples/use-cases")
     parser.add_argument("--keep-open", action="store_true", help="leave the verified dashboard open until Ctrl+C")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--capacity", action="store_true",
@@ -293,15 +293,15 @@ def main():
         try:
             import capacity
         except ModuleNotFoundError:
-            parser.error("missing capacity.py, update the private examples checkout")
+            parser.error("missing capacity.py under examples/use-cases")
         config = capacity.configuration(60)
     elif args.batches:
         try:
             import batching
         except ModuleNotFoundError:
-            parser.error("missing batching.py, update the private examples checkout")
+            parser.error("missing batching.py under examples/use-cases")
         if not hasattr(batching, "send_example"):
-            parser.error("update the private examples checkout for --batches")
+            parser.error("the selected batching.py lacks send_example")
         config = batching.configuration(WINDOW)
     else:
         config = json.loads((examples / "config.json").read_text())

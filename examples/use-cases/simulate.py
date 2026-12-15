@@ -16,7 +16,7 @@ from report import report
 
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_BINARY = HERE.parents[2] / "nomarch/target/release/nomarch"
+DEFAULT_BINARY = HERE.parents[1] / "target/release/nomarch"
 WINDOW = 2
 SCRAPE_SECONDS = 15
 
@@ -158,7 +158,7 @@ def main():
         config["pipelines"] = [p for p in config["pipelines"] if p["name"] in args.pipelines]
     binary = args.binary.resolve()
     if not binary.is_file():
-        parser.error(f"missing {binary}, build ../nomarch with 'cargo build --release --locked' or pass --binary")
+        parser.error(f"missing {binary}, build the server at the repository root with 'cargo build --release --locked' or pass --binary")
     try:
         with tempfile.TemporaryDirectory() as work:
             run(binary, config, Path(work), args.monitor_seconds)
