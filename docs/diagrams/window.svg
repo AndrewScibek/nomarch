@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="348" viewBox="0 0 900 348" role="img" aria-labelledby="title desc">
-  <title id="title">When Nomarch reports each order</title>
-  <desc id="desc">Both IDs start a four-second window at checkout. A completes at two seconds and stays tracked, so its retry at three seconds is ignored. B receives no receipts check-in and is reported at the next expiry check. Both slots are released at expiry.</desc>
+  <title id="title">When Nomarch reports each duck</title>
+  <desc id="desc">Both IDs start a four-second window at the pond. A completes at two seconds and stays tracked, so its retry at three seconds is ignored. B receives no finish check-in and is reported at the next expiry check. Both slots are released at expiry.</desc>
   <style>
     text{font:17px system-ui,sans-serif;fill:#253f58;text-anchor:middle}
     .head{font-size:20px;font-weight:650;fill:#162c43}
@@ -12,7 +12,7 @@
   <rect width="900" height="348" rx="14" fill="#f4f7fb"/>
   <rect x="15" y="69" width="870" height="110" rx="10" fill="#fff"/>
   <rect x="15" y="191" width="870" height="110" rx="10" fill="#fff"/>
-  <text class="head" x="55" y="44">Order</text>
+  <text class="head" x="55" y="44">Duck</text>
   <g class="time">
     <text class="time" x="168" y="43">0 s</text>
     <text class="time" x="323" y="43">1 s</text>
@@ -27,8 +27,8 @@
     <path d="M633 53v28m0 86v60"/>
     <path d="M788 53v28m0 86v36"/>
   </g>
-  <circle cx="55" cy="123" r="20" fill="#d1f3e5"/><text class="a head" x="55" y="130">A</text>
-  <circle cx="55" cy="245" r="20" fill="#ffe5c6"/><text class="b head" x="55" y="252">B</text>
+  <circle cx="55" cy="123" r="25" fill="#d1f3e5"/><text class="a head" x="55" y="130">Ada</text>
+  <circle cx="55" cy="245" r="25" fill="#ffe5c6"/><text class="b head" x="55" y="252">Bo</text>
   <g fill="none" stroke-width="4" stroke-linecap="round">
     <path d="M168 123H478M168 245H788" stroke="#356ca7"/>
     <path d="M478 123H788" stroke="#0b785d" stroke-dasharray="6 7"/>
@@ -37,18 +37,18 @@
     <circle cx="168" cy="123" r="9"/><circle cx="323" cy="123" r="9"/>
     <circle cx="168" cy="245" r="9"/><circle cx="323" cy="245" r="9"/>
   </g>
-  <text x="168" y="103">Checkout</text><text x="323" y="103">Ledger</text>
-  <text x="168" y="225">Checkout</text><text x="323" y="225">Ledger</text>
+  <text x="168" y="103">Pond</text><text x="323" y="103">Bridge</text>
+  <text x="168" y="225">Pond</text><text x="323" y="225">Bridge</text>
   <circle cx="478" cy="123" r="11" fill="#0b785d"/>
   <path d="M472 123l4 4 8-9" stroke="#fff" stroke-width="2.5" fill="none"/>
-  <text x="478" y="103">Receipts</text><text class="a" x="478" y="158">Complete</text>
+  <text x="478" y="103">Finish</text><text class="a" x="478" y="158">Complete</text>
   <circle cx="633" cy="123" r="8" fill="#fff" stroke="#0b785d" stroke-width="3"/>
-  <text x="633" y="103">Receipt retry</text><text x="633" y="158">No new report</text>
+  <text x="633" y="103">Finish retry</text><text x="633" y="158">No new report</text>
   <path d="M788 111v24" stroke="#0b785d" stroke-width="4"/>
   <text x="788" y="103">Expiry</text><text x="788" y="158">Release ID</text>
   <path d="M788 232l13 13-13 13-13-13Z" fill="#ae4a0a"/>
   <text class="b" x="788" y="225">Expiry</text>
-  <text class="b" x="788" y="281">Missing receipts</text>
-  <text x="503" y="281">Still waiting for receipts</text>
+  <text class="b" x="788" y="281">Missing finish</text>
+  <text x="503" y="281">Still waiting at the finish line</text>
   <text class="time" x="450" y="331">Time since first check-in</text>
 </svg>

@@ -5,24 +5,26 @@ pipeline. Each service sends the UUIDs it processed to one HTTP endpoint.
 Nomarch reports a completion as soon as every required service has checked
 in. At the deadline, it lists the missing services for each incomplete ID.
 
-Suppose checkout, ledger and receipts each report two orders. The totals
-agree. But receipts handled A twice and never reported B.
+**Who finished the rubber duck race?** Ada and Bo splash into the pond
+and float under the bridge. The finish sensor blinks twice. Both blinks
+were Ada.
 
-![Checkout and ledger report A and B. Receipts reports A twice. Nomarch completes A once and flags B for missing receipts.](docs/diagrams/orders.svg)
+![The pond and bridge see Ada and Bo. The finish sensor sees Ada twice. Nomarch reports one finish and flags Bo as missing at the finish line.](docs/diagrams/duck-race.svg)
 
-A UUID gives you a starting point for investigating a stuck order, a missing
-warehouse update or a document that never reached the search index. A missing
-check-in can point to either a failed worker or a failure to report its work.
+All three sensors counted two ducks. Only Ada crossed the finish line.
+Nomarch matches the UUID on each duck to its sightings, so you know to
+look for Bo. The same check can find a delayed job or a file that never
+reached its destination.
 
 ## See it happen
 
 Use a recent stable Rust toolchain. From the repository root, build the
-server and start it with the [four-second demo configuration](examples/orders/config.json).
+server and start it with the [four-second demo configuration](examples/duck-race/config.json).
 Nomarch reads `config.json` from its working directory.
 
 ```sh
 cargo build --release --locked
-cd examples/orders
+cd examples/duck-race
 NOMARCH_BIND=127.0.0.1:18080 ../../target/release/nomarch
 ```
 
@@ -30,7 +32,7 @@ In a second terminal at the repository root, run the example with `curl`
 and a POSIX shell.
 
 ```sh
-./examples/orders/send.sh
+./examples/duck-race/send.sh
 ```
 
 The script waits for startup suppression to end, sends the six check-ins
@@ -40,23 +42,23 @@ one reported loss and no IDs left in the window. The server prints these
 two event lines, shown here without timestamps or log prefixes.
 
 ```text
-event id 550e8400-e29b-41d4-a716-44665544000a completed pipeline "orders" : 0b00000000000000000000000000000111
-event id 550e8400-e29b-41d4-a716-44665544000b did not complete pipeline "orders" : 0b00000000000000000000000000000011 missing ["receipts"]
+event id 550e8400-e29b-41d4-a716-44665544000a completed pipeline "duck-race" : 0b00000000000000000000000000000111
+event id 550e8400-e29b-41d4-a716-44665544000b did not complete pipeline "duck-race" : 0b00000000000000000000000000000011 missing ["finish"]
 ```
 
-The last three bits represent receipts, ledger and checkout. The optional
-search service can be absent from either order. Use Ctrl+C to stop the demo.
+Ada's UUID ends in `a` and Bo's ends in `b`. Read the last three bits
+from right to left for the pond, bridge and finish. The photo checkpoint
+is optional. Use Ctrl+C to stop the demo.
 
 ## Connect a service
 
-Carry the same UUID through the pipeline. After a service finishes its work,
-post a batch for that service. For example, this checks a new order into the
-demo's checkout step.
+Carry the same UUID from step to step. Each sensor acts as a service and
+sends the IDs it saw. Try entering a third duck at the pond.
 
 ```sh
 curl -i http://127.0.0.1:18080/events \
   -H 'Content-Type: application/json' \
-  -d '{"pipeline":"orders","service":"checkout","events":["cc748091-2d3d-47e8-8d34-0729f9ae56ff"]}'
+  -d '{"pipeline":"duck-race","service":"pond","events":["cc748091-2d3d-47e8-8d34-0729f9ae56ff"]}'
 ```
 
 `200 {}` means Nomarch accepted the batch in memory. Every service can

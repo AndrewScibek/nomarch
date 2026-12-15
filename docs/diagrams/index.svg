@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="354" viewBox="0 0 900 354" role="img" aria-labelledby="title desc">
   <title id="title">Three records need only two expiry groups</title>
-  <desc id="desc">The checkout batch A, B, A creates positions zero and one. The ledger batch B, C sets another bit for B and appends C. The first two records expire at four seconds. C expires at five. The lookup table stores positions and compares full UUIDs in the records.</desc>
+  <desc id="desc">The pond batch A, B, A creates positions zero and one. The bridge batch B, C sets another bit for B and appends C. The first two records expire at four seconds. C expires at five. The lookup table stores positions and compares full UUIDs in the records.</desc>
   <style>
     text{font:18px system-ui,sans-serif;fill:#162c43;text-anchor:middle}
     .head{font-size:20px;font-weight:650}
@@ -49,5 +49,5 @@
   <text class="small" x="764" y="177">First seen at 0 s</text>
   <text class="head" x="764" y="265">1 ID at 5 s</text>
   <text class="small" x="764" y="290">First seen at 1 s</text>
-  <text class="small" x="450" y="335">B keeps its first deadline when the ledger checks in.</text>
+  <text class="small" x="450" y="335">B keeps its first deadline when the bridge reports it.</text>
 </svg>

@@ -4,16 +4,16 @@
 
 ## Choose what a check-in means
 
-Pick a UUID at the start of a business operation and pass it through every
-queue, retry and worker. Report it **after the local step succeeds**. For
-a ledger writer, that could mean after the transaction commits. Reporting
-on delivery to the worker would answer a different question.
+Give each duck a UUID and keep it for the whole race. A sensor should
+report a duck **after it passes the checkpoint**. For a worker that writes
+a file, use the same rule and check in after the write succeeds. Checking
+in when the job arrives would tell you only that the worker received it.
 
 For a fan-out, require each branch that every event must visit. Put mutually
 exclusive paths in separate pipelines or mark a branch optional. The
 `children` field documents relationships. Nomarch checks membership and
 accepts out-of-order arrivals. It cannot deduce which branch a specific
-order should have taken.
+event should have taken.
 
 ## Configure the process
 
@@ -23,7 +23,7 @@ all IPv4 interfaces. Use `127.0.0.1:8080` for a local run. The same listener
 serves health, events and metrics over HTTP. Restrict access to trusted
 callers. Provide authentication and TLS outside Nomarch if needed.
 
-The [orders example](../examples/orders/config.json) is a complete file.
+The [duck race](../examples/duck-race/config.json) is a complete file.
 The repository's [root config](../config.json) defines two independent
 pipelines with different deadlines. Choose the window for your workload
 before using either example with real traffic.
@@ -43,7 +43,7 @@ Service names can recur in other pipelines. Matching is case sensitive.
 
 ## Deadlines and retries
 
-![A completes at two seconds. A duplicate at three seconds produces no report. B still lacks receipts at its four-second deadline.](diagrams/window.svg)
+![Ada finishes at two seconds. Her duplicate sighting at three seconds produces no report. Bo still has no finish time after four seconds.](diagrams/window.svg)
 
 - The processor records the time it first sees an ID. Every ID in a batch
   shares an observation time. A client timestamp or a retry cannot move
@@ -75,8 +75,8 @@ also work. `events` must be a nonempty array of UUID strings.
 
 ```json
 {
-  "pipeline": "orders",
-  "service": "ledger",
+  "pipeline": "duck-race",
+  "service": "bridge",
   "events": [
     "550e8400-e29b-41d4-a716-44665544000a",
     "550e8400-e29b-41d4-a716-44665544000b"
@@ -159,7 +159,7 @@ therefore coexist with a low processing time. Watch
 1. Check `nomarch_events_incomplete_total` and the rejection counters for
    the affected pipeline. `nomarch_events_expired_total` counts **all**
    expired IDs, including successes.
-2. Find the UUID in stdout. `missing ["receipts"]` means no check-in for
+2. Find the UUID in stdout. `missing ["finish"]` means no check-in for
    that required service reached this window. Check its work queue, worker
    logs and check-in responses. A late report can start a new window.
 3. Check for a restart, a routing change, or a deadline shorter than normal

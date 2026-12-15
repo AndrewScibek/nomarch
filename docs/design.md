@@ -1,6 +1,6 @@
 # How Nomarch tracks an event
 
-[Try the orders demo](../README.md#see-it-happen) · [Operations](operations.md) · [Measurements](performance.md)
+[Try the duck race](../README.md#see-it-happen) · [Operations](operations.md) · [Measurements](performance.md)
 
 The work splits at a queue. HTTP workers decode and route batches. One
 processor per pipeline owns every live ID in that pipeline. Only that
@@ -30,10 +30,10 @@ last available slot.
 
 ## A record for each distinct UUID
 
-Take the [orders configuration](../examples/orders/config.json) after
-startup. Checkout sends `[A, B, A]` at time zero. One second later ledger
-sends `[B, C]`. A and B keep their original deadlines. Only C needs a new
-record in the second batch.
+In another [duck race](../examples/duck-race/config.json), the pond sensor
+reports `[A, B, A]` at time zero. One second later the bridge reports
+`[B, C]`. A and B keep their original deadlines. Only C needs a new record
+in the second batch.
 
 ![The hash index points to A, B and C in arrival order. A and B share an expiry group at four seconds. C expires at five.](diagrams/index.svg)
 
@@ -62,8 +62,8 @@ capacity, expiry groups and the rest of the server also use memory.
 ## Completion is a bit test
 
 The first service in the configuration owns the least significant bit.
-In the demo, checkout sets `0001`, ledger sets `0010`, receipts sets `0100`
-and optional search sets `1000`. The required mask is `0111`. Nomarch
+In the demo, the pond sets `0001`, the bridge sets `0010`, the finish sets `0100`
+and the optional photo sensor sets `1000`. The required mask is `0111`. Nomarch
 prints all 32 bits in the log.
 
 ```text
@@ -71,8 +71,8 @@ seen = seen | service_bit
 complete = (seen & required) == required
 ```
 
-The second checkout for A leaves its mask unchanged. The ledger update
-moves B from `0001` to `0011`. If receipts now reports B, its mask becomes
+A second pond sighting for A leaves its mask unchanged. The bridge update
+moves B from `0001` to `0011`. If the finish sensor now reports B, its mask becomes
 `0111` and the processor records a completion immediately. It retains that
 record and skips later updates to its mask until expiry. This both absorbs
 retries and prevents a late optional check-in from creating a false loss.
