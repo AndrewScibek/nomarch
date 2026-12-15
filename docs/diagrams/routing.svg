@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 428" width="920" height="428" role="img" aria-labelledby="title desc">
+  <title id="title">Keep a signup on one Nomarch instance</title>
+  <desc id="desc">Three observations for signup X reach instance zero and owner access reaches one. Both report X incomplete. When the workers agree on assignment, zero receives all observations for signups A and C, and one receives B and D. Each signup completes once.</desc>
+  <defs>
+    <marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3">
+      <path d="M0 0 6 3 0 6Z" fill="#526f89"/>
+    </marker>
+  </defs>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#17334d}
+    .heading{font-size:19px;font-weight:650}
+    .strong{font-weight:650}
+    .muted{font-size:15px;fill:#49647e}
+    .ok{fill:#006348}
+    .loss{fill:#93400d}
+    .card{fill:#fff;stroke:#bfcede;stroke-width:1.5}
+    .flow{fill:none;stroke:#526f89;stroke-width:2;marker-end:url(#arrow)}
+  </style>
+  <rect width="920" height="428" fill="#f4f7fb" rx="16"/>
+  <text x="28" y="36" class="heading">One signup split across two processes</text>
+  <text x="892" y="36" class="strong loss" text-anchor="end">Two loss reports</text>
+  <rect class="card" x="26" y="58" width="166" height="132" rx="11"/>
+  <g text-anchor="middle">
+    <text x="109" y="112" class="strong">Signup X</text>
+    <text x="109" y="141" class="muted">Four check-ins</text>
+    <path class="flow" d="M192 124H227V87H262"/>
+    <path class="flow" d="M227 124V161H262"/>
+    <rect class="card" x="268" y="58" width="300" height="58" rx="10"/>
+    <rect class="card" x="268" y="132" width="300" height="58" rx="10"/>
+    <text x="418" y="94">Workspace, schema, email</text>
+    <text x="418" y="168">Owner access</text>
+    <path class="flow" d="M568 87H625"/>
+    <path class="flow" d="M568 161H625"/>
+    <rect x="631" y="58" width="263" height="58" rx="10" fill="#fff0da"/>
+    <rect x="631" y="132" width="263" height="58" rx="10" fill="#fff0da"/>
+    <text x="762" y="94" class="strong loss">Instance 0 · X · 1011</text>
+    <text x="762" y="168" class="strong loss">Instance 1 · X · 0100</text>
+  </g>
+  <path d="M26 214H894" stroke="#c4d3df"/>
+  <text x="28" y="252" class="heading">Every worker routes by signup UUID</text>
+  <text x="892" y="252" class="strong ok" text-anchor="end">Four completions</text>
+  <g text-anchor="middle">
+    <rect class="card" x="26" y="274" width="166" height="132" rx="11"/>
+    <text x="109" y="330" class="strong">A, B, C, D</text>
+    <text x="109" y="358" class="muted">Four signups</text>
+    <path class="flow" d="M192 340H262"/>
+    <rect class="card" x="268" y="274" width="300" height="132" rx="11"/>
+    <text x="418" y="315" class="strong">Group each batch</text>
+    <text x="418" y="345">A, C to instance 0</text>
+    <text x="418" y="373">B, D to instance 1</text>
+    <path class="flow" d="M568 303H625"/>
+    <path class="flow" d="M568 377H625"/>
+    <rect x="631" y="274" width="263" height="58" rx="10" fill="#d8f5e9"/>
+    <rect x="631" y="348" width="263" height="58" rx="10" fill="#d8f5e9"/>
+    <text x="762" y="310" class="strong ok">Instance 0 · A, C · 1111</text>
+    <text x="762" y="384" class="strong ok">Instance 1 · B, D · 1111</text>
+  </g>
+</svg>

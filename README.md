@@ -78,7 +78,8 @@ the [response guide](docs/operations.md#responses) to decide whether to retry.
 - Keep a durable event store if you need replay or audit records. Nomarch
   keeps one live window in memory. A restart drops that state. An ID that
   never checks in anywhere is invisible.
-- Send all check-ins for a given pipeline and UUID to the same instance.
+- Send all check-ins for a given pipeline and UUID to the
+  [same instance](docs/routing.md), including retries from other workers.
   Protect the listener and logs. There is no built-in authentication.
 
 ## How much does tracking cost?

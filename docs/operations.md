@@ -41,6 +41,11 @@ The process validates the configuration before starting its workers.
 Restart to load changes. A restart begins a fresh window for every ID.
 Service names can recur in other pipelines. Matching is case sensitive.
 
+Each instance tracks its own UUIDs. If you run several instances, use
+[a stable destination for each attempt](routing.md#choose-a-routing-rule).
+The routing guide includes a two-process example and Kubernetes rollout
+considerations.
+
 ## Deadlines and retries
 
 ![Ada finishes at two seconds. Her duplicate sighting at three seconds produces no report. Bo still has no finish time after four seconds.](diagrams/window.svg)

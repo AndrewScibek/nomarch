@@ -87,7 +87,8 @@ per invocation and accepts several UUIDs for the same step. For sustained
 traffic, batch IDs asynchronously, reuse connections and monitor
 [rejections](operations.md#responses). Keep customer data, credentials and
 message bodies out of check-ins. Route each pipeline and UUID to one
-instance on a trusted network.
+instance on a trusted network. The [two-instance example](routing.md)
+shows how to split a batch when workers see IDs in different orders.
 
 ## SaaS
 
@@ -329,6 +330,10 @@ and sends only the pipeline, service and UUID to Nomarch. Keep the
 endpoint on a trusted network reachable from the runners.
 
 ## Kubernetes
+
+Running Nomarch itself in Kubernetes? [Try two processes locally](routing.md)
+to see why different workers checking in through one Service can
+produce two loss reports for the same successful attempt.
 
 ### k8s-rollout
 

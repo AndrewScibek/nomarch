@@ -15,6 +15,8 @@ take the same idea into distributed applications and delivery systems.
 
 - [Connect your own workers](use-cases.md#connect-your-own-workers) with a
   small Python client and the [HTTP API](operations.md#http-api).
+- [Route check-ins across Kubernetes Pods](routing.md). Reproduce two
+  misleading losses for one signup, then group each batch by UUID.
 - [Operate Nomarch](operations.md) and choose deadlines, size the live
   window, handle rejected batches and monitor [Prometheus metrics](operations.md#metrics).
 - [Size for bursts](capacity.md) by counting new signups, workflow runs

@@ -1,6 +1,7 @@
 """Run two attempts through each selected use case on a disposable loopback server."""
 
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -69,13 +70,8 @@ def start_url(server, log):
     raise RuntimeError(f"Nomarch failed to start\n{log.read_text()}")
 
 
-def run(binary, config, directory, monitor_seconds):
-    # Keep the short smoke test on an OS-assigned port. The monitoring
-    # example needs a stable scrape address and a window long enough to see.
-    port = 18081 if monitor_seconds else 0
-    window = SCRAPE_SECONDS if monitor_seconds else WINDOW
-    for pipeline in config["pipelines"]:
-        pipeline["max_seconds_to_reach_end"] = window
+@contextmanager
+def running_server(binary, config, directory, port=0):
     (directory / "config.json").write_text(json.dumps(config))
     log = directory / "nomarch.log"
     with log.open("wb") as output:
@@ -85,29 +81,7 @@ def run(binary, config, directory, monitor_seconds):
         )
         try:
             url = start_url(server, log)
-            print(f"Waiting {window}s for startup suppression to end on {url}...", flush=True)
-            time.sleep(window + 0.1)
-            expected = []
-            start = time.monotonic()
-            if monitor_seconds:
-                print(f"Generating check-ins for {monitor_seconds}s. Scrape {url}/metrics", flush=True)
-            while True:
-                if server.poll() is not None:
-                    raise RuntimeError("The example server stopped before the next round")
-                for pipeline in config["pipelines"]:
-                    expected.extend(exercise(url, pipeline))
-                remaining = start + monitor_seconds - time.monotonic()
-                if remaining <= 0:
-                    break
-                # Alternate busier and quieter periods on the chart.
-                interval = 1 if int(time.monotonic() - start) % 60 < 30 else 3
-                time.sleep(min(interval, remaining))
-                if time.monotonic() >= start + monitor_seconds:
-                    break
-            time.sleep(window + 1.5)  # Include the next one-second expiry tick.
-            if monitor_seconds:
-                print("Leaving the final counters visible for one more scrape...", flush=True)
-                time.sleep(SCRAPE_SECONDS)
+            yield server, url, log
             if server.poll() is not None:
                 raise RuntimeError(f"Nomarch stopped early\n{log.read_text()}")
         finally:
@@ -119,7 +93,44 @@ def run(binary, config, directory, monitor_seconds):
                     server.kill()
                     server.wait()
                     raise
-    actual = re.findall(r"^.*? (event id .*)$", log.read_text(), re.MULTILINE)
+
+
+def report_lines(log):
+    return re.findall(r"^.*? (event id .*)$", log.read_text(), re.MULTILINE)
+
+
+def run(binary, config, directory, monitor_seconds):
+    # Keep the short smoke test on an OS-assigned port. The monitoring
+    # example needs a stable scrape address and a window long enough to see.
+    port = 18081 if monitor_seconds else 0
+    window = SCRAPE_SECONDS if monitor_seconds else WINDOW
+    for pipeline in config["pipelines"]:
+        pipeline["max_seconds_to_reach_end"] = window
+    with running_server(binary, config, directory, port) as (server, url, log):
+        print(f"Waiting {window}s for startup suppression to end on {url}...", flush=True)
+        time.sleep(window + 0.1)
+        expected = []
+        start = time.monotonic()
+        if monitor_seconds:
+            print(f"Generating check-ins for {monitor_seconds}s. Scrape {url}/metrics", flush=True)
+        while True:
+            if server.poll() is not None:
+                raise RuntimeError("The example server stopped before the next round")
+            for pipeline in config["pipelines"]:
+                expected.extend(exercise(url, pipeline))
+            remaining = start + monitor_seconds - time.monotonic()
+            if remaining <= 0:
+                break
+            # Alternate busier and quieter periods on the chart.
+            interval = 1 if int(time.monotonic() - start) % 60 < 30 else 3
+            time.sleep(min(interval, remaining))
+            if time.monotonic() >= start + monitor_seconds:
+                break
+        time.sleep(window + 1.5)  # Include the next one-second expiry tick.
+        if monitor_seconds:
+            print("Leaving the final counters visible for one more scrape...", flush=True)
+            time.sleep(SCRAPE_SECONDS)
+    actual = report_lines(log)
     if sorted(actual) != sorted(expected):
         raise RuntimeError(f"Expected {expected}\nReceived {actual}")
     if not monitor_seconds:
