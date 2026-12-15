@@ -108,7 +108,7 @@ function list(entries) {
 }
 
 let page = 'overview', range = '15m', selected = '', query = ''
-let serviceFilter = null
+let serviceFilter = null, groupBySet = false, rankCount = 4
 let sizing = null
 let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
 let order = 'incomplete', descending = true, batch = 25
@@ -268,7 +268,8 @@ function serviceList(def, report) {
     const children = service.children || []
     const missed = losses.filter(r => r.pipeline === def.name && r.missing.includes(service.name)).length
     const inspect = () => {
-      serviceFilter = {pipeline: def.name, service: service.name}
+      groupBySet = false
+      serviceFilter = lossGroup(def.name, [service.name], false)
       navigate('reports', def.name)
     }
     return el('li', '', el('span', 'bit', 'Bit ' + i),
@@ -420,34 +421,97 @@ function openReport(r) {
   $('detail').showModal()
 }
 
-// A service name can occur in several pipelines. Count each report at
-// most once per pair, including reports with several missing services.
+// Use a structural key. Names can include punctuation, repeat in another
+// pipeline, or appear in a different order after a config change.
+function lossGroup(pipeline, names, exact) {
+  names = [...names].sort()
+  const key = JSON.stringify([pipeline, exact, names])
+  return {pipeline, names, exact, key}
+}
+
+function matchesGroup(report, group) {
+  if (report.pipeline !== group.pipeline) return false
+  if (!group.exact) return report.missing.includes(group.names[0])
+  return lossGroup(report.pipeline, [...new Set(report.missing)], true).key === group.key
+}
+
+function groupName(name) {
+  // HTML collapses spaces. Preserve differences between names like
+  // "cache", "cache " and "cache  worker" in the visible and spoken labels.
+  if (name !== name.trim() || /  |[\t\r\n]/.test(name)) return JSON.stringify(name).replaceAll(' ', '\\u0020')
+  return / \+ | and |["\\,]/.test(name) ? JSON.stringify(name) : name
+}
+
+function groupLabels({pipeline, names}) {
+  // Match the service map when available. Otherwise keep the canonical
+  // order even if a newer report lists the same services in reverse.
+  let ordered = names
+  if (names.length > 1) {
+    const def = data.pipelines.find(row => row.name === pipeline)?.definition
+    if (def) {
+      const bit = new Map(def.services.map((service, i) => [service.name, i]))
+      ordered = [...names].sort((a, b) => (bit.get(a) ?? 32) - (bit.get(b) ?? 32))
+    }
+  }
+  return ordered.map(groupName)
+}
+
 function missingServices() {
   const items = relevant()
   if (!items.length || data.log.problem || reportProblem) return null
   const groups = new Map()
   for (const {pipeline, missing} of items) {
-    for (const service of new Set(missing)) {
-      const key = JSON.stringify([pipeline, service])
-      if (!groups.has(key)) groups.set(key, {key, pipeline, service, count: 0})
-      groups.get(key).count++
+    const unique = [...new Set(missing)]
+    // One multi-service report contributes to several service counts
+    // but to exactly one combination.
+    for (const names of groupBySet ? [unique] : unique.map(name => [name])) {
+      const group = lossGroup(pipeline, names, groupBySet)
+      if (!groups.has(group.key)) groups.set(group.key, {...group, count: 0})
+      groups.get(group.key).count++
     }
   }
   const ranked = Array.from(groups.values()).sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
-  const buttons = ranked.slice(0, 4).map(({key, pipeline, service, count}) => {
-    const active = serviceFilter?.pipeline === pipeline && serviceFilter.service === service
+  const buttons = ranked.slice(0, rankCount).map(group => {
+    const {key, count} = group
+    const pipeline = groupName(group.pipeline)
+    const labels = groupLabels(group)
+    const active = serviceFilter?.key === key
     const choose = () => {
-      serviceFilter = active ? null : {pipeline, service}
+      serviceFilter = active ? null : group
       batch = 25
       render()
     }
+    const label = (groupBySet ? 'Exactly ' : '') + labels.join(' and ')
     return el('button', {class: 'rank', id: 'group-' + encodeURIComponent(key), onclick: choose,
-      'aria-label': service + ' in ' + pipeline + ', ' + count + (count === 1 ? ' report' : ' reports'), 'aria-pressed': active},
-      rowName(service), el('strong', 'loss', fmt(count)), rowName(pipeline, 'muted'),
+      'aria-label': label + ' in ' + pipeline + ', ' + count + (count === 1 ? ' report' : ' reports'), 'aria-pressed': active},
+      rowName(labels.join(' + ')), el('strong', 'loss', fmt(count)), rowName(pipeline, 'muted'),
       el('progress', {value: count, max: items.length, 'aria-hidden': true}))
   })
+  const groupButton = (label, exact) => el('button', {id: exact ? 'by-set' : 'by-service',
+    'aria-pressed': exact === groupBySet, onclick: () => {
+      if (groupBySet === exact) return
+      groupBySet = exact
+      serviceFilter = null
+      rankCount = 4
+      batch = 25
+      render()
+    }}, label)
+  const mode = el('div', {class: 'segments', role: 'group', 'aria-label': 'Group missing services'},
+    groupButton('Services', false), groupButton('Combinations', true))
   const size = items.length + (items.length === 1 ? ' retained report' : ' retained reports')
-  return card('Most missed services', el('div', 'ranks', buttons), small(size), 'rank-panel')
+  const more = Math.min(4, ranked.length - buttons.length)
+  const footer = ranked.length > 4 && el('div', 'rank-pages',
+    small('Showing ' + buttons.length + ' of ' + ranked.length + (groupBySet ? ' combinations' : ' services')),
+    rankCount > 4 && button('Top 4', () => { rankCount = 4; render(); $('more-groups')?.focus() }, 'text-link', null, 'top-groups'),
+    more > 0 && button('Show ' + more + ' more', () => {
+      rankCount += more
+      render()
+      document.querySelectorAll('.rank')[buttons.length]?.focus()
+    }, 'text-link', null, 'more-groups'))
+  const classes = 'ranks' + (buttons.length > 4 ? ' expanded' : '') + (groupBySet ? ' combinations' : '')
+  return card(groupBySet ? 'Missing combinations' : 'Most missed services',
+    [el('div', classes, buttons), footer],
+    el('div', 'rank-options', small(size), mode), 'rank-panel')
 }
 
 function clearService() {
@@ -460,14 +524,14 @@ function clearService() {
 function reportTable() {
   const term = query.trim().toLowerCase()
   const list = relevant().filter(r => {
-    if (serviceFilter && (r.pipeline !== serviceFilter.pipeline || !r.missing.includes(serviceFilter.service))) return false
+    if (serviceFilter && !matchesGroup(r, serviceFilter)) return false
     return [r.pipeline, r.id, ...r.missing].some(label => label.toLowerCase().includes(term))
   })
   const rows = list.slice(0, batch).map(r =>
     el('tr', '',
       el('td', '', el('time', {title: date(r.at)}, time(r.at))),
-      el('td', '', rowName(r.pipeline)),
-      el('td', '', rowName(r.missing.join(', '), 'loss')),
+      el('td', '', rowName(groupName(r.pipeline))),
+      el('td', '', rowName(r.missing.map(groupName).join(', '), 'loss')),
       el('td', '', el('button', {id: reportKey(r), class: 'row-link', onclick: () => openReport(r)},
         el('code', '', r.id), icon('right')))))
   const head = ['Reported', 'Pipeline', 'Missing services', 'Event UUID'].map(v => el('th', {scope: 'col'}, v))
@@ -487,11 +551,15 @@ function lossReports() {
   search.oninput = () => {query = search.value; batch = 25; updateReportList()}
   const header = data.log.enabled ? el('label', 'search', icon('find'), search) : null
   const filter = serviceFilter && el('div', 'applied-filter',
-    el('span', '', 'Missing ', el('strong', '', serviceFilter.service), ' in ', el('strong', '', serviceFilter.pipeline)),
+    el('span', '', serviceFilter.exact ? 'Missing exactly ' : 'Missing ',
+      el('strong', '', groupLabels(serviceFilter).join(' + ')), ' in ', el('strong', '', groupName(serviceFilter.pipeline))),
     button('Clear filter', clearService, 'text-link', null, 'clear-service'))
   const result = el('div', {id: 'results'}, reportTable())
-  const note = data.log.enabled ? 'Service counts use all retained reports in this range before search. Each report can name several services. Select a UUID to inspect its service mask.' :
-    'Aggregate counts are available on Overview. Individual event IDs require a local report file.'
+  let note = 'Aggregate counts are available on Overview. Individual event IDs require a local report file.'
+  if (data.log.enabled) {
+    note = (groupBySet ? 'Each report belongs to one combination. ' : 'One report can name several missing services. ') +
+      'Counts use all retained reports in this range before search. Select a UUID to inspect its service mask.'
+  }
   return [missingServices(), card('Incomplete events', [filter, result], header, 'report-panel'), el('p', 'muted', note)].filter(Boolean)
 }
 
@@ -681,7 +749,11 @@ function route() {
   const options = new URLSearchParams(params)
   const next = Object.hasOwn(titles, section) ? section : 'overview'
   const pipeline = options.get('pipeline') || ''
-  if (next !== 'reports' || pipeline !== selected) serviceFilter = null
+  if (next !== 'reports' || pipeline !== selected) {
+    serviceFilter = null
+    rankCount = 4
+  }
+  if (next !== 'reports') groupBySet = false
   if (next !== 'pipelines' || pipeline !== selected) sizing = null
   const nextRange = ['5m', '15m', '1h'].includes(options.get('range')) ? options.get('range') : '15m'
   if (next !== page || selected !== pipeline || nextRange !== range) {

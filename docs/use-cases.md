@@ -74,14 +74,28 @@ test reported success. Both events match the `python-passed` filter.
 
 ![A generated GitHub Actions example shows missing job counts and the UUIDs that match python-passed.](checks.png)
 
-In the screenshot, 10 reports name Rust and 9 name Python. There are
-only 14 incomplete events because 5 missed both jobs. Search for
-`rust-passed` while the `python-passed` filter is
-active to find the overlap. Clear the search to recover the full
-filtered list. **Clear filter** removes the service constraint.
+In the screenshot, 10 reports name Rust and 9 name Python. Switch to
+**Combinations** to see how those counts fit into 14 reports.
 
-For a real workflow, keep the UUID alongside the run ID and attempt
-number. Check the test outcome and the HTTP response for each check-in.
+| Missing check-ins | Reports | What to check first |
+| --- | ---: | --- |
+| `rust-passed` alone | 5 | The Rust job and its reporting step |
+| `python-passed` alone | 4 | The Python job and its reporting step |
+| `rust-passed + python-passed` | 5 | A cancelled run, a shared runner problem or an unreachable Nomarch instance |
+
+![The exact combination filter selects the five GitHub Actions attempts missing both check-ins.](combinations.png)
+
+Select the pair to see only the five attempts missing both jobs. Switch
+back to **Services** and select `python-passed` to see all nine attempts
+missing Python. Demo counts change over time.
+
+The [example workflow](https://github.com/AndrewScibek/nomarch/blob/master/examples/use-cases/github-actions.yml)
+writes the UUID, run ID, attempt number and start check-in outcome to
+the run summary. Search for that UUID here. A partial rerun can inherit
+the first attempt's UUID, so the workflow skips those check-ins.
+Rerun all jobs to track a fresh attempt.
+
+Check the test outcome and the HTTP response for each check-in.
 A missing observation alone cannot distinguish a failing test from
 a reporting failure. The [server examples](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md)
 include the matching service order, a GitHub Actions workflow and a

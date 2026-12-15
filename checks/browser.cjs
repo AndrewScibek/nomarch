@@ -169,6 +169,18 @@ async function checkServiceLossReports(page, fixture) {
   await releaseRank.tap()
   await expectReports(0, 1, 2, 3)
   await noOverflow(page, 'mobile service ranking')
+  await catalogRank.tap()
+  await page.getByRole('button', {name: 'Combinations', exact: true}).tap()
+  await expectReports(0, 1, 2, 3)
+  await page.getByRole('button', {name: 'Exactly published in ' + catalog + ', 1 report'}).tap()
+  await expectReports(1)
+  await page.getByRole('button', {name: 'Exactly published and cache-invalidated in ' + catalog + ', 1 report'}).tap()
+  await expectReports(0)
+  await search.fill('CACHE')
+  await page.getByRole('button', {name: 'Services', exact: true}).tap()
+  assert.equal(await search.inputValue(), 'CACHE')
+  await expectReports(0)
+  await search.fill('')
   await rows.nth(3).tap()
   await page.getByText(/The loaded configuration differs/).waitFor()
   assert.equal(await page.locator('#map-report').count(), 0)
@@ -195,6 +207,47 @@ async function checkServiceLossReports(page, fixture) {
   assert.equal(await catalogRank.getAttribute('aria-pressed'), 'true')
   await expectReports(0, 1)
   await noOverflow(page, 'mobile service reports')
+}
+
+async function checkCombinations(browser, origin, problems, demo) {
+  const names = [['a', 'b'], ['b', 'a'], ['a + b'], ['a'], ['b'], ['cache'], ['cache '], ['a', 'b']]
+  const fixture = names.map((missing, i) => ({
+    pipeline: i === 7 ? release : catalog, missing, at: demo.at - i * 1000,
+    id: '00000000-0000-4000-8000-00000000000' + (i + 1),
+  }))
+  const {page} = await openPage(browser, origin, problems, {width: 320, height: 700},
+    {state: demo, reportFixture: fixture})
+  await page.goto(origin + '/#reports')
+  await page.getByRole('button', {name: 'Combinations', exact: true}).click()
+  const ranks = page.locator('.rank')
+  const expand = page.getByRole('button', {name: 'Show 3 more', exact: true})
+  assert.equal(await ranks.count(), 4)
+  await expand.press('Enter')
+  assert.equal(await ranks.count(), 7)
+  await page.getByRole('button', {name: 'Exactly "cache\\u0020" in ' + catalog + ', 1 report'}).waitFor()
+  await page.getByRole('button', {name: 'Exactly cache in ' + catalog + ', 1 report'}).waitFor()
+  assert.equal(await ranks.nth(4).evaluate(node => document.activeElement === node), true)
+  assert.equal((await ranks.locator('strong').allTextContents()).reduce((n, s) => n + Number(s), 0), fixture.length)
+  await noOverflow(page, 'mobile combinations')
+  const pair = page.getByRole('button', {name: 'Exactly a and b in ' + catalog + ', 2 reports'})
+  const rows = page.locator('.report-table tbody code')
+  await pair.click()
+  assert.deepEqual(await rows.allTextContents(), [fixture[0].id, fixture[1].id])
+  fixture[0].missing.reverse()
+  await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/reports')), page.locator('#refresh').click()])
+  await page.locator('.report-table tbody tr:first-child').getByText('b, a', {exact: true}).waitFor()
+  assert.equal(await pair.getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.applied-filter strong').first().innerText(), 'a + b')
+  await page.getByRole('button', {name: 'Exactly "a + b" in ' + catalog + ', 1 report'}).click()
+  assert.deepEqual(await rows.allTextContents(), [fixture[2].id])
+  await page.getByRole('button', {name: 'Exactly a and b in ' + release + ', 1 report'}).click()
+  assert.deepEqual(await rows.allTextContents(), [fixture[7].id])
+  await page.getByRole('button', {name: 'Top 4', exact: true}).click()
+  assert.equal(await ranks.count(), 4)
+  assert.deepEqual(await rows.allTextContents(), [fixture[7].id])
+  await page.locator('#clear-service').click()
+  assert.equal(await rows.count(), 8)
+  await page.context().close()
 }
 
 async function checkMapEdges(browser, origin, problems, demo) {
@@ -460,8 +513,9 @@ async function main() {
     await inspectFromSearch(mobile, 'mobile')
     await checkServiceLossReports(mobile, serviceLosses)
     await mobile.context().close()
+    await checkCombinations(browser, origin, problems, demo)
     await checkMapEdges(browser, origin, problems, demo)
-    console.log('Mobile reports, capacity, service maps, cycles, merges and configuration mismatch passed')
+    console.log('Mobile reports, combinations, capacity, service maps, cycles, merges and configuration mismatch passed')
 
     const fixture = quietState(demo)
     const {page: quiet, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, {state: fixture})

@@ -34,9 +34,10 @@ rollout from the pipeline list to a specific event.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
   and processing latency. Select a name to see its services and
   [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
-- **Loss reports** ranks missing services. Select a service to see just
-  that pipeline's matches. Narrow the results by UUID, pipeline or service
-  and select an event to see its full mask or
+- **Loss reports** shows which services missed a check-in and
+  [which ones missed it together](docs/use-cases.md#read-one-github-actions-report).
+  Filter by service or exact combination, then search the matching UUIDs.
+  Select an event to see its full mask or
   [trace a missing check-in](docs/use-cases.md#trace-an-export-on-the-service-map).
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
   memory, server totals and the report reader's status.

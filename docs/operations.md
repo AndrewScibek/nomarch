@@ -131,14 +131,32 @@ A shorter window can save space but report slow workers prematurely.
    failure, a worker failure or a late result.
 2. Select a pipeline under **Pipelines**. With reports and a matching
    configuration, each service with losses links to its reports.
-   **Loss reports** also shows the four most frequently missed services.
-   Select one to filter by that exact service and pipeline. The search
-   box narrows the filtered list without changing the ranking.
+   **Loss reports** opens with the four most frequently missed services.
+   Select a card to filter the table by service and pipeline. Choose
+   **Show 4 more** (or the remaining number) to see lower counts.
 3. Select an event UUID to see the missing services and observed bits.
    Open **Service map** to follow that attempt. Bit 0 is the rightmost
    position in the mask and the first service in `config.json`.
 4. Check the named worker's logs and the reporting client's HTTP response.
    Confirm the UUID belongs to the same attempt before replaying any work.
+
+### Interpret the counts
+
+In **Loss reports**, use **Services** to count how often a worker was
+missing. A single report can count against several workers. Switch to
+**Combinations** to give each report exactly one place in the ranking.
+For example, select `stored + downloadable` to find exports missing both
+check-ins. Select `downloadable` alone in this view to find exports
+where every other required check-in arrived.
+
+Each card belongs to one pipeline. The bars show the fraction of retained
+reports in the selected range, before you filter or search. An active
+filter appears above the table even if its card falls below the top four.
+Switching views clears the card selection and keeps the search term.
+**Clear filter** also leaves the search term in place.
+
+Use the **Incomplete** counter to measure volume. A busy pipeline can
+push older reports out of the list before the selected time range ends.
 
 ### Read the service map
 
@@ -163,16 +181,11 @@ If the reported names or set bits contradict the configuration, the UI
 hides the map for that event. Even a matching mask can hide an old
 service order. Check which config the server used at expiry.
 
-### Interpret the counts
-
-Each bar shows the share of retained reports in this pipeline selection
-and time range that name the service. One report missing two services
-counts once in each bar. Adding the bars can double-count events.
-Use the counter for the number of incomplete expiries.
+### Report retention
 
 The reader inspects up to 2 MiB of new data from a file at each poll.
-It skips lines over 32 KiB and keeps at most 500 matching reports,
-newest first. It understands the named loss format from the
+It skips lines over 32 KiB and keeps at most 500 matching reports across
+all pipelines, newest first. It understands the named loss format from the
 [optimized server](https://github.com/AndrewScibek/nomarch).
 Metadata, success lines and arbitrary log text are excluded. Restrict
 access to the original file, which can contain more detail than the UI.
