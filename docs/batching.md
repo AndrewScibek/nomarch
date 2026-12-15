@@ -35,6 +35,8 @@ times for the ticket worker.
 The inbox and broker each report alerts A through L. The ticket worker
 repeats A in place of L. Every service sent 12 observations. Nomarch
 still identifies the specific alert missing `effect-committed`.
+To see the 12 requests and the affected UUID together, follow the
+[dashboard walkthrough](investigation.md#reproduce-the-missing-check-in).
 
 ```text
  3 ms · size  · 4 check-ins

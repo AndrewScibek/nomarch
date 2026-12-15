@@ -63,5 +63,5 @@
     <rect x="582.8" y="-10" width="26.2" height="20" rx="3" fill="#cf681f"/>
     <text x="573.8" text-anchor="end" y="6" class="negative">−11.0%</text>
   </g>
-  <text class="note" x="24" y="388">Optimized fork vs. archived upstream · Median of eight trials per build, four for the repeated bursts</text>
+  <text class="note" x="24" y="388">Nomarch vs. archived upstream · Median of eight trials per build, four for the repeated bursts</text>
 </svg>

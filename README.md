@@ -113,6 +113,8 @@ deadlines and the speed of your log destination all affect the result.
   optional services, memory limits, retry handling and PromQL.
 - [Monitor Nomarch in Grafana](docs/grafana.md) explains how to import
   the dashboard, configure Prometheus and generate sample traffic.
+- [Find the delivery behind a spike](docs/investigation.md) follows a
+  missed webhook from the dashboard to the UUID and the reporting worker.
 - [How the tracker works](docs/design.md) follows a batch through the index,
   expiry queue and report writer.
 - [Performance and upstream comparison](docs/performance.md) shows what

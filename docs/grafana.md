@@ -8,6 +8,8 @@ Start the commands below in the `nomarch` directory.
 Use the dashboard to find **which pipeline** is losing check-ins and
 **when** it started. Then look in Nomarch's log for the affected UUIDs
 and missing services. Event IDs stay out of Prometheus labels.
+The [investigation guide](investigation.md) shows how to inspect that
+same interval in the private Nomarch UI.
 For an example that distinguishes one missed CI check from sustained
 SaaS losses, [try the optional Prometheus alerts](alerts.md).
 
@@ -98,6 +100,7 @@ IDs appear a window later.
 | Check-ins continue while completions fall | Filter by pipeline. Match the time range to worker logs and delivery retries. |
 | More incomplete IDs with a low queue | Inspect named loss reports. Check downstream work and the reporting client for that step. |
 | Queue depth grows and queue-full responses appear | Check batch latency, CPU and stdout throughput. Slow report writes can hold up the processor. |
+| The same check-in rate takes more batches per second | Compare **Check-ins per batch** with the sender's size limit and flush timer. |
 | ID-limit rejections with a low queue | Compare tracked IDs with `max_tracked_events`. Completed IDs occupy slots until expiry. |
 | Expiries without a matching loss spike | Every live ID expires, including successes. Check the separate suppression and incomplete rates. |
 | Blank processing percentiles | Check scrape health and the processed batch rate. There is no current percentile while idle. |
@@ -106,6 +109,20 @@ An unavailable reply can mean admission is uncertain. Follow the
 [response guide](operations.md#responses) before retrying. Rates are
 estimates over a time range. Use the individual reports for investigation
 and a durable application record for reconciliation.
+
+## Are senders filling their batches?
+
+Select one pipeline and compare **Batches processed / s** with **Check-ins
+per batch**. The second chart divides the check-in rate by the processed
+batch rate over the same interval. It counts each retry and each service
+observation. Batches rejected at admission contribute to neither count.
+There is a gap when no batches were processed or too few scrapes arrived.
+
+At 500 check-ins per second and 100 batches per second, the mean is five.
+If your sender already caps batches at 64, raising that cap is unlikely to
+help a steady stream that flushes every 10 ms. Look at the sender's flush
+reasons and burst sizes. A longer wait can save CPU at the cost of slower
+acknowledgements. The [batching measurements](batching.md) show both costs.
 
 ## Check the data directly
 

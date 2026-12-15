@@ -52,10 +52,12 @@ if your working directories have different names.
   and rollouts. Compare live memory with what remains after expiry.
 - [Import a Grafana dashboard](grafana.md) and watch a SaaS signup, a
   GitHub Actions run and a Kubernetes rollout miss different steps.
+- [Find the delivery behind a spike](investigation.md). Use the private
+  Nomarch UI to connect a missing ticket to a specific alert UUID.
 - [Try six Prometheus alerts](alerts.md) for failed scrapes, rejected
   requests, missed CI checks and sustained application losses.
 - [Follow an event through the tracker](design.md) to see how the queue,
   UUID index, bitmask and deadline interact.
 - [Compare performance](performance.md) and reproduce the CPU, memory and
-  reporting measurements from the fork's history. The [raw trial data](benchmarks/README.md)
+  reporting measurements from local Git history. The [raw trial data](benchmarks/README.md)
   includes ordered, shuffled, one-ID and repeated-burst runs.

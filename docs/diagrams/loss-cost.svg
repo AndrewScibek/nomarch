@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="367" viewBox="0 0 900 367" role="img" aria-labelledby="title desc">
   <title id="title">Cost of reporting 100,000 incomplete events</title>
-  <desc id="desc">Eight-run medians. Upstream took 1,052 CPU nanoseconds per check-in and peaked at 16.81 MiB. Fork master took 1,191 and 10.38 MiB. The intermediate build took 324 and 10.32 MiB. The optimized build took 249 and 9.06 MiB. Both scales start at zero.</desc>
+  <desc id="desc">Eight-run medians. Upstream took 1,052 CPU nanoseconds per check-in and peaked at 16.81 MiB. Earlier build took 1,191 and 10.38 MiB. The intermediate build took 324 and 10.32 MiB. The optimized build took 249 and 9.06 MiB. Both scales start at zero.</desc>
   <style>
     text{font:18px system-ui,sans-serif;fill:#162c43}
     .heading{font-size:23px;font-weight:680}
@@ -35,7 +35,7 @@
     <rect x="547" y="277" width="120.8" height="20" rx="3"/>
   </g>
   <text x="26" y="158">Upstream</text>
-  <text x="26" y="203">Fork master</text>
+  <text x="26" y="203">Earlier build</text>
   <text x="26" y="248">Intermediate</text>
   <text x="26" y="293" class="key">Optimized</text>
   <text x="501" y="158" class="number">1,052</text>
