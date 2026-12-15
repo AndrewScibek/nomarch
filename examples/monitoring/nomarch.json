@@ -862,7 +862,7 @@
       "id": 11,
       "type": "timeseries",
       "title": "ID windows",
-      "description": "Resident tracking records per pipeline. Compare against max_tracked_events in the server configuration.",
+      "description": "Resident tracking records per pipeline. Compare with the active ID limit in Pipeline snapshot when available.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -1412,6 +1412,211 @@
           "editorMode": "code",
           "instant": false,
           "range": true
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "table",
+      "title": "Pipeline snapshot",
+      "description": "Latest sample at the end of the selected range. Completed IDs stay tracked until expiry. Occupied covers capped pipelines only. Refusals count batches since process start. Older servers omit limits, windows or logging settings.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 24,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "decimals": 0,
+          "noValue": "—",
+          "custom": {
+            "align": "right",
+            "filterable": true,
+            "inspect": false,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pipeline"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "custom.width",
+                "value": 231
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Occupied"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ID limit"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Uncapped"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Completion logs"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Off"
+                      },
+                      "1": {
+                        "text": "On"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Metadata logs"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Off"
+                      },
+                      "1": {
+                        "text": "On"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Pipeline",
+            "desc": false
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "{__name__=~\"nomarch_(tracked_events|tracking_limit_events|tracking_window_seconds|queued_batches|limit_rejected_total|completion_logging_enabled|metadata_logging_enabled)\",job=\"$job\",instance=\"$instance\",pipeline=~\"$pipeline\"} or on(__name__,job,instance,pipeline) label_replace(100 * nomarch_tracked_events{job=\"$job\",instance=\"$instance\",pipeline=~\"$pipeline\"} / (nomarch_tracking_limit_events{job=\"$job\",instance=\"$instance\",pipeline=~\"$pipeline\"} > 0), \"__name__\", \"occupancy_percent\", \"pipeline\", \".*\")",
+          "editorMode": "code",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "columnField": "__name__",
+            "rowField": "pipeline",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "pipeline\\__name__": 0,
+              "nomarch_tracked_events": 1,
+              "nomarch_tracking_limit_events": 2,
+              "occupancy_percent": 3,
+              "nomarch_tracking_window_seconds": 4,
+              "nomarch_queued_batches": 5,
+              "nomarch_limit_rejected_total": 6,
+              "nomarch_completion_logging_enabled": 7,
+              "nomarch_metadata_logging_enabled": 8
+            },
+            "renameByName": {
+              "pipeline\\__name__": "Pipeline",
+              "nomarch_tracked_events": "Tracked IDs",
+              "nomarch_tracking_limit_events": "ID limit",
+              "occupancy_percent": "Occupied",
+              "nomarch_tracking_window_seconds": "Window (s)",
+              "nomarch_queued_batches": "Queued batches",
+              "nomarch_limit_rejected_total": "ID limit refusals",
+              "nomarch_completion_logging_enabled": "Completion logs",
+              "nomarch_metadata_logging_enabled": "Metadata logs"
+            },
+            "excludeByName": {}
+          }
         }
       ]
     }
