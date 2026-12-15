@@ -26,15 +26,21 @@ def exercise(base_url, pipeline):
     services = pipeline["services"]
     required = [i for i, service in enumerate(services) if service["required"]]
     last = required[-1]
-    if name == "webhook-delivery":
-        from webhook import exercise_webhook
-        a, b = exercise_webhook(base_url)
+    if name == "tenant-onboarding":
+        from tenant_onboarding import exercise_signup
+        a, b = exercise_signup(base_url)
     elif name == "saas-export":
         from saas_export import exercise_export
         a, b = exercise_export(base_url)
+    elif name == "webhook-delivery":
+        from webhook import exercise_webhook
+        a, b = exercise_webhook(base_url)
     elif name == "catalog-change":
         from catalog_change import exercise_catalog
         a, b = exercise_catalog(base_url)
+    elif name == "release-candidate":
+        from release_candidate import exercise_release
+        a, b = exercise_release(base_url)
     elif name == "scheduled-backup":
         from scheduled_backup import exercise_backup
         a, b = exercise_backup(base_url)

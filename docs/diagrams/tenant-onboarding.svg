@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="314" viewBox="0 0 900 314" role="img" aria-labelledby="title desc">
-  <title id="title">The owner received the welcome message but still cannot sign in</title>
+  <title id="title">Alex received a welcome message but has only viewer access to Garden</title>
   <desc id="desc">One onboarding UUID connects the workspace and three workers. The schema and optional email workers checked in. After five minutes Nomarch reports that owner-access is missing.</desc>
   <style>
     text{font:18px system-ui,sans-serif;fill:#162c43}

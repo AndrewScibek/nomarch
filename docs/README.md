@@ -6,9 +6,9 @@ take the same idea into distributed applications and delivery systems.
 
 | If you work on… | Try these examples |
 | --- | --- |
-| SaaS | [New workspace access](use-cases.md#tenant-onboarding) · [Catch a download that serves last month's CSV](use-cases.md#saas-export) |
+| SaaS | [Check the owner role in the right workspace](use-cases.md#tenant-onboarding) · [Catch a download that serves last month's CSV](use-cases.md#saas-export) |
 | Microservices | [Redeliver a webhook without opening two tickets](use-cases.md#webhook-delivery) · [Index product changes that arrive out of order](use-cases.md#catalog-change) |
-| CI/CD | [Signing and publishing a release](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |
+| CI/CD | [Find a missing file in a published ZIP](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |
 | Kubernetes | [Verify a rollout and the build it serves](use-cases.md#k8s-rollout) · [Catch a backup that omits attachments](use-cases.md#scheduled-backup) |
 
 ## Guides

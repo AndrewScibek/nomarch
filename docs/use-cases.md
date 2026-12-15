@@ -2,8 +2,8 @@
 
 [Docs](README.md) · [Example configuration](../examples/use-cases/config.json) · [Run the examples](#run-the-examples)
 
-A new customer gets a welcome email. Their workspace exists, but they
-still can't sign in. Which signup missed the access grant? A count of
+A new customer gets a welcome email. They can open their workspace, but
+they can't invite teammates. Which signup missed the owner role? A count of
 emails or a green worker health check can't answer that. Nomarch can
 point you to the signup UUID that never checked in at `owner-access`.
 
@@ -21,7 +21,7 @@ point you to the signup UUID that never checked in at `owner-access`.
 ## Run the examples
 
 From the repository root, use a stable Rust toolchain and Python 3.9+
-with its standard library. The webhook, catalog and backup examples
+with its standard library. The onboarding, webhook, catalog and backup examples
 use Python's `sqlite3` module.
 Run all eight cases or name the ones you want.
 
@@ -93,7 +93,24 @@ instance on a trusted network.
 
 ### tenant-onboarding
 
+Alex creates two workspaces, Studio and Garden. A check for "Does Alex
+own a workspace?" passes for both signups. The check needs to ask
+**which workspace** Alex owns.
+
 ![Three workers share a signup UUID. The schema and welcome email succeed. At five minutes Nomarch reports the missing owner-access grant.](diagrams/tenant-onboarding.svg)
+
+```sh
+python3 -B examples/use-cases/simulate.py tenant-onboarding
+```
+
+The [onboarding example](../examples/use-cases/tenant_onboarding.py)
+stores both workspaces and their membership rows in SQLite. It simulates
+the welcome messages and queries the role by workspace **and** user.
+
+| Workspace | Alex's role | Result |
+| --- | --- | --- |
+| Studio | Owner | Two role checks confirm the same signup. Its UUID completes once. |
+| Garden | Viewer | The schema and email steps succeed. This UUID expires with `owner-access` missing. |
 
 Record `workspace-created` after the workspace transaction commits. Send
 the signup UUID to the schema and identity workers. Check in at
@@ -224,10 +241,29 @@ combining updates, or probe the latest version directly.
 
 ### release-candidate
 
-Give each build attempt a UUID. Carry it alongside the artifact digest
-through `built`, `signed`, `published` and `smoke-passed`. The smoke test
-should fetch the published artifact, verify its identity and exercise it
-before sending the final check-in.
+Both published ZIPs match the SHA-256 digests recorded at build time.
+The second ZIP was missing its stylesheet before it ever left the
+builder. How do you catch that before deploying the site?
+
+![The v41 and v42 downloads both match their digests. Only v41 includes site.css. Nomarch reports smoke-passed missing for v42.](diagrams/release-candidate.svg)
+
+```sh
+python3 -B examples/use-cases/simulate.py release-candidate
+```
+
+The [release example](../examples/use-cases/release_candidate.py) builds
+two ZIPs in memory and saves each under its version in a mock registry.
+It models a successful `signed` callback from CI without using keys.
+The smoke test reads back each ZIP, checks the digest and looks for the
+exact versioned page and a nonempty `site.css`. It confirms v41 twice.
+The retry can't fill the gap for v42.
+
+Give each build attempt a UUID. Keep its digest, registry location and
+test logs with the CI run. Report `built` when the package is ready,
+`signed` after signing succeeds and `published` after the registry
+accepts it. Fetch that artifact and exercise it before reporting
+`smoke-passed`. For a web app, you might serve the package in a temporary
+environment and check that a customer can load the page and sign in.
 
 A missing `smoke-passed` with the other three present narrows the search
 to the test trigger, runner, artifact under test or reporting path. Keep

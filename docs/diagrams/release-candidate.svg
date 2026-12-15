@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" role="img" aria-labelledby="title desc">
+  <title id="title">Two matching digests, one incomplete site</title>
+  <desc id="desc">The smoke test reads the ZIP for each build. The first has the page and its stylesheet. The second has only the page. Both match the original bytes. Only the first passes.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#17334d}
+    .label{font-weight:650;font-size:18px}
+    .note{font-size:15px;fill:#49647e}
+    .box{fill:#fff;stroke:#bfcede;stroke-width:1.5}
+    .file{fill:none;stroke:#49647e;stroke-width:1.7;stroke-linejoin:round}
+    .ok{fill:#006348}
+    .loss{fill:#93400d}
+  </style>
+  <defs>
+    <g id="page" class="file">
+      <path d="M0 0H10L16 6V21H0Z M10 0V6H16 M4 11H12 M4 15H12"/>
+    </g>
+    <g id="files">
+      <rect class="box" width="426" height="166" rx="12"/>
+      <path stroke="#d0dbe5" d="M0 56H426"/>
+      <use href="#page" x="26" y="76"/>
+      <text x="56" y="93">index.html</text>
+      <text class="note" x="400" y="35" text-anchor="end">SHA-256 matches</text>
+    </g>
+  </defs>
+  <rect width="920" height="340" rx="14" fill="#f4f7fb"/>
+  <text class="label" x="460" y="35" text-anchor="middle">What did CI actually publish?</text>
+  <g transform="translate(24 54)">
+    <use href="#files"/>
+    <text class="label" x="26" y="35">site-v41.zip</text>
+    <text class="note" x="400" y="93" text-anchor="end">Page for v41</text>
+    <use href="#page" x="26" y="118"/>
+    <text x="56" y="135">site.css</text>
+    <text class="ok" x="400" y="135" text-anchor="end">Stylesheet present</text>
+    <rect width="426" height="82" y="182" rx="12" fill="#d8f5e9"/>
+    <text class="label ok" x="213" y="214" text-anchor="middle">v41 · 1111</text>
+    <text class="ok" x="213" y="243" text-anchor="middle">Two passes, one completion</text>
+  </g>
+  <g transform="translate(470 54)">
+    <use href="#files"/>
+    <text class="label" x="26" y="35">site-v42.zip</text>
+    <text class="note" x="400" y="93" text-anchor="end">Page for v42</text>
+    <rect x="26" y="118" width="16" height="21" fill="none" stroke="#93400d" stroke-width="1.7" stroke-dasharray="4 3"/>
+    <text class="loss" x="56" y="135">site.css</text>
+    <text class="loss" x="400" y="135" text-anchor="end">Missing from ZIP</text>
+    <rect width="426" height="82" y="182" rx="12" fill="#fff1df"/>
+    <text class="label loss" x="213" y="214" text-anchor="middle">v42 · 0111</text>
+    <text class="loss" x="213" y="243" text-anchor="middle">Missing smoke-passed at expiry</text>
+  </g>
+</svg>
