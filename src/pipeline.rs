@@ -5,7 +5,14 @@ pub struct Pipeline {
     pub name: String,
     pub max_seconds_to_reach_end: u64,
     pub max_tracked_events: Option<std::num::NonZeroUsize>,
+    #[serde(default = "default_log_completions")]
+    pub log_completions: bool,
     pub services: Vec<Service>,
+}
+
+// Existing configurations keep their per-ID success reports.
+fn default_log_completions() -> bool {
+    true
 }
 
 impl Pipeline {

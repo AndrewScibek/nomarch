@@ -13,7 +13,7 @@ pub struct Config {
 pub fn load() -> io::Result<Config> {
     info!("loading config from config.json");
     let file = File::open("config.json")?;
-    let config: Config = serde_json::from_reader(file)?;
+    let config: Config = serde_json::from_reader(io::BufReader::new(file))?;
     config
         .validate()
         .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;

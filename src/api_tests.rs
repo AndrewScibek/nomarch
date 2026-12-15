@@ -1,6 +1,7 @@
 use super::*;
 use actix_web::{http::StatusCode, test};
 use crossbeam_channel::{bounded, Receiver, TryRecvError};
+use uuid::Uuid;
 
 const ID: &str = "550e8400-e29b-41d4-a716-446655440000";
 
@@ -14,7 +15,11 @@ fn fixture() -> (web::Data<Routes>, Receiver<EventBatch>) {
         ]
     }))
     .unwrap();
-    let route = Route::new(&pipeline, sender);
+    let route = Route::new(
+        &pipeline,
+        sender,
+        PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap(),
+    );
     (
         web::Data::new(HashMap::from([("demo".to_string(), route)])),
         receiver,
@@ -121,22 +126,172 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
         "services":[{"name":"start","children":[],"required":true}]
     }))
     .unwrap();
-    let route = Route::new(&pipeline, processor::start(pipeline.clone()));
+    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), "demo").unwrap();
+    let (sender, worker) = processor::start(pipeline.clone(), metrics.clone());
+    let route = Route::new(&pipeline, sender, metrics.clone());
     let routes = web::Data::new(Routes::from([(pipeline.name, route)]));
     let app = test::init_service(App::new().app_data(routes).configure(api)).await;
     let b = Uuid::from_u128(2).to_string();
     let c = Uuid::from_u128(3).to_string();
-    for (ids, status) in [
-        (json!([ID, ID, ID]), StatusCode::OK),
-        (json!([ID, b, c]), StatusCode::SERVICE_UNAVAILABLE),
-        (json!([c, c]), StatusCode::OK),
-        (json!([c, ID]), StatusCode::OK),
-        (json!([b]), StatusCode::SERVICE_UNAVAILABLE),
+    for (ids, status, rejections) in [
+        (json!([ID, ID, ID]), StatusCode::OK, 0),
+        (json!([ID, b, c]), StatusCode::SERVICE_UNAVAILABLE, 1),
+        (json!([c, c]), StatusCode::OK, 1),
+        (json!([c, ID]), StatusCode::OK, 1),
+        (json!([b]), StatusCode::SERVICE_UNAVAILABLE, 2),
     ] {
         let request = post_events()
             .set_json(json!({"pipeline":"demo","service":"start","events":ids}))
             .to_request();
         let response = test::call_service(&app, request).await;
         assert_eq!(response.status(), status);
+        assert_eq!(metrics.limit_rejected.get(), rejections);
+    }
+    drop(app);
+    worker.join().unwrap();
+}
+
+#[actix_web::test]
+async fn scrape_reports_queue_pressure_without_request_data() {
+    let registry = web::Data::new(metrics::registry().unwrap());
+    let metrics = PipelineMetrics::new(&registry, "demo").unwrap();
+    let other = PipelineMetrics::new(&registry, "other").unwrap();
+    let (sender, receiver) = bounded(1);
+    let route = Route {
+        metrics,
+        limited: false,
+        sender,
+        services: HashMap::from([("a".into(), 1)]),
+    };
+    let routes = web::Data::new(Routes::from([("demo".into(), route)]));
+    let app = test::init_service(
+        App::new()
+            .app_data(routes)
+            .app_data(registry)
+            .configure(api),
+    )
+    .await;
+    let request = || {
+        post_events().set_json(json!({"pipeline":"demo","service":"a","events":[ID],"meta":{"private":["hidden"]}})).to_request()
+    };
+    for _ in 0..2 {
+        test::call_service(&app, request()).await;
+    }
+    let unknown = post_events()
+        .set_json(json!({"pipeline":"unconfigured","service":"a","events":[ID]}))
+        .to_request();
+    test::call_service(&app, unknown).await;
+    let scrape = || test::TestRequest::get().uri("/metrics").to_request();
+    let response = test::call_service(&app, scrape()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response
+        .headers()
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with("text/plain"));
+    let body = String::from_utf8(test::read_body(response).await.to_vec()).unwrap();
+    for value in [ID, "private", "hidden", "unconfigured"] {
+        assert!(!body.contains(value));
+    }
+    assert!(body.contains(r#"nomarch_queued_batches{pipeline="demo"} 1"#));
+    assert!(body.contains(r#"nomarch_queue_full_total{pipeline="demo"} 1"#));
+    assert!(body.contains(r#"nomarch_queue_full_total{pipeline="other"} 0"#));
+    assert_eq!(other.queue_full.get(), 0);
+    drop(receiver);
+    test::call_service(&app, request()).await;
+    let body = test::call_and_read_body(&app, scrape()).await;
+    assert!(std::str::from_utf8(&body)
+        .unwrap()
+        .contains(r#"nomarch_unavailable_total{pipeline="demo"} 1"#));
+}
+
+#[actix_web::test]
+async fn json_media_types_and_large_batches_preserve_atomic_validation() {
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let json = json!({"pipeline":"demo","service":"end","events":vec![ID; 13_000]}).to_string();
+    for typ in [
+        "application/json; charset=utf-8",
+        "application/vnd.test+json",
+    ] {
+        let req = post_events()
+            .insert_header(("content-type", typ))
+            .set_payload(json.clone())
+            .to_request();
+        let response = test::call_service(&app, req).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(receiver.try_recv().unwrap().events.len(), 13_000);
+    }
+    let req = post_events()
+        .insert_header(("content-type", "text/plain"))
+        .set_payload(json.clone())
+        .to_request();
+    let response = test::call_service(&app, req).await;
+    assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let mut corrupt = json.into_bytes();
+    let end = corrupt
+        .windows(ID.len())
+        .rposition(|w| w == ID.as_bytes())
+        .unwrap();
+    corrupt[end] = b'g';
+    let req = post_events()
+        .insert_header(("content-type", "application/json"))
+        .set_payload(corrupt)
+        .to_request();
+    let response = test::call_service(&app, req).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let error: serde_json::Value = test::read_body_json(response).await;
+    assert_eq!(error["line"], 1);
+    assert!(error["column"].as_u64().unwrap() >= end as u64);
+    assert!(receiver.is_empty());
+}
+
+#[actix_web::test]
+async fn enforces_decoded_limit_for_fragmented_and_compressed_bodies() {
+    use actix_web::dev::Payload;
+    use flate2::{write::GzEncoder, Compression};
+    use std::io::Write;
+
+    let (routes, receiver) = fixture();
+    let app = test::init_service(App::new().app_data(routes).configure(api)).await;
+    let mut bytes = json!({"pipeline":"demo","service":"start","events":[ID]})
+        .to_string()
+        .into_bytes();
+    for compressed in [false, true] {
+        for size in [MAX_BODY_BYTES, MAX_BODY_BYTES + 1] {
+            // The valid JSON ends in the first chunk. Only EOF proves that
+            // the trailing whitespace fits in the request limit.
+            bytes.resize(size, b' ');
+            let mut request = post_events().insert_header(("content-type", "application/json"));
+            let data = if compressed {
+                request = request.insert_header(("content-encoding", "gzip"));
+                let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
+                gzip.write_all(&bytes).unwrap();
+                gzip.finish().unwrap()
+            } else {
+                bytes.clone()
+            };
+            let mut request = request.to_request();
+            let chunks: Vec<_> = data
+                .chunks(257)
+                .map(|b| Ok(web::Bytes::copy_from_slice(b)))
+                .collect();
+            *request.payload() = Payload::Stream {
+                payload: Box::pin(futures_util::stream::iter(chunks)),
+            };
+            let response = test::call_service(&app, request).await;
+            if size == MAX_BODY_BYTES {
+                assert_eq!(response.status(), StatusCode::OK);
+                assert_eq!(
+                    receiver.try_recv().unwrap().events,
+                    [Uuid::parse_str(ID).unwrap()]
+                );
+            } else {
+                assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+                assert!(receiver.is_empty());
+            }
+        }
     }
 }
