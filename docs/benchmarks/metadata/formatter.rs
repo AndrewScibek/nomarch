@@ -1,5 +1,5 @@
 //! Isolate the cost of formatting the metadata log on Linux.
-//! Copy into src/bin/formatter.rs in a temporary checkout for this test.
+//! Copy into src/bin/formatter.rs in a temporary checkout at 26b9e25.
 #[allow(dead_code)]
 #[path = "../pipeline.rs"]
 mod pipeline;

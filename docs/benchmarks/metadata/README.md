@@ -17,7 +17,12 @@ out-of-order traffic still warrant a separate check.
 
 ## What changed
 
-The [formatter](../../../src/processor/reports.rs) uses the standard
+The grouped formatter is an experiment at `26b9e25`. Inspect its source
+with `git show 26b9e25:src/processor/reports.rs`. The combined server
+keeps the original formatting path pending stronger evidence on
+untagged traffic.
+
+The [experiment](formatter.rs) uses the standard
 UUID debug representation for lists of one to three IDs. For longer
 lists it formats up to 64 UUIDs at a time in a 2,432-byte scratch buffer.
 The logger receives each group as one string. It still writes a single

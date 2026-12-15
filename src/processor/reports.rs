@@ -1,5 +1,4 @@
 use crate::pipeline::Pipeline;
-use std::fmt;
 use std::io::Write;
 use uuid::Uuid;
 use uuid_simd::{format_hyphenated, AsOut, AsciiCase};
@@ -8,35 +7,6 @@ use uuid_simd::{format_hyphenated, AsOut, AsciiCase};
 // lock would serialize unrelated pipelines. Bound the work between writes
 // even when an expiry tick reports an entire window's worth of losses.
 const CHUNK: usize = 64 * 1024;
-
-pub(super) struct EventIds<'a>(pub(super) &'a [Uuid]);
-
-impl fmt::Display for EventIds<'_> {
-    fn fmt(&self, target: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Keep the normal formatter for tiny lists.
-        if self.0.len() < 4 {
-            return fmt::Debug::fmt(self.0, target);
-        }
-        const IDS: usize = 64;
-        // The normal UUID list is "[id, id, ...]". Submit a group of IDs
-        // at a time to the logger, preserving a single record per batch.
-        let mut text = [[0; 38]; IDS];
-        target.write_str("[")?;
-        for (index, group) in self.0.chunks(IDS).enumerate() {
-            if index > 0 {
-                target.write_str(", ")?;
-            }
-            for (slot, id) in text.iter_mut().zip(group) {
-                let (uuid, separator) = slot.split_first_chunk_mut::<36>().unwrap();
-                let _ = format_hyphenated(id.as_bytes(), uuid.as_out(), AsciiCase::Lower);
-                separator.copy_from_slice(b", ");
-            }
-            let ids = &text.as_flattened()[..group.len() * 38 - 2];
-            target.write_str(std::str::from_utf8(ids).map_err(|_| fmt::Error)?)?;
-        }
-        target.write_str("]")
-    }
-}
 
 // A prime number of slots lets optional bits anywhere in a 32-bit mask
 // change the slot. Always compare the whole mask before reusing its text.
@@ -155,20 +125,6 @@ impl<'a, W: Write> Reports<'a, W> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn metadata_lists_match_uuid_debug_output_at_every_group_boundary() {
-        let mut ids = vec![Uuid::nil(), Uuid::max(), Uuid::nil()];
-        ids.extend(
-            (0..13_000_u128).map(|n| {
-                Uuid::from_u128(n.wrapping_mul(0xdee0_deed_c8b4_80ee_880a_1574_e973_1635))
-            }),
-        );
-        for len in (0..=132).chain([4096, 5000, 12_999, 13_000]) {
-            let batch = &ids[..len];
-            assert_eq!(EventIds(batch).to_string(), format!("{batch:?}"));
-        }
-    }
 
     #[test]
     fn changing_masks_and_chunk_boundaries_preserve_every_line() {
