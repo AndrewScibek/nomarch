@@ -91,3 +91,30 @@ func TestTimingViewIsOptInAndPreservesIdleRanges(t *testing.T) {
 		}
 	}
 }
+
+// Match the requests from the Pipelines list and a selected pipeline.
+// Keep the original chart and summary benchmarks comparable across builds.
+func BenchmarkBatchTimings(b *testing.B) {
+	handler := benchmarkDashboard(b).routes()
+	for _, query := range []string{"view=summary", "pipeline=github-checks"} {
+		for _, extra := range []string{"", "&timings=1"} {
+			b.Run(query+extra, func(b *testing.B) {
+				path := "/api/state?range=1h&" + query + extra
+				first := dashboardRequest(handler, http.MethodGet, path)
+				var v View
+				if err := json.Unmarshal(first.Body.Bytes(), &v); err != nil || (v.Timings != nil) != (extra != "") {
+					b.Fatal("unexpected timing response")
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				b.ReportMetric(float64(first.Body.Len()), "bodyB/op")
+				for i := 0; i < b.N; i++ {
+					rec := dashboardRequest(handler, http.MethodGet, path)
+					if rec.Code != http.StatusOK || rec.Body.Len() != first.Body.Len() {
+						b.Fatal("incomplete response")
+					}
+				}
+			})
+		}
+	}
+}

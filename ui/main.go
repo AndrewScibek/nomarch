@@ -177,7 +177,7 @@ func (d *dashboard) routes() http.Handler {
 	}
 	static := http.FileServerFS(web)
 	mux.Handle("GET /{$}", static)
-	for _, path := range []string{"/app.js", "/chart.js", "/lookup.js", "/map.js", "/styles.css", "/favicon.svg"} {
+	for _, path := range []string{"/app.js", "/chart.js", "/lookup.js", "/map.js", "/timings.js", "/styles.css", "/favicon.svg"} {
 		mux.Handle("GET "+path, static)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

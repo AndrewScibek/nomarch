@@ -1,6 +1,7 @@
 import { plot, cursorState, countPeriod, latestIntake } from './chart.js'
 import { serviceMap } from './map.js'
 import { openLookup } from './lookup.js'
+import { processingTimes } from './timings.js'
 
 const $ = id => document.getElementById(id)
 const titles = {overview: 'Overview', pipelines: 'Pipelines', reports: 'Loss reports', connection: 'Connection'}
@@ -635,13 +636,18 @@ function logOutput(row) {
 
 function inspections() {
   const s = data.summary, row = current(), def = row?.definition
+  const times = button('Time breakdown', () => {
+    showDetail('Batch processing times', processingTimes(data, {el, fmt, date, duration, small, empty, p95}))
+  }, 'text-link', 'timer', 'batch-times')
+  times.setAttribute('aria-haspopup', 'dialog')
+  const sizeLink = el('a', {id: 'batch-history', class: 'text-link', href: link('overview', selected, null, range, 'batches')},
+    'Size history', icon('arrow'))
   const batches = card('Batch processing', list([
     ['Accepted batches processed', fmt(valid(s, s.batches))], ['Batches per second', perSecond(batchRate(s))],
     ['Check-ins per batch', fmt(valid(s, batchMean(s)))], ['Processing time · p95', p95(s)],
     ['Waiting now', fmt(s.queued)], ['Queue full', fmt(valid(s, s.queueFull))],
     ['ID limit reached', fmt(valid(s, s.limitRejected))], ['Unavailable or unconfirmed', fmt(valid(s, s.unavailable))],
-  ]), el('a', {id: 'batch-history', class: 'text-link', href: link('overview', selected, null, range, 'batches')},
-    'Size history', icon('arrow')))
+  ]), el('div', 'batch-actions', times, sizeLink), 'batch-details')
   const movement = card('Event counts', list([
     ['Check-ins', fmt(checkins(s))], ['Check-ins per second', perSecond(valid(s, s.rate))],
     ['New IDs', fmt(valid(s, s.added))], ['Updates and retries', fmt(valid(s, s.updated))],
@@ -1186,6 +1192,7 @@ async function load({intakeFocus} = {}) {
     const charts = page === 'overview' || (page === 'pipelines' && pipeline !== '')
     const params = new URLSearchParams({range, pipeline})
     if (!charts) params.set('view', page === 'connection' ? 'process' : 'summary')
+    if (page === 'pipelines') params.set('timings', '1')
     const res = await fetch('/api/state?' + params, settings)
     if (request !== pending) return
     if (res.status === 404 && pipeline) {

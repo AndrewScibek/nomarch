@@ -9,7 +9,7 @@ const {tmpdir} = require('node:os')
 const {join, resolve} = require('node:path')
 const {chromium} = require('playwright-core')
 
-const paths = new Set(['/', '/app.js', '/chart.js', '/lookup.js', '/map.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
+const paths = new Set(['/', '/app.js', '/chart.js', '/lookup.js', '/map.js', '/timings.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
 
 function listening(child) {
   return new Promise((ok, fail) => {
@@ -452,6 +452,84 @@ async function checkTotals(browser, origin, problems, demo) {
   assert.equal(hits.filter(path => path === '/api/state').length, 3)
   assert.ok(!hits.includes('/api/reports'))
   await page.context().close()
+}
+
+async function checkTimings(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  Object.assign(state.summary, {seconds: 885, batches: 20000, p95: .5})
+  state.interval = 60000
+  state.gaps = 1
+  state.timings = {upperSeconds: [.000001, .00005, .001, .5, 1], atMost: [1, 5000, 17000, 19000, 19999]}
+  const {page, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, {state})
+  await page.goto(origin + '/#pipelines')
+  const show = page.getByRole('button', {name: 'Time breakdown'})
+  await show.waitFor()
+  const requests = hits.length
+  assert.equal(await show.getAttribute('aria-haspopup'), 'dialog')
+  await show.press('Enter')
+  const dialog = page.getByRole('dialog', {name: 'Batch processing times'})
+  const choice = dialog.getByRole('combobox', {name: 'Batches over'})
+  const rows = dialog.locator('tbody tr')
+  const result = async (counts, share, bands) => {
+    assert.equal(await dialog.locator('output strong').innerText(), counts)
+    assert.equal(await dialog.locator('output span').innerText(), share)
+    assert.equal(await dialog.locator('tr.over').count(), bands)
+    assert.equal(await dialog.locator('tr.boundary').count(), 1)
+  }
+  assert.equal(await choice.inputValue(), '2')
+  assert.match(await dialog.locator('.count-scope').innerText(), /All pipelines.*14m 45s observed · 1 gap/s)
+  assert.deepEqual(await rows.locator('th').allInnerTexts(),
+    ['≤ 1 µs', '1–50 µs', '50 µs–1 ms', '1–500 ms', '500 ms–1 s', '> 1 s'])
+  assert.deepEqual(await rows.locator('.timing-amount').allInnerTexts(), ['1', '4,999', '12,000', '2,000', '999', '1'])
+  await result('3,000 of 20,000', '15%', 3)
+  await choice.press('Home')
+  await result('19,999 of 20,000', '>99.99%', 5)
+  await choice.press('End')
+  await result('1 of 20,000', '<0.01%', 1)
+  assert.equal(hits.length, requests)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state: 'hidden'})
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'batch-times')
+  const reopen = async () => {
+    await page.reload()
+    await show.click()
+    await dialog.waitFor()
+  }
+  state.timings = {upperSeconds: [.00001, .00002], atMost: [0, 20000]}
+  await reopen()
+  assert.equal(await choice.inputValue(), '1')
+  await result('0 of 20,000', '0%', 1)
+  for (const counts of [[4, 3], [1, 20001], [1], null]) {
+    state.timings.atMost = counts
+    await reopen()
+    await dialog.getByText('Timing counts unavailable').waitFor()
+    assert.equal(await choice.count(), 0)
+  }
+  state.summary.batches = 0
+  state.timings = {upperSeconds: [.001], atMost: [0]}
+  await reopen()
+  await dialog.getByText('No batches processed').waitFor()
+  state.summary.seconds = 0
+  delete state.timings
+  await reopen()
+  await dialog.getByText('Waiting for two good samples').waitFor()
+  await page.context().close()
+
+  const {page: phone} = await openPage(browser, origin, problems, {width: 320, height: 760}, {touch: true})
+  const selected = 'github-checks'
+  const data = await loadState(phone, '5m', selected,
+    () => phone.goto(origin + '/#pipelines?pipeline=' + selected + '&range=5m'))
+  await phone.locator('#batch-times').tap()
+  const detail = phone.locator('#detail')
+  assert.equal(await detail.locator('.count-scope strong').innerText(), selected)
+  const index = data.timings.upperSeconds.indexOf(.001)
+  assert.ok(index >= 0)
+  const count = data.summary.batches - data.timings.atMost[index]
+  assert.equal(await detail.locator('output strong').innerText(), count + ' of ' + data.summary.batches)
+  assert.ok(await detail.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await detail.locator('#close').tap()
+  await noOverflow(phone, 'batch timing bands')
+  await phone.context().close()
 }
 
 async function checkBatches(browser, origin, problems, demo) {
@@ -1389,6 +1467,7 @@ async function main() {
         } else assert.equal('barPeriod' in state, false)
       }
       assert.equal('processBars' in state, section === 'connection')
+      assert.equal('timings' in state, section === 'pipelines')
     }
     const chart = page.getByRole('slider')
     await chart.focus()
@@ -1439,6 +1518,8 @@ async function main() {
     await mobile.context().close()
     await checkBatches(browser, origin, problems, demo)
     console.log('Batch lifetime and interval means, sparse rates, idle rows, mobile sorting and deep links passed')
+    await checkTimings(browser, origin, problems, demo)
+    console.log('Batch time bands, threshold counts, idle intervals, keyboard and touch passed')
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
     await checkBatchTouch(browser, origin, problems, demo)

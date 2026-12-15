@@ -178,6 +178,22 @@ def check_batches(target, address, log):
         count = send_example(conn, attempts)
         state = sample(address, 12, losses=1)
         verify(conn, log, attempts, count, incomplete=True)
+        # This server started with empty counters. Every observed timing
+        # bucket should equal the corresponding cumulative Prometheus value.
+        conn.request("GET", "/metrics")
+        response = conn.getresponse()
+        buckets = {}
+        for line in response.read().decode().splitlines():
+            if line.startswith("nomarch_batch_processing_seconds_bucket{"):
+                limit = re.search(r'\ble="([^"]+)"', line)
+                buckets[float(limit[1])] = int(line.split()[-1])
+        if response.status != 200 or buckets.pop(float("inf"), None) != count or not buckets:
+            raise RuntimeError("Expected one histogram covering every processed batch")
+        times = dict(upperSeconds=sorted(buckets), atMost=[buckets[b] for b in sorted(buckets)])
+        for params in ({"view": "summary"}, {"pipeline": PIPELINE}):
+            view = get(address, "/api/state?timings=1&" + urlencode(params))
+            if view.get("timings") != times or view["summary"]["batches"] != count:
+                raise RuntimeError(f"Processing times differ from Nomarch for {params}")
     rows = state["pipelines"]
     if (state["demo"] or state["gaps"] or len(rows) != 1 or rows[0]["name"] != PIPELINE
             or state["summary"]["seconds"] <= 0 or count != 12):
@@ -197,6 +213,7 @@ def check_batches(target, address, log):
             or reports[0]["pipeline"] != PIPELINE or reports[0]["missing"] != ["effect-committed"]):
         raise RuntimeError("Expected only the last alert to miss its effect")
     print("Verified 36 check-ins in 12 batches, 3 per batch, 11 completions and 1 loss.")
+    print(f"Verified all {len(buckets)} finite processing thresholds against /metrics.")
     return "#pipelines?table=batches"
 
 
