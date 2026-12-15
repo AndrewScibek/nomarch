@@ -341,6 +341,35 @@ The measured average excludes attempts Nomarch rejected. Check client
 traffic and **ID limit reached** before sizing an overloaded pipeline.
 A shorter window can save space but report slow workers prematurely.
 
+### Where the limit comes from
+
+**Server** means Nomarch reported the values in its last successful
+scrape. The bar, pipeline status and **Reset** all use those values.
+With a reported limit of zero, **No ID limit** means IDs expire by
+time alone. A failed scrape or a paused tab shows **Last sample**.
+The demo uses its own generated limits.
+
+**File** means the UI read the value from `-config` at startup.
+An older server may report neither setting. The panel labels each
+source separately if only one value comes from the server.
+
+Suppose the file allows 18 IDs for two minutes. The running process
+reports three slots and a 60-second window. After three IDs complete,
+the meter reads **3 tracked** and **0 slots free**. A fourth distinct ID
+can receive a 503 even though all three jobs finished. Check the source
+address and the file paths used by both processes before changing capacity.
+
+| What the panel shows | What to do |
+| --- | --- |
+| **At limit** | Check ID-limit rejections. Retries for known IDs still fit. |
+| **Limit unknown** | Enter a rate and window to estimate demand. The UI cannot calculate free slots. |
+| **Window unknown** | Enter a duration. A blank duration never becomes a zero-second window. |
+| **Check the configuration** | The count exceeds the available limit or the browser cannot represent the inputs exactly. Verify them at the source before sizing. |
+
+If the server reports neither value and the UI has no matching file,
+the capacity card stays hidden. Service names and dependencies always
+require a matching file in live mode.
+
 ## Investigate a loss
 
 1. Compare the **Incomplete** counter with startup suppression, queue-full,
@@ -561,6 +590,14 @@ and `nomarch_metadata_logging_enabled`. Zero means off, one means on.
 An absent gauge leaves that key out of both responses. The UI never
 substitutes the optional `definition.log_completions` or
 `definition.log_metadata` fields from the file for a missing measurement.
+
+Two more optional fields come from the server. `trackingLimit` is
+`nomarch_tracking_limit_events` and `trackingWindow` is
+`nomarch_tracking_window_seconds`. A zero limit means uncapped. Each key
+is omitted independently if its gauge is absent. Values larger than
+JavaScript's largest safe integer can be rounded on the wire. The
+[capacity calculator](#where-the-limit-comes-from) skips arithmetic
+outside that range.
 
 Both views include `gaps`. When it is positive, `recentGaps` holds
 up to six [skipped intervals](#explain-a-gap) in descending time order.

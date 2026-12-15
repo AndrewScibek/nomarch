@@ -43,13 +43,15 @@ type Histogram struct {
 
 // Older servers omit these gauges. Keep a missing setting distinct from
 // an explicit zero and from the separate configuration file.
-type OutputSettings struct {
-	CompletionLogging *bool `json:"completionLogging,omitempty"`
-	MetadataLogging   *bool `json:"metadataLogging,omitempty"`
+type PipelineSettings struct {
+	CompletionLogging *bool    `json:"completionLogging,omitempty"`
+	MetadataLogging   *bool    `json:"metadataLogging,omitempty"`
+	TrackingLimit     *float64 `json:"trackingLimit,omitempty"`
+	TrackingWindow    *float64 `json:"trackingWindow,omitempty"`
 }
 
 type Pipeline struct {
-	OutputSettings
+	PipelineSettings
 	Counters
 	Tracked uint64
 	Queued  uint64
@@ -222,7 +224,8 @@ var requiredMetrics = []string{
 }
 
 var metricNames = append(slices.Clone(requiredMetrics),
-	"nomarch_completion_logging_enabled", "nomarch_metadata_logging_enabled")
+	"nomarch_completion_logging_enabled", "nomarch_metadata_logging_enabled",
+	"nomarch_tracking_limit_events", "nomarch_tracking_window_seconds")
 
 func decodeMetrics(data []byte) (*Reading, error) {
 	if err := validateCounts(data); err != nil {
@@ -258,7 +261,7 @@ func decodeMetrics(data []byte) (*Reading, error) {
 			result.Started = n
 		}
 	}
-	seen := make(map[string]uint16)
+	seen := make(map[string]uint32)
 	for metricIndex, name := range metricNames {
 		for _, sample := range families[name].GetMetric() {
 			var pipeline string
@@ -270,7 +273,7 @@ func decodeMetrics(data []byte) (*Reading, error) {
 			if pipeline == "" {
 				return nil, errors.New("a Nomarch metric has no pipeline label")
 			}
-			bit := uint16(1) << metricIndex
+			bit := uint32(1) << metricIndex
 			if seen[pipeline]&bit != 0 {
 				return nil, errors.New("duplicate series for a pipeline")
 			}
@@ -288,6 +291,20 @@ func decodeMetrics(data []byte) (*Reading, error) {
 				continue
 			}
 			n, ok := scalar(sample)
+			if name == "nomarch_tracking_limit_events" || name == "nomarch_tracking_window_seconds" {
+				// An unsigned 64-bit setting can round up to 2^64 on the
+				// wire. Keep the float and let the UI decline unsafe math.
+				window := name == "nomarch_tracking_window_seconds"
+				if !ok || sample.Gauge == nil || sample.Gauge.Value == nil || n != math.Trunc(n) || n > 1<<64 || window && n == 0 {
+					return nil, errors.New("invalid pipeline tracking setting")
+				}
+				if window {
+					p.TrackingWindow = sample.Gauge.Value
+				} else {
+					p.TrackingLimit = sample.Gauge.Value
+				}
+				continue
+			}
 			if !ok || !validCount(n) {
 				return nil, errors.New("invalid pipeline counter or gauge")
 			}
@@ -333,7 +350,7 @@ func decodeMetrics(data []byte) (*Reading, error) {
 	if len(result.Pipelines) == 0 {
 		return nil, errors.New("no Nomarch pipeline metrics found")
 	}
-	required := uint16(1<<len(requiredMetrics)) - 1
+	required := uint32(1<<len(requiredMetrics)) - 1
 	for _, mask := range seen {
 		if mask&required != required {
 			return nil, errors.New("incomplete Nomarch metrics response")

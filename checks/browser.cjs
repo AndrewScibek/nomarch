@@ -519,6 +519,97 @@ async function checkBatchTouch(browser, origin, problems, demo) {
   await page.context().close()
 }
 
+async function checkServerCapacity(browser, origin, problems, demo) {
+  const state = quietState(structuredClone(demo))
+  state.selected = catalog
+  state.interval = 60000
+  state.summary.tracked = 20
+  const row = state.pipelines.find(p => p.name === catalog)
+  row.tracked = row.trackingLimit = 20
+  row.trackingWindow = 90
+  const file = row.definition
+  file.max_tracked_events = 12
+  file.max_seconds_to_reach_end = 300
+  const {page} = await openPage(browser, origin, problems, {width: 320, height: 740}, {state})
+  await page.goto(origin + '/#overview?pipeline=' + catalog)
+  await page.getByText('20 capacity', {exact: true}).waitFor()
+  await page.getByText('At limit', {exact: true}).waitFor()
+  assert.equal(await page.locator('#status').getByText(/exceed/).count(), 0)
+  await page.locator('table.pipelines .row-link').filter({hasText: catalog}).click()
+  const card = page.locator('.capacity')
+  const source = card.locator('.tracking-source')
+  const window = page.locator('#window-seconds')
+  const limit = card.locator('progress')
+  const rate = page.locator('#new-rate')
+  const note = card.locator('.notice')
+  async function refresh() {
+    const old = await page.locator('#content').first().evaluateHandle(n => n.firstElementChild)
+    await page.locator('#refresh').click()
+    await page.waitForFunction(n => !n.isConnected, old)
+    await old.dispose()
+  }
+  assert.equal(await source.innerText(), 'Server · Window 1m 30s')
+  assert.equal(await window.inputValue(), '90')
+  assert.equal(await limit.getAttribute('max'), '20')
+  assert.equal(await limit.getAttribute('value'), '20')
+  assert.match(await note.innerText(), /window of 5m and a limit of 12 IDs/)
+  await noOverflow(page, 'server and file capacity conflict')
+  await rate.fill('2')
+  await window.fill('12')
+  row.trackingLimit = 50
+  row.trackingWindow = 120
+  state.problem = 'Scrape failed'
+  await refresh()
+  assert.equal(await source.innerText(), 'Last sample · Window 2m')
+  assert.equal(await window.inputValue(), '12')
+  assert.match(await page.locator('#estimate').innerText(), /24 slots.*26 below/)
+  await page.locator('#reset-estimate').click()
+  assert.equal(await window.inputValue(), '120')
+
+  delete state.problem
+  row.trackingLimit = 0
+  await refresh()
+  await card.getByText('No ID limit', {exact: true}).waitFor()
+  assert.equal(await limit.count(), 0)
+  await rate.fill('200')
+  assert.match(await page.locator('#estimate').innerText(), /24,000 slots.*before burst/)
+  assert.equal(await page.locator('#status').getByText(/exceed/).count(), 0)
+  delete row.definition
+  await refresh()
+  assert.equal(await note.count(), 0)
+  assert.equal(await source.innerText(), 'Server · Window 2m')
+  await noOverflow(page, 'uncapped metrics alone')
+  delete row.trackingLimit
+  await refresh()
+  await card.getByText('Limit unknown').waitFor()
+  row.trackingLimit = 25
+  delete row.trackingWindow
+  await refresh()
+  await page.locator('#reset-estimate').click()
+  assert.equal(await window.inputValue(), '')
+  assert.match(await source.innerText(), /Window · Unknown.*Limit · Server/)
+  await window.fill('10')
+  await rate.fill('1.5')
+  assert.match(await page.locator('#estimate').innerText(), /15 slots.*10 below/)
+  row.definition = file
+  await refresh()
+  assert.match(await source.innerText(), /Window · File.*Limit · Server/)
+  assert.equal(await limit.getAttribute('max'), '25')
+  await page.locator('#reset-estimate').click()
+  assert.equal(await window.inputValue(), '300')
+  row.trackingWindow = 2 ** 64
+  await refresh()
+  await page.getByText('Check the configuration', {exact: true}).waitFor()
+  assert.equal(await limit.count(), 0)
+  row.tracked = state.summary.tracked = 1
+  delete row.trackingWindow
+  delete row.trackingLimit
+  await refresh()
+  assert.equal(await source.innerText(), 'File · Window 5m')
+  assert.equal(await limit.getAttribute('max'), '12')
+  await page.context().close()
+}
+
 async function checkLogging(browser, origin, problems, demo) {
   const state = quietState(structuredClone(demo))
   const row = state.pipelines.find(p => p.name === catalog)
@@ -1070,6 +1161,8 @@ async function main() {
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
     await checkBatchTouch(browser, origin, problems, demo)
+    await checkServerCapacity(browser, origin, problems, demo)
+    console.log('Server, file and mixed capacity sources, uncapped pipelines and calculator refresh passed')
     await checkLogging(browser, origin, problems, demo)
     console.log('Server and file logging settings, unconfirmed flags, refresh and lookup hints passed')
     await checkSampleGaps(browser, origin, problems, demo)

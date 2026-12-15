@@ -153,9 +153,41 @@ function metric(label, value, hint, name, tone, unit = '') {
     el('div', 'metric-detail', hint))
 }
 
+// A reported zero means time-only retention. Missing gauges can fall
+// back to the startup file, with that source shown in the capacity card.
+const fileLimit = row => row?.definition ? row.definition.max_tracked_events ?? 0 : undefined
+const idLimit = row => row?.trackingLimit ?? fileLimit(row)
+const trackingWindow = row => row?.trackingWindow ?? row?.definition?.max_seconds_to_reach_end
+const exceeded = row => idLimit(row) > 0 && row.tracked > idLimit(row)
+const displayWindow = seconds => {
+  if (seconds == null) return 'Unknown'
+  if (!Number.isSafeInteger(seconds)) return 'Outside exact range'
+  return seconds >= 3600 && seconds % 60 ? fmt(seconds) + 's' : duration(seconds)
+}
+
+function trackingNote(row) {
+  const file = row.definition
+  const source = value => value != null ? (paused || fault || data.problem ? 'Last sample' : 'Server') :
+    file ? (data.demo ? 'Demo' : 'File') : 'Unknown'
+  const windowFrom = source(row.trackingWindow)
+  const limitFrom = source(row.trackingLimit)
+  const text = windowFrom === limitFrom ? windowFrom + ' · Window ' + displayWindow(trackingWindow(row)) :
+    'Window · ' + windowFrom + ' (' + displayWindow(trackingWindow(row)) + ') / Limit · ' + limitFrom
+  const differences = []
+  if (file && row.trackingWindow != null && row.trackingWindow !== file.max_seconds_to_reach_end) {
+    differences.push('a window of ' + displayWindow(file.max_seconds_to_reach_end))
+  }
+  if (file && row.trackingLimit != null && row.trackingLimit !== fileLimit(row)) {
+    const limit = fileLimit(row)
+    differences.push(!limit ? 'no ID limit' : Number.isSafeInteger(limit) ? 'a limit of ' + fmt(limit) + ' IDs' : 'a limit outside the exact range')
+  }
+  return [el('span', 'muted tracking-source', text), differences.length ?
+    notice('Using reported values where they differ. The file specifies ' + differences.join(' and ') + '.', 'warn') : null]
+}
+
 function metrics() {
   const s = data.summary
-  const cap = current()?.definition?.max_tracked_events
+  const cap = idLimit(current())
   const seen = s.seconds > 0
   const wait = 'Waiting for a second sample'
   const [checkins, checkinUnit] = rate(s.rate, '')
@@ -164,7 +196,7 @@ function metrics() {
   return el('div', 'metrics',
     metric('Check-ins', valid(s, checkins), seen ? fmt(observed) + (observed === 1 ? ' observation' : ' observations') : wait, 'pulse', 'teal', checkinUnit),
     metric('Completed', valid(s, s.completed), seen ? fmt(completed) + completionUnit : wait, 'check', 'blue'),
-    metric('Tracked IDs', s.tracked, cap ? fmt(cap) + ' capacity' : 'In the live window', 'stack', 'indigo'),
+    metric('Tracked IDs', s.tracked, cap === 0 ? 'No ID limit' : cap && Number.isSafeInteger(cap) ? fmt(cap) + ' capacity' : 'In the live window', 'stack', 'indigo'),
     metric('Incomplete', valid(s, s.incomplete), seen ? fmt(s.suppressed) + ' suppressed at startup' : wait, 'alert', s.incomplete > 0 ? 'orange' : 'teal'))
 }
 
@@ -248,8 +280,8 @@ function lossPreview() {
 }
 
 function pipelineStatus(s) {
-  const cap = s.definition?.max_tracked_events
-  if (cap && s.tracked > cap) return pill('Check config', 'orange')
+  const cap = idLimit(s)
+  if (exceeded(s) || (cap && !Number.isSafeInteger(cap))) return pill('Check config', 'orange')
   if (cap && s.tracked === cap) return pill('At limit', 'orange')
   if (!s.seconds) return pill('Waiting', 'gray')
   if (refused(s)) {
@@ -361,7 +393,7 @@ function mapButton(def, report) {
 }
 
 function serviceList(def, report) {
-  if (!def) return empty('Service details unavailable', 'Use -config with the matching Nomarch config.json to see service names, limits and dependencies.', 'pipeline')
+  if (!def) return empty('Service details unavailable', 'Use -config with the matching Nomarch config.json to see service names and dependencies.', 'pipeline')
   const losses = !report && data.log.enabled && !reportProblem && !data.log.problem ? relevant() : []
   return el('ol', 'services', def.services.map((service, i) => {
     const seen = report?.mask.at(-i - 1) === '1'
@@ -392,16 +424,18 @@ function neededSlots(rate, seconds) {
   return (BigInt(whole + fraction) * BigInt(seconds) + scale - 1n) / scale
 }
 
-function capacity(def, summary) {
-  const limit = def.max_tracked_events
+function capacity(row, summary) {
+  const limit = idLimit(row)
   const used = summary.tracked
-  const window = def.max_seconds_to_reach_end
-  if (!Number.isSafeInteger(window) || (limit && !Number.isSafeInteger(limit)) || used > limit) {
+  const window = trackingWindow(row)
+  if (!Number.isSafeInteger(used) || (window != null && !Number.isSafeInteger(window)) ||
+      (limit != null && !Number.isSafeInteger(limit)) || (limit > 0 && used > limit)) {
     return card('ID capacity', empty('Check the configuration', 'The sample and configured limits cannot be compared reliably.', 'alert'))
   }
   const meter = limit ? el('progress', {class: 'capacity-bar', max: limit, value: used, 'aria-label': 'Tracked IDs as a share of the configured limit'}) : null
   const current = el('div', 'usage',
-    el('strong', '', fmt(used) + ' tracked'), small(limit ? fmt(limit - used) + ' slots free' : 'No configured limit'))
+    el('strong', '', fmt(used) + ' tracked'),
+    small(limit == null ? 'Limit unknown' : limit ? fmt(limit - used) + ' slots free' : 'No ID limit'))
   const average = summary.seconds ? summary.added / summary.seconds : 0
   const initialRate = average > 0 ? String(Number(average.toPrecision(5))) : ''
   const input = (id, mode, value, placeholder) => el('input', {
@@ -409,7 +443,7 @@ function capacity(def, summary) {
     autocomplete: 'off', spellcheck: false, 'aria-describedby': 'estimate',
   })
   const arrivals = input('new-rate', 'decimal', sizing?.rate ?? initialRate, 'e.g. 20')
-  const horizon = input('window-seconds', 'numeric', sizing?.seconds ?? window, 'e.g. 300')
+  const horizon = input('window-seconds', 'numeric', sizing?.seconds ?? window ?? '', 'e.g. 300')
   const estimate = el('output', {id: 'estimate', for: 'new-rate window-seconds'})
   const reset = button('Reset', () => { sizing = null; render() }, 'text-link', null, 'reset-estimate')
   function update() {
@@ -436,8 +470,9 @@ function capacity(def, summary) {
   update()
   const fields = el('div', 'sizing-fields', el('label', '', 'New IDs / second', arrivals),
     el('label', '', 'Window (seconds)', horizon))
-  const tip = small('Reset uses the recent average and configured window. Allow room for bursts. Estimates never change Nomarch.')
-  const content = el('div', 'capacity', current, meter,
+  const tip = small(window == null ? 'Window unknown. Enter a duration to estimate the required slots. Allow room for bursts.' :
+    'Reset uses the recent average and configured window. Allow room for bursts. Estimates never change Nomarch.')
+  const content = el('div', 'capacity', trackingNote(row), current, meter,
     el('div', 'sizing-head', el('h3', '', 'Estimate required slots'), reset),
     fields, estimate, tip)
   return card('ID capacity', content, limit ? pill(fmt(limit) + ' limit', used === limit ? 'orange' : 'gray') : null, 'sizing')
@@ -487,11 +522,12 @@ function inspections() {
   ]), icon('pulse'))
   const sections = [el('div', 'pair', movement, batches)]
   if (selected) {
-    const note = def ? 'Window ' + duration(def.max_seconds_to_reach_end) : ''
+    const note = def ? 'Window ' + displayWindow(trackingWindow(row)) : ''
     const back = button('All pipelines', () => navigate('pipelines', ''), 'text-link', null, 'all-pipelines')
     const services = card(selected, el('div', '', def && el('div', 'subhead map-action', note, mapButton(def)),
       row && logOutput(row), serviceList(def)), back)
-    sections.unshift(def ? el('div', 'pair', services, capacity(def, s)) : services)
+    const hasSettings = row && (trackingWindow(row) != null || idLimit(row) != null)
+    sections.unshift(hasSettings ? el('div', 'pair', services, capacity(row, s)) : services)
     sections.push(el('div', 'split', activityChart(), lossPreview()))
   } else {
     sections.unshift(pipelines())
@@ -905,7 +941,7 @@ function notices() {
     const matches = data.pipelines.filter(p => p.definition).length
     if (matches !== data.configured || matches !== data.pipelines.length) {
       banners.push(notice('The config and live pipeline names differ. Check the source and reload the matching config before using service details or limits.', 'warn'))
-    } else if (selectedRows().some(s => s.tracked > s.definition?.max_tracked_events)) {
+    } else if (selectedRows().some(exceeded)) {
       banners.push(notice('Tracked IDs exceed a configured limit. Check that the config belongs to this Nomarch process.', 'warn'))
     }
   }

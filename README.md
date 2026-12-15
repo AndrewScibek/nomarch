@@ -51,6 +51,8 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   Select a name to see its services,
   [check what the server logs](docs/operations.md#check-what-nomarch-logs)
   and [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
+  A server that reports its limit and window enables the calculator
+  [without a local config file](docs/operations.md#where-the-limit-comes-from).
 - **Loss reports** shows which services missed a check-in and
   [which ones missed it together](docs/use-cases.md#read-one-github-actions-report).
   Filter by service or exact combination, then search the matching UUIDs.
