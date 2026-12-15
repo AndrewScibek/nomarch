@@ -78,6 +78,34 @@ Open **Pipelines**. Expect 2 new IDs, 4 updates, 1 completion,
 1 incomplete ID and 1 batch under **ID limit reached**. The rejected
 UUIDs have no reports because they never entered the tracker.
 
+## Compare three tracking windows
+
+Run the [capacity check](../checks/live.py) after building both binaries.
+
+```sh
+python3 -B checks/live.py --capacity --keep-open
+```
+
+The check starts the UI before sending traffic. This gives it a
+baseline from which to count rejected batches. Open the printed link
+within a minute. In [**Pipelines → Capacity**](operations.md#compare-id-capacity),
+all three pipelines have four completed IDs and an empty queue.
+
+1. **k8s-rollout** shows **At limit** and one refused batch. The test
+   sent a fifth rollout and received HTTP 503. Repeating a check-in
+   for an existing ID succeeded.
+2. **tenant-onboarding** still has 33 free slots. Select its name to
+   try a higher signup rate in **ID capacity**. Choose **All pipelines**
+   to return to the table.
+3. **github-checks** shows **Uncapped**. Its IDs still expire after
+   five minutes. The percentage and free slot count have no value here.
+
+The first window empties about 75 seconds after the original check-ins.
+Onboarding follows at 90 seconds. Watch **Occupied** fall while the
+ID refusal stays in range. Older servers show **File** for settings
+read from the exercise configuration. Press Ctrl+C to remove the
+temporary files and stop both processes.
+
 ## Check the size of a batch
 
 After building both binaries, run the webhook example from the UI checkout.

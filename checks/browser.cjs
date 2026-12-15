@@ -380,6 +380,84 @@ async function checkBatches(browser, origin, problems, demo) {
   await page.context().close()
 }
 
+async function checkCapacityTable(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  state.interval = 60000
+  state.configured = 0
+  const base = {...state.pipelines[0], seconds: 120, definition: undefined}
+  const file = {...demo.pipelines[0].definition, max_tracked_events: 37, max_seconds_to_reach_end: 90}
+  state.pipelines = [
+    {name: 'unknown', tracked: 5, seconds: 0},
+    {name: 'uncapped', tracked: 4, trackingWindow: 300, trackingLimit: 0, definition: file},
+    {name: 'signup', tracked: 4, definition: file, trackingWindow: 75},
+    {name: 'full', tracked: 4, trackingLimit: 4, trackingWindow: 75, limitRejected: 1},
+    {name: 'tiny', tracked: 1, trackingLimit: 100000},
+    {name: 'large', tracked: 99999, trackingLimit: 100000},
+    {name: 'idle', tracked: 0, trackingLimit: 4, queued: 1},
+    {name: 'wrong', tracked: 40, definition: file},
+    {name: 'huge', tracked: 1, trackingLimit: 2 ** 63},
+  ].map(values => ({...base, ...values}))
+  const {page, hits} = await openPage(browser, origin, problems, {width: 1440, height: 960}, {state})
+  await page.goto(origin + '/#pipelines?table=constructor')
+  const choice = page.locator('#view-capacity')
+  await page.locator('#view-events[aria-pressed=true]').waitFor()
+  await choice.press('Enter')
+  assert.match(page.url(), /#pipelines[?]table=capacity$/)
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'view-capacity')
+  const rows = page.locator('table.pipelines tbody tr')
+  const order = () => rows.locator('.name').allTextContents()
+  const row = name => rows.filter({has: page.locator('#row-' + name)})
+  const values = name => row(name).locator('td:not(.state)').allInnerTexts()
+  const unknown = ['huge', 'uncapped', 'unknown', 'wrong']
+  const capped = ['full', 'large', 'signup', 'tiny', 'idle']
+  assert.deepEqual(await order(), [...capped, ...unknown])
+  assert.deepEqual(await values('full'), ['100%', '4', '4\nServer', '0', '1m 15s\nServer', '0', '1'])
+  assert.deepEqual(await values('signup'), ['10.81%', '4', '37\nFile', '33', '1m 15s\nServer', '0', '0'])
+  assert.deepEqual(await values('uncapped'), ['—', '4', 'Uncapped\nServer', '—', '5m\nServer', '0', '0'])
+  assert.deepEqual(await values('unknown'), ['—', '5', 'Unknown', '—', 'Unknown', '0', '—'])
+  assert.equal((await values('tiny'))[0], '<0.01%')
+  assert.equal((await values('large'))[0], '>99.99%')
+  assert.equal((await values('idle'))[0], '0%')
+  assert.equal(await rows.locator('.loss').count(), 1)
+  for (const name of unknown) {
+    assert.equal((await values(name))[3], '—')
+    assert.equal(await row(name).locator('progress').count(), 0)
+  }
+  await page.locator('#pause').click()
+  assert.equal((await values('full'))[2], '4\nLast sample')
+  assert.equal((await values('signup'))[2], '37\nFile')
+  await page.locator('#sort-occupied').click()
+  assert.deepEqual(await order(), [...[...capped].reverse(), ...unknown])
+  await page.locator('#sort-free').click()
+  const freeOrder = ['tiny', 'signup', 'idle', 'large', 'full', ...unknown]
+  assert.deepEqual(await order(), freeOrder)
+  await page.locator('#view-batches').click()
+  await choice.click()
+  assert.deepEqual(await order(), freeOrder)
+  assert.equal(hits.filter(path => path === '/api/state').length, 1)
+  await loadState(page, '5m', '', () => page.locator('[data-range="5m"]').click())
+  await page.reload()
+  assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+  assert.match(page.url(), /#pipelines[?]range=5m&table=capacity$/)
+  for (const width of [820, 375, 320]) {
+    await page.setViewportSize({width, height: 740})
+    await noOverflow(page, 'capacity table')
+    assert.equal(await page.locator('.pipeline-list .scroll').evaluate(el => el.scrollWidth - el.clientWidth), 0)
+    assert.ok(await page.locator('#mobile-sort').isVisible())
+  }
+  await page.locator('#mobile-sort').selectOption('free')
+  assert.deepEqual(await order(), freeOrder)
+  await page.locator('#direction').click()
+  assert.deepEqual(await order(), [...freeOrder.slice(0, 5).reverse(), ...unknown])
+  await row('full').getByRole('button').click()
+  await page.locator('.capacity-bar').waitFor()
+  assert.match(page.url(), /#pipelines[?]pipeline=full&range=5m&table=capacity$/)
+  await page.locator('#all-pipelines').click()
+  assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('#mobile-sort').inputValue(), 'free')
+  await page.context().close()
+}
+
 async function checkLiveCursor(page) {
   const chart = page.getByRole('slider')
   await chart.focus()
@@ -1161,6 +1239,8 @@ async function main() {
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
     await checkBatchTouch(browser, origin, problems, demo)
+    await checkCapacityTable(browser, origin, problems, demo)
+    console.log('Compared live and file limits, empty slots, percent precision, pause, sorting and saved links')
     await checkServerCapacity(browser, origin, problems, demo)
     console.log('Server, file and mixed capacity sources, uncapped pipelines and calculator refresh passed')
     await checkLogging(browser, origin, problems, demo)

@@ -119,6 +119,7 @@ let batch = 25, pipelineView = 'events'
 const pipelineSort = {
   events: {order: 'incomplete', descending: true},
   batches: {order: 'mean', descending: false},
+  capacity: {order: 'occupied', descending: true},
 }
 let chartMetric = 'throughput'
 let reportWindow = null, matchedOnly = false
@@ -165,12 +166,59 @@ const displayWindow = seconds => {
   return seconds >= 3600 && seconds % 60 ? fmt(seconds) + 's' : duration(seconds)
 }
 
+function trackingSource(row, value) {
+  if (value != null) return paused || fault || data.problem ? 'Last sample' : 'Server'
+  return row.definition ? (data.demo ? 'Demo' : 'File') : 'Unknown'
+}
+
+function comparableLimit(row) {
+  const limit = idLimit(row)
+  if (Number.isSafeInteger(limit) && limit > 0 && Number.isSafeInteger(row.tracked) && row.tracked <= limit) {
+    return limit
+  }
+  return null
+}
+
+function occupied(fraction, row) {
+  if (fraction == null) return '—'
+  const percentage = 100 * fraction
+  // Rounding a nearly full window to 100% can hide the last free slot.
+  const label = percentage > 99.99 && fraction < 1 ? '>99.99%' :
+    percentage > 0 && percentage < .01 ? '<0.01%' : fmt(percentage) + '%'
+  return el('div', 'occupancy' + (fraction === 1 ? ' full' : ''), label,
+    el('progress', {max: idLimit(row), value: row.tracked, 'aria-hidden': 'true'}))
+}
+
+function reportedSetting(text, row, sample) {
+  const source = trackingSource(row, sample)
+  if (source === 'Unknown') return source
+  return el('div', 'setting', text, small(source))
+}
+
+const exactCount = n => Number.isSafeInteger(n) ? fmt(n) : 'Out of range'
+const capacityFields = [
+  ['occupied', 'Occupied', row => {
+    const limit = comparableLimit(row)
+    return limit && row.tracked / limit
+  }, occupied],
+  ['tracked', 'Tracked IDs', row => row.tracked, exactCount],
+  ['limit', 'ID limit', row => idLimit(row) || null, (_, row) => {
+    const limit = idLimit(row)
+    return reportedSetting(limit === 0 ? 'Uncapped' : exactCount(limit), row, row.trackingLimit)
+  }],
+  ['free', 'Free slots', row => {
+    const limit = comparableLimit(row)
+    return limit && limit - row.tracked
+  }],
+  ['window', 'Window', trackingWindow, (seconds, row) => reportedSetting(displayWindow(seconds), row, row.trackingWindow)],
+  ['queued', 'Queued', row => row.queued],
+  ['limitRejected', 'ID refusals', row => valid(row, row.limitRejected)],
+]
+
 function trackingNote(row) {
   const file = row.definition
-  const source = value => value != null ? (paused || fault || data.problem ? 'Last sample' : 'Server') :
-    file ? (data.demo ? 'Demo' : 'File') : 'Unknown'
-  const windowFrom = source(row.trackingWindow)
-  const limitFrom = source(row.trackingLimit)
+  const windowFrom = trackingSource(row, row.trackingWindow)
+  const limitFrom = trackingSource(row, row.trackingLimit)
   const text = windowFrom === limitFrom ? windowFrom + ' · Window ' + displayWindow(trackingWindow(row)) :
     'Window · ' + windowFrom + ' (' + displayWindow(trackingWindow(row)) + ') / Limit · ' + limitFrom
   const differences = []
@@ -307,9 +355,11 @@ function table(head, rows, cls = '') {
     el('table', cls, el('thead', '', el('tr', '', head)), el('tbody', '', rows)))
 }
 
+const pipelineTables = {events: 'Events', batches: 'Batches', capacity: 'Capacity'}
+
 function pipelineViews() {
   return el('div', {class: 'segments', role: 'group', 'aria-label': 'Pipeline metrics'},
-    ['events', 'batches'].map(key => el('button', {
+    Object.entries(pipelineTables).map(([key, label]) => el('button', {
       type: 'button', id: 'view-' + key, 'aria-pressed': pipelineView === key, onclick: () => {
         if (pipelineView === key) return
         pipelineView = key
@@ -317,13 +367,13 @@ function pipelineViews() {
         updateNavigation()
         render()
       },
-    }, key === 'events' ? 'Events' : 'Batches')))
+    }, label)))
 }
 
 function pipelines() {
   const view = page === 'overview' ? 'events' : pipelineView
   const {order, descending} = pipelineSort[view]
-  const fields = view === 'batches' ? [
+  const fields = view === 'capacity' ? capacityFields : view === 'batches' ? [
     ['batches', 'Batches', s => valid(s, s.batches)],
     ['batchRate', 'Batches/s', batchRate, perSecond],
     ['checkins', 'Check-ins', checkins],
@@ -334,7 +384,9 @@ function pipelines() {
     ['completed', 'Completed', s => valid(s, s.completed)],
     ['incomplete', 'Incomplete', s => valid(s, s.incomplete)],
   ]
-  fields.push(['p95', 'Batch p95', s => s.p95, (_, s) => p95(s)], ['queued', 'Queued', s => s.queued])
+  if (view !== 'capacity') {
+    fields.push(['p95', 'Batch p95', s => s.p95, (_, s) => p95(s)], ['queued', 'Queued', s => s.queued])
+  }
   const columns = [['name', 'Pipeline', s => s.name], [null, 'Status'], ...fields]
   const sortBy = key => {
     pipelineSort[view] = {order: key, descending: order === key ? !descending : key !== 'name'}
@@ -362,22 +414,29 @@ function pipelines() {
     const value = order === 'name' ? x.localeCompare(y) : x - y
     return (descending ? -value : value) || a.name.localeCompare(b.name)
   })
+  const cellStyle = (key, s) => {
+    if (key === 'occupied') return 'share'
+    if ((key === 'incomplete' || key === 'limitRejected') && valid(s, s[key])) return 'loss'
+    return ''
+  }
   const rows = items.map(s => {
     const choose = () => navigate('pipelines', s.name)
     const name = el('button', {class: 'row-link', id: 'row-' + encodeURIComponent(s.name), onclick: choose}, icon('pipeline'), rowName(s.name))
     return el('tr', '',
       el('th', {scope: 'row'}, name),
       el('td', 'state', pipelineStatus(s)),
-      fields.map(([key, label, read, format = fmt]) => el('td', key === 'incomplete' && s.incomplete ? 'loss' : '',
+      fields.map(([key, label, read, format = fmt]) => el('td', cellStyle(key, s),
         el('span', 'cell-label', label), format(read(s), s))))
   })
   const action = page === 'overview'
     ? button('Inspect pipelines', () => navigate('pipelines'), 'text-link', 'arrow', 'inspect-pipelines')
     : pipelineViews()
-  const note = page === 'pipelines' && el('p', 'subhead', view === 'batches'
-    ? 'Mean size counts check-ins per processed batch, including retries. A dash means there was no measurement.'
-    : 'Select a name for service details.')
-  return card('Pipelines', [note, sortMenu, table(headers, rows, 'pipelines')], action)
+  const note = page === 'pipelines' && el('p', 'subhead', {
+    capacity: 'Slots include completed IDs until expiry. ID refusals count rejected batches in this range. Select a pipeline to estimate demand.',
+    batches: 'Mean size counts check-ins per processed batch, including retries. A dash means there was no measurement.',
+    events: 'Select a name for service details.',
+  }[view])
+  return card('Pipelines', [note, sortMenu, table(headers, rows, 'pipelines')], action, 'pipeline-list')
 }
 
 function overview() {
@@ -1085,7 +1144,7 @@ function link(next, pipeline = selected, interval = null, nextRange = range, met
   const params = new URLSearchParams()
   if (pipeline && next !== 'connection') params.set('pipeline', pipeline)
   if (nextRange !== '15m') params.set('range', nextRange)
-  if (next === 'pipelines' && pipelineView === 'batches') params.set('table', 'batches')
+  if (next === 'pipelines' && pipelineView !== 'events') params.set('table', pipelineView)
   if ((next === 'overview' || next === 'pipelines') && metric !== 'throughput') {
     params.set('chart', metric === 'rejected' ? 'intake' : metric)
   }
@@ -1121,7 +1180,10 @@ function route() {
   const options = new URLSearchParams(params)
   const next = Object.hasOwn(titles, section) ? section : 'overview'
   const pipeline = options.get('pipeline') || ''
-  if (next === 'pipelines') pipelineView = options.get('table') === 'batches' ? 'batches' : 'events'
+  if (next === 'pipelines') {
+    const table = options.get('table')
+    pipelineView = Object.hasOwn(pipelineTables, table) ? table : 'events'
+  }
   if (next === 'overview' || next === 'pipelines') {
     const chart = options.get('chart')
     chartMetric = chart === 'intake' ? 'rejected' : ['batches', 'incomplete'].includes(chart) ? chart : 'throughput'
@@ -1198,9 +1260,12 @@ $('pause').onclick = () => {
   $('pause').title = label
   $('pause').setAttribute('aria-label', label)
   $('pause').replaceChildren(icon(paused ? 'play' : 'pause'))
-  notices()
-  if (paused) clearTimeout(timer)
-  else load()
+  if (paused) {
+    clearTimeout(timer)
+    // The current settings become a snapshot as soon as collection is paused here.
+    if (page === 'pipelines') render()
+    else notices()
+  } else load()
 }
 $('refresh').onclick = load
 for (const [id, close, body] of [['detail', 'close', 'detailBody'], ['service-map', 'close-map', 'map-body'], ['lookup', 'close-lookup', 'lookup-body']]) {

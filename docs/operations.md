@@ -305,6 +305,38 @@ The URL fragment stores `after` and `through` as milliseconds. The browser
 applies the filter locally. A zero, a gap without samples or a disabled
 report reader leaves the chart available for inspection only.
 
+## Compare ID capacity
+
+Open **Pipelines → All pipelines → Capacity**, or bookmark
+`#pipelines?table=capacity`. The fullest windows appear first.
+The table uses the latest successful sample for slot counts and queue
+depth. **ID refusals** counts batches rejected at the ID limit during
+the selected range. A dash in this column means the UI has no usable
+interval. A single refusal can affect a whole batch.
+
+![The rollout has four tracked IDs, zero free slots and one refusal. Onboarding has 33 slots free. GitHub checks have no count limit.](occupancy.png)
+
+In the [three-pipeline exercise](walkthrough.md#compare-three-tracking-windows),
+each pipeline completed four attempts. Only the rollout filled its
+window. A zero queue cannot tell you whether a new ID will fit. Even
+after the first slot opens, the earlier refusal stays visible until
+it ages out of the selected range.
+
+| Column | How to use it |
+| --- | --- |
+| **Occupied** | Compare the share of each cap in use. Only a full window reads 100%. A dash means there is no reliable percentage. |
+| **Tracked IDs** | Count distinct live IDs, including completed attempts waiting for expiry. |
+| **ID limit** | **Uncapped** means time alone controls expiry. **Unknown** means the UI has no limit information. Check the [source label](#where-the-limit-comes-from). |
+| **Free slots** | Sort ascending to check which pipeline has the least room for a burst. A newer batch may already have used these slots. |
+| **Window** | Compare the time each ID occupies a slot with the expected length of a run. |
+| **Queued** | Check how many batches are waiting for the processor. A capped pipeline decides whether they fit after dequeueing. A full queue has its own [refusal counter](#explain-a-refused-batch). |
+
+Select the pipeline name to [estimate demand](#size-a-tracking-window)
+and compare the file with the server. If an old configuration shows
+fewer slots than the server already tracks, the table leaves the
+percentage and free count as dashes. Verify the file and the target
+before using them to size the pipeline.
+
 ## Size a tracking window
 
 Open **Pipelines**, choose a pipeline and look at **ID capacity**.

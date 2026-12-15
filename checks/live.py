@@ -200,6 +200,39 @@ def check_batches(target, address, log):
     return "#pipelines?table=batches"
 
 
+def check_capacity(target, address, config):
+    from capacity import ROLLOUT, SLOTS, fill
+
+    pipelines = config["pipelines"]
+    fill("http://" + target, pipelines)
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        state = get(address, "/api/state?view=summary")
+        if (state["summary"]["completed"] == len(pipelines) * SLOTS
+                and state["summary"]["limitRejected"] == 1):
+            break
+        time.sleep(0.15)
+    else:
+        raise RuntimeError("Timed out waiting for completions and the ID refusal")
+    rows = {p["name"]: p for p in state["pipelines"]}
+    if state["demo"] or state["gaps"] or state.get("problem") or set(rows) != {p["name"] for p in pipelines}:
+        raise RuntimeError("Expected three live pipelines with uninterrupted samples")
+    for pipeline in pipelines:
+        name = pipeline["name"]
+        row = rows[name]
+        expected = dict(tracked=SLOTS, added=SLOTS, completed=SLOTS, expired=0, incomplete=0,
+                        queued=0, queueFull=0, unavailable=0, limitRejected=int(name == ROLLOUT))
+        for key, value in expected.items():
+            if row[key] != value:
+                raise RuntimeError(f"Unexpected {name} {key}={row[key]}, expected {value}")
+        for gauge, key in (("trackingLimit", "max_tracked_events"), ("trackingWindow", "max_seconds_to_reach_end")):
+            value = pipeline.get(key, 0)
+            if row["definition"].get(key, 0) != value or row.get(gauge, value) != value:
+                raise RuntimeError(f"{name} {key} differs from the exercise settings")
+    print("Verified three windows, twelve tracked IDs, one refused batch and no queued work.")
+    return "#pipelines?table=capacity"
+
+
 def run(directory, args, config):
     path = directory / "config.json"
     path.write_text(json.dumps(config))
@@ -210,11 +243,15 @@ def run(directory, args, config):
                      "-interval", "2s", "-config", path, "-reports", log]
         with listener(dashboard, directory / "ui.log") as (ui, address):
             sample(address, 0)  # Establish the baseline before any check-ins.
-            time.sleep(max(0, started + WINDOW + 0.1 - time.monotonic()))
-            if args.batches:
-                fragment = check_batches(target, address, log)
+            if args.capacity:
+                fragment = check_capacity(target, address, config)
             else:
-                fragment = applications(server, target, address, config, args.show_limit)
+                # Only the scenarios with deliberate losses need to wait out warmup.
+                time.sleep(max(0, started + WINDOW + 0.1 - time.monotonic()))
+                if args.batches:
+                    fragment = check_batches(target, address, log)
+                else:
+                    fragment = applications(server, target, address, config, args.show_limit)
             if args.keep_open:
                 print(f"Open http://{address}/{fragment}")
                 print("Press Ctrl+C to stop both processes and remove the example files.", flush=True)
@@ -233,14 +270,17 @@ def main():
     parser.add_argument("--examples", type=Path, default=ROOT.parent / "nomarch-examples",
                         help="path to the private nomarch-examples checkout")
     parser.add_argument("--keep-open", action="store_true", help="leave the verified dashboard open until Ctrl+C")
-    parser.add_argument("--batches", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--capacity", action="store_true",
+                      help="compare full, partly filled and uncapped windows")
+    mode.add_argument("--batches", action="store_true",
                         help="verify the webhook batching example on its own")
     parser.add_argument("--show-limit", action="store_true",
                         help="also reject a three-ID batch in a two-ID window per pipeline")
     parser.add_argument("pipelines", nargs="*", help="example names, defaults to all eight")
     args = parser.parse_args()
-    if args.batches and (args.pipelines or args.show_limit):
-        parser.error("--batches runs alone, omit pipeline names and --show-limit")
+    if (args.batches or args.capacity) and (args.pipelines or args.show_limit):
+        parser.error("omit pipeline names and --show-limit with --capacity or --batches")
     source = args.nomarch.resolve()
     examples = args.examples.resolve() / "examples/use-cases"
     args.server, args.ui = source / "target/release/nomarch", ROOT / "nomarch-ui"
@@ -249,7 +289,13 @@ def main():
             parser.error(f"missing {path}, follow the build steps in docs/walkthrough.md")
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(examples))
-    if args.batches:
+    if args.capacity:
+        try:
+            import capacity
+        except ModuleNotFoundError:
+            parser.error("missing capacity.py, update the private examples checkout")
+        config = capacity.configuration(60)
+    elif args.batches:
         try:
             import batching
         except ModuleNotFoundError:

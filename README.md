@@ -48,6 +48,8 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   to compare request rates with the number of check-ins each batch carries.
   Follow [Size history](docs/operations.md#see-when-batches-shrink) to
   see when that number changed.
+  Switch to [**Capacity**](docs/operations.md#compare-id-capacity) to
+  find a full ID window even when all queues are empty.
   Select a name to see its services,
   [check what the server logs](docs/operations.md#check-what-nomarch-logs)
   and [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
@@ -125,6 +127,9 @@ With both binaries built, `python3 -B checks/live.py` runs all eight
 examples and exits after verifying the dashboard's counters and reports.
 Use `python3 -B checks/live.py --batches` to check the batch-size chart
 against 36 webhook observations and one missing alert.
+The [capacity check](docs/walkthrough.md#compare-three-tracking-windows)
+compares a full rollout window, a signup pipeline with spare slots and
+an uncapped GitHub Actions pipeline.
 The [refresh benchmarks](docs/performance.md) measure the work behind
 each time range. The [report benchmarks](docs/report-reader.md) measure
 cached log reads and the cost of retaining the latest 500 losses.
