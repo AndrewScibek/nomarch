@@ -1,7 +1,34 @@
 import io
+import json
 import unittest
 
-from compare import verify
+from compare import check_logging, encode_batch, LAYOUTS, LOGGING, processor_delta, verify
+
+
+class ProcessorTests(unittest.TestCase):
+    def test_sum_uses_the_same_threads_in_any_order(self):
+        start = {"a": 3, "b": 2}
+        self.assertEqual(processor_delta(start, {"b": 5, "a": 11}), 11)
+        for invalid in ({"c": 6, "b": 3}, {"b": 2}, {"a": 2, "b": 12}, start):
+            with self.subTest(sample=invalid), self.assertRaises(RuntimeError):
+                processor_delta(start, invalid)
+
+
+class LayoutTests(unittest.TestCase):
+    def test_all_layouts_preserve_the_service_and_ordered_ids(self):
+        ids = ["00000000-0000-0000-0000-000000000001",
+               "00000000-0000-0000-0000-000000000002"]
+        bodies = {name: encode_batch("a", ids, name) for name in LAYOUTS}
+        self.assertEqual(len(set(bodies.values())), len(LAYOUTS))
+        for layout, body in bodies.items():
+            data = json.loads(body)
+            if layout.startswith("meta"):
+                self.assertEqual(data.pop("meta"), {"tags": ["job[1]", "test"]})
+                self.assertEqual(body.index(b'"meta"') < body.index(b'"events"'), layout == "meta-first")
+            self.assertEqual(data, {"pipeline": "active", "service": "a", "events": ids})
+        self.assertIn(b'\n', bodies["pretty"])
+        self.assertIn(b'", "', bodies["spaced"])
+        self.assertNotIn(b" ", bodies["compact"])
 
 
 FIRST = b"00000000-0000-4000-8000-000000000001"
@@ -40,6 +67,57 @@ def fork_summary(*, added=0, updated=0, completed=0, expired=0, incomplete=0, su
     )
 
 
+class LoggingTests(unittest.TestCase):
+    def test_check_loaded_settings_before_measuring(self):
+        self.assertEqual(LOGGING["all"], (True, True))
+        self.assertEqual(LOGGING["completions"], (True, False))
+        self.assertEqual(LOGGING["metadata"], (False, True))
+        self.assertEqual(LOGGING["losses"], (False, False))
+        for name, (completions, metadata) in LOGGING.items():
+            gauges = [
+                f'nomarch_completion_logging_enabled{{pipeline="active"}} {int(completions)}',
+                f'nomarch_metadata_logging_enabled{{pipeline="active"}} {int(metadata)}',
+            ]
+            body = ("\n".join(gauges) + "\n").encode()
+            check_logging(name, body)
+            for bad in (b"", body.replace(b"active", b"idle"), body + body,
+                        body.splitlines()[0], body.replace(b" 0", b" 1") if not completions or not metadata
+                        else body.replace(b" 1", b" 0")):
+                with self.subTest(name=name, body=bad), self.assertRaisesRegex(RuntimeError, "logging"):
+                    check_logging(name, bad)
+
+    def test_optional_output_checks_both_types_and_counts_bytes(self):
+        tags = PREFIX + b'event ids [' + FIRST + b', ' + SECOND + b'] meta {"tags": ["job[1]", "test"]}\n'
+        successes = report(FIRST) + report(SECOND)
+        counts = fork_summary(added=2, updated=2, completed=2, expired=2)
+        events = [FIRST.decode(), SECOND.decode()]
+        bodies = [encode_batch(step, events, "meta-last") for step in "ab"]
+        for policy, (completions, metadata) in LOGGING.items():
+            def check(data):
+                return verify(io.BytesIO(data), "complete", EXPECTED, len(data),
+                              bodies if metadata else (), log_completions=completions)
+
+            batch_lines = tags * 2 if metadata else b""
+            success_lines = successes if completions else b""
+            with self.subTest(policy=policy):
+                self.assertEqual(check(batch_lines + success_lines + counts),
+                                 (len(success_lines), len(batch_lines)))
+                for wrong in (batch_lines + (b"" if completions else successes) + counts,
+                              (b"" if metadata else tags) + success_lines + counts,
+                              batch_lines + success_lines + counts.replace(b"completed 2", b"completed 1")):
+                    with self.assertRaises(RuntimeError):
+                        check(wrong)
+
+    def test_losses_remain_required_with_completions_off(self):
+        losses = report(FIRST, missing=True) + report(SECOND, missing=True)
+        counts = fork_summary(added=2, expired=2, incomplete=2)
+        data = losses + counts
+        self.assertEqual(verify(io.BytesIO(data), "missing", EXPECTED, len(data),
+                                log_completions=False), (len(losses), 0))
+        with self.assertRaisesRegex(RuntimeError, "missing reports"):
+            verify(io.BytesIO(counts), "missing", EXPECTED, len(counts), log_completions=False)
+
+
 class VerifyTests(unittest.TestCase):
     def check_log(self, mode, log, *, end_offset=None):
         stream = io.BytesIO(log)
@@ -54,6 +132,34 @@ class VerifyTests(unittest.TestCase):
             + upstream_summary(expired=1)
         )
         self.check_log("shuffled", log)
+
+    def test_metadata_must_match_each_post_in_order(self):
+        log = report(FIRST) + report(SECOND) + fork_summary(
+            added=2, updated=2, completed=2, expired=2,
+        )
+        ids = [FIRST.decode(), SECOND.decode()]
+        suffix = b'] meta {"tags": ["job[1]", "test"]}\n'
+        a = PREFIX + b"event ids [" + FIRST + b", " + SECOND + suffix
+        b = PREFIX + b"event ids [" + SECOND + b", " + FIRST + suffix
+        for layout in ("meta-first", "meta-last"):
+            bodies = [encode_batch("a", ids, layout), encode_batch("b", ids[::-1], layout)]
+
+            def check(records):
+                data = records + log
+                verify(io.BytesIO(data), "shuffled", EXPECTED, len(data), bodies)
+
+            check(a + b)
+            for bad in (a, a + a, b + a, b + b, a + b + b,
+                        a.replace(b"test", b"lost") + b, a.replace(b", ", b",") + b):
+                with self.subTest(layout=layout, records=bad), self.assertRaisesRegex(
+                        RuntimeError, "metadata"):
+                    check(bad)
+
+    def test_legacy_build_without_metadata_support_can_be_measured(self):
+        data = (report(FIRST, upstream=True) + report(SECOND, upstream=True)
+                + upstream_summary(added=2, expired=2))
+        batch = encode_batch("a", [FIRST.decode(), SECOND.decode()], "meta-last")
+        verify(io.BytesIO(data), "complete", EXPECTED, len(data), [batch, batch])
 
     def test_fork_complete_with_split_expiries(self):
         log = (

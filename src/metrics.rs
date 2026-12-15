@@ -1,7 +1,7 @@
 use crate::Routes;
 use actix_web::{get, web, HttpResponse};
 use prometheus::{
-    Encoder, Histogram, HistogramOpts, IntCounter, IntGauge, Opts, Registry, TextEncoder,
+    Encoder, Gauge, Histogram, HistogramOpts, IntCounter, IntGauge, Opts, Registry, TextEncoder,
 };
 
 pub fn registry() -> prometheus::Result<Registry> {
@@ -32,7 +32,11 @@ pub struct PipelineMetrics {
 }
 
 impl PipelineMetrics {
-    pub fn new(registry: &Registry, pipeline: &str) -> prometheus::Result<Self> {
+    pub fn new(
+        registry: &Registry,
+        config: &crate::pipeline::Pipeline,
+    ) -> prometheus::Result<Self> {
+        let pipeline = config.name.as_str();
         let opts = |name: &str, help: &str| Opts::new(name, help).const_label("pipeline", pipeline);
         let counter = |name, help| -> prometheus::Result<IntCounter> {
             let metric = IntCounter::with_opts(opts(name, help))?;
@@ -44,6 +48,33 @@ impl PipelineMetrics {
             registry.register(Box::new(metric.clone()))?;
             Ok(metric)
         };
+        // Only the registry needs these immutable settings. Gauge values
+        // are f64, so even a u64 window above i64::MAX stays positive.
+        let setting = |name, help, value| -> prometheus::Result<()> {
+            let metric = Gauge::with_opts(opts(name, help))?;
+            metric.set(value);
+            registry.register(Box::new(metric))
+        };
+        setting(
+            "nomarch_completion_logging_enabled",
+            "Whether this pipeline writes individual completion reports.",
+            f64::from(config.log_completions),
+        )?;
+        setting(
+            "nomarch_metadata_logging_enabled",
+            "Whether this pipeline writes nonempty request metadata with its UUIDs.",
+            f64::from(config.log_metadata),
+        )?;
+        setting(
+            "nomarch_tracking_limit_events",
+            "Maximum live IDs including completions. Zero means no ID limit.",
+            config.max_tracked_events.map_or(0, |n| n.get()) as f64,
+        )?;
+        setting(
+            "nomarch_tracking_window_seconds",
+            "Time each ID stays tracked from its first observation.",
+            config.max_seconds_to_reach_end as f64,
+        )?;
         let histogram = HistogramOpts::new(
             "nomarch_batch_processing_seconds",
             "Time processing accepted batches including report writes, excluding queue wait and expiry.",

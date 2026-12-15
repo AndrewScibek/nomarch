@@ -937,6 +937,7 @@ dependencies = [
  "hashbrown",
  "jiff",
  "log",
+ "memchr",
  "prometheus",
  "rustix",
  "serde",
