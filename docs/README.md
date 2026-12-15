@@ -54,6 +54,7 @@ if your working directories have different names.
   and rollouts. Compare live memory with what remains after expiry.
 - [Import a Grafana dashboard](grafana.md) and watch a SaaS signup, a
   GitHub Actions run and a Kubernetes rollout miss different steps.
+  See [why an empty queue can reject a rollout](grafana.md#why-can-an-empty-queue-reject-a-rollout).
 - [Find the delivery behind a spike](investigation.md). Use the private
   Nomarch UI to connect a missing ticket to a specific alert UUID and
   [explain gaps in a chart](investigation.md#a-gap-in-the-chart).

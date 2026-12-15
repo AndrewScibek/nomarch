@@ -150,8 +150,8 @@ matrix and a Kubernetes rollout, with a repeated-burst memory test.
 ## Metrics
 
 The [Grafana example](grafana.md) includes a dashboard and a Prometheus
-configuration. Use the pipeline filter to narrow an incident before
-looking up individual event reports. The [alert examples](alerts.md)
+configuration. Compare [tracked IDs and queued batches](grafana.md#why-can-an-empty-queue-reject-a-rollout)
+on one instance before looking up individual event reports. The [alert examples](alerts.md)
 include offline tests for counter resets, missed steps and recovery.
 
 Scrape `GET /metrics` on the same listener. Pipeline series use only the

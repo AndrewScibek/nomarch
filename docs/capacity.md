@@ -47,6 +47,8 @@ For example, three completed runs can occupy all three slots for a full
 minute. The success counter has already risen by three. The first slot
 opens when the first ID expires. A fourth run that arrives before then
 can still receive an [ID-limit rejection](operations.md#responses).
+[Watch a full rollout window in Grafana](grafana.md#why-can-an-empty-queue-reject-a-rollout)
+and verify when the next ID fits.
 
 To show the percentage occupied on capped pipelines, filter out zero
 limits **before** dividing. Prometheus pairs the values by the target
