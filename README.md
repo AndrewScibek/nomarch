@@ -26,8 +26,10 @@ reached its destination.
 | “All the Pods are ready. Why do we still serve old settings?” | [Check the file and the running application](docs/incidents/config-reload.md) for each replica. |
 | “The release is green. Why do I still see yesterday's site?” | [Follow one release](docs/release-path.md) from GitHub Actions through packaging to the version served by Kubernetes. |
 
-[Reproduce an incident and try the fix](docs/incidents/README.md) or
-[browse eight application examples](docs/use-cases.md) for SaaS,
+[Reproduce an incident and try the fix](docs/incidents/README.md),
+from a [missing hour of radio plays](docs/incidents/repeated-hour.md)
+to a [podcast that goes silent in mono](docs/incidents/podcast-mix.md).
+Or [browse eight application examples](docs/use-cases.md) for SaaS,
 microservices, CI/CD, GitHub Actions and Kubernetes.
 
 ## Open the dashboard

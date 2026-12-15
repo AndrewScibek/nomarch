@@ -63,12 +63,22 @@ python3 -B examples/use-cases/incidents.py ci-shards config-reload
 python3 -B examples/use-cases/incidents.py ci-shards config-reload --fixed
 ```
 
+For data and media workloads, compare an [hourly import](../docs/incidents/repeated-hour.md)
+with a [podcast release](../docs/incidents/podcast-mix.md). The first
+checks which rows survived the last write. The second generates and
+decodes WAV files in memory without playing audio.
+
+```sh
+python3 -B examples/use-cases/incidents.py repeated-hour podcast-mix
+python3 -B examples/use-cases/incidents.py repeated-hour podcast-mix --fixed
+```
+
 ## Contents
 
 | Directory or file | What it contains |
 | --- | --- |
 | [Duck race](duck-race) | Four-second configuration and a POSIX sender. |
-| [Application scenarios](use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes and backup checks. |
+| [Application scenarios](use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes, backups, analytics and media. |
 | [Monitoring](monitoring) | Grafana dashboard, Prometheus scrape configuration and alert tests, and a glibc comparison wrapper. |
 | [config.json](config.json) | Two pipelines used with [Nomarch Bench](../bench/README.md). |
 

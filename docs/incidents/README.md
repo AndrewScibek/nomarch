@@ -14,6 +14,8 @@ checkpoints in both runs.
 | [Two boxes, two imported scans](split-shipment.md) | Did the importer read the scan for the speakers? | Box on the packing list |
 | [Seven passes for seven CI tests](ci-shards.md) | Did the Exports job repeat the Catalog tests? | Job in a workflow attempt |
 | [Three ready Kubernetes Pods](config-reload.md) | Which replicas serve the new film title? | Configuration change on one Pod |
+| [Every hourly import committed](repeated-hour.md) | Did both occurrences of 01:00 survive in the report? | Hour in a source feed |
+| [The podcast downloaded intact](podcast-mix.md) | Does the guest segment still have a signal in mono? | Clip in a release |
 
 ## Try one
 
@@ -34,6 +36,15 @@ Use `--list` to see the choices. Omit the names to run every incident,
 or pass several names in one command. To open the results in the
 [dashboard](../../ui/docs/walkthrough.md#investigate-an-incident), use
 `make incidents` with Go 1.23+ and Make. Press Ctrl+C to stop it.
+
+## Which check would catch it?
+
+| The question behind an incident | Where to put the last check |
+| --- | --- |
+| Did a change **remove the old state**? | [Read the earlier revision's scheduled jobs](meeting-moved.md#try-the-repair) after committing the edit. |
+| Did **every item** reach the next system? | Compare against an [independent packing list](split-shipment.md#where-else-this-happens) or [test plan](ci-shards.md#why-keep-a-separate-record-in-nomarch). |
+| Did a later write **undo earlier work**? | Query the [published dataset after the last write](repeated-hour.md#apply-it-to-an-analytics-job). |
+| Can someone **use the result**? | [Probe the running replica](config-reload.md#adapt-the-checks-to-kubernetes) or [decode the downloaded file](podcast-mix.md#what-the-producer-learns). |
 
 ## What the example checks
 

@@ -15,6 +15,7 @@ To compare a failure with the repaired application, [run an incident](incidents/
 | Fulfillment | [Find a carrier scan skipped at a page boundary](incidents/split-shipment.md) |
 | GitHub Actions | [Detect a passing test job that ran the wrong suite](incidents/ci-shards.md) |
 | Configuration | [Separate a stale ConfigMap mount from a missed reload](incidents/config-reload.md) |
+| Data and media | [Reconcile a repeated hour of radio plays](incidents/repeated-hour.md) · [Find the podcast segment that goes silent in mono](incidents/podcast-mix.md) |
 
 ## Run the examples
 
