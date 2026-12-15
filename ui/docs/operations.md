@@ -133,6 +133,43 @@ A dash means there isn't enough information. A zero means the measurement
 was available. Avoid computing a failure percentage by dividing incompletes
 by new IDs from a short range. Those groups may come from different windows.
 
+### Compare CPU and memory
+
+Open **Connection** and pick **5m**, **15m** or **1h**. The **Nomarch
+process** card shows the last CPU interval and latest resident memory
+reading. The charts below it cover all pipelines on that process.
+Hover over a bar or focus its chart and use the arrow keys to inspect
+a time. Home and End jump to the first and last bars.
+
+![At 21:33 the CPU chart shows six observed intervals covering 30 seconds at 293.724 mCPU. The memory chart shows its own sampled highs.](process.png)
+
+In this demo, 293.724 mCPU means the server used about 0.294 cores
+on average. For a Kubernetes rollout, compare that value with the
+container's CPU limit and check [Grafana](#open-the-same-range-in-grafana)
+for the same interval and instance. Other pipelines share this CPU.
+A jump during a rollout alone cannot identify the worker that caused it.
+
+- **CPU usage** divides the change in process CPU seconds by the valid
+  elapsed time, then multiplies by 1,000. A two-second interval using
+  one core and eight idle seconds give 200 mCPU over ten seconds.
+  Irregular scrapes keep their actual duration.
+- **Resident memory** shows the largest sample in each bar, in MiB.
+  A short spike between scrapes can be missed. If memory stays high
+  after a burst, [compare tracked IDs with the end of the window](../../docs/capacity.md).
+- A thin baseline marks a measured zero. Dashed outlines indicate
+  missing or partial observations. A restart, missed scrape, lengthy
+  pause or CPU counter reset breaks the CPU interval. A memory sample
+  can still be available at the end of it. A reset confined to one
+  pipeline can interrupt the aggregate event counts while process
+  readings continue.
+
+With the default five-second poll, bars span 10 seconds, 30 seconds or
+two minutes respectively. Each CPU interval belongs to the bar containing
+its final sample. The UI keeps the earlier reading needed to compute the
+first valid interval, even when it precedes the one-hour cutoff. Memory
+uses only readings inside the selected range. [Refresh measurements](performance.md#the-connection-page)
+show the cost of returning both series.
+
 ### Compare totals
 
 Suppose Grafana shows an ID-limit refusal while the UI shows zero.
@@ -659,6 +696,7 @@ once and omits configuration, logs and the Grafana URL.
 | `GET /healthz` | UI liveness. The server can be healthy while Nomarch is unreachable. |
 | `GET /api/state?range=15m&pipeline=tenant-onboarding` | Current snapshot, pipeline rows, range deltas in `summary`, cumulative counts in `lifetime` and chart points. Omit `pipeline` for aggregate data. |
 | `GET /api/state?range=1h&view=summary` | Same counters, rates, histogram estimates, gap counts and log status. Returns an empty `points` array and omits `batchBars`, `intake` and `barPeriod`. |
+| `GET /api/state?range=1h&view=process` | The all-pipeline summary plus `processBars` and `barPeriod` when readings exist. A pipeline name returns HTTP 400. |
 | `GET /api/reports` | The retained report list, or an empty array when disabled. The browser applies the time range and search. |
 | `GET /api/lookup` | Available when `log.lookup` is true. Supply one UUID in the `X-Nomarch-Event` request header. The response contains `rows` and a `limited` flag. |
 
@@ -669,15 +707,16 @@ appears in `problem` while `at` remains the last good observation and
 `attempt` advances. The optional `grafana` link appears only after a
 successful live sample when `-grafana` is configured.
 
-Omit `view` or request `view=full` to include chart data. Loss reports,
-Connection and the Pipelines list use the [smaller summary response](performance.md).
-Overview and selected pipeline details use the full response. The collector
-keeps sampling at the same interval for both views.
+Omit `view` or request `view=full` to include pipeline charts. Overview
+and selected pipeline details use this response. Loss reports and the
+Pipelines list use the [smaller summary response](performance.md).
+Connection requests `view=process`. All three views read the same
+history and keep the collector on the same schedule.
 
 Each pipeline row can include `completionLogging` and `metadataLogging`.
 The UI reads these optional booleans from `nomarch_completion_logging_enabled`
 and `nomarch_metadata_logging_enabled`. Zero means off, one means on.
-An absent gauge leaves that key out of both responses. The UI never
+An absent gauge leaves that key out of every response. The UI never
 substitutes the optional `definition.log_completions` or
 `definition.log_metadata` fields from the file for a missing measurement.
 
@@ -689,17 +728,22 @@ JavaScript's largest safe integer can be rounded on the wire. The
 [capacity calculator](#where-the-limit-comes-from) skips arithmetic
 outside that range.
 
-Both views include `gaps`. When it is positive, `recentGaps` holds
+All views include `gaps`. When it is positive, `recentGaps` holds
 up to six [skipped intervals](#explain-a-gap) in descending time order.
 Each has `from` and `to` in Unix milliseconds and a `reason`. The reason
 is `restart`, `scrape` or `delay` for the whole source. A pipeline issue
 uses `missing`, `buckets`, `histogram` or `counter` and adds the first
 `pipeline` plus the `affected` count.
 
-The optional `barPeriod` in `/api/state` is in milliseconds. Both chart
+The optional `barPeriod` in `/api/state` is in milliseconds. The bar
 arrays use `through` for the inclusive end of each bar. The last bar
 is clipped at the last successful sample. Empty arrays are omitted.
 
+- `processBars` contains up to 31 rows. For CPU, divide `cpuSeconds`
+  by `seconds` when `cpuIntervals` is positive to get mean cores.
+  For memory, `rss` is the largest reading in bytes when `rssSamples`
+  is positive. Compare each count with `samples` to detect missing
+  values. The optional `gap` flags an interrupted series.
 - `batchBars` contains up to 31 rows with the selected pipelines' total
   `checkins` and `batches` in each active interval. Divide the totals
   only when `batches` is positive. Check `points` for sample gaps.

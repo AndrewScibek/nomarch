@@ -1,6 +1,6 @@
 # What does a dashboard refresh cost?
 
-[Quick start](../README.md) · [Local endpoints](operations.md#local-endpoints) · [Latest trial data](benchmarks/intervals.csv) · [Reading loss reports](report-reader.md)
+[Quick start](../README.md) · [Local endpoints](operations.md#local-endpoints) · [Process trials](benchmarks/process.csv) · [History trials](benchmarks/intervals.csv) · [Reading loss reports](report-reader.md)
 
 [Reading a scrape](collector.md) and serving a browser tab are two
 different costs. One collector polls Nomarch even with no open tabs.
@@ -10,6 +10,61 @@ demo, one-hour requests took **167 µs with charts** and **29 µs for
 summaries**. The collector spent about 0.30 µs more per sample.
 See [how a reset affects two pipelines](intervals.md#why-checking-the-middle-matters)
 and [how to repeat the measurements](intervals.md#reproduce-the-comparison).
+
+## The Connection page
+
+[CPU and memory history](operations.md#compare-cpu-and-memory) adds one
+array with at most 31 entries to the summary. In the eight-pipeline demo
+an hour of charts added **4,167 bytes** to the response. The collector
+kept the same five-second schedule. A dashboard tab made one local
+request per refresh.
+
+| Range | Summary bytes | Process bytes | Full bytes | Summary µs | Process µs | Full µs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 min | 5,945 | 9,868 | 13,079 | 22.4 | 31.6 | 38.8 |
+| 15 min | 6,059 | 10,089 | 23,706 | 23.4 | 34.9 | 67.7 |
+| 1 hour | 6,072 | 10,239 | 70,988 | 31.2 | 48.2 | 197.1 |
+
+The three requests return different information. Summary has the
+latest process values. Process adds average CPU and the highest resident
+memory sample for each time bar. Full includes the event charts used by
+Overview. The one-hour process response added one allocation per call
+over the summary in the median run. That includes the HTTP recorder.
+The benchmark excludes scrapes, browser work and network transfer.
+
+The [108 timings](benchmarks/process.csv) cover 64,800 handler calls on
+revision `38eb321`. Each cell is a median from 12 runs. The six view
+orders ran twice each, with the ranges in a fixed order. The machine
+also ran other tests. Compare the views within this run. With the same
+test history, byte counts are easier to reproduce than elapsed times.
+
+To check the saved results from `ui/`, run
+`python3 -B docs/benchmarks/process.py`. To repeat the test, use Bash
+with a free CPU on Linux. This run used Go 1.26.7 and an Intel Core
+i7-14700F.
+
+```bash
+set -euo pipefail
+cpu=18
+dir=$(mktemp -d)
+export GOMAXPROCS=1
+go test -c -trimpath -o "$dir/ui.test" .
+n=0
+for cycle in 1 2; do
+  for triple in "summary process full" "process full summary" "full summary process" \
+                "full process summary" "process summary full" "summary full process"; do
+    n=$((n+1))
+    for view in $triple; do
+      taskset -c "$cpu" nice -n 14 "$dir/ui.test" -test.run='^$' \
+        -test.bench="^BenchmarkConnection$/$view$" -test.benchtime=600x -test.count=1 \
+        > "$dir/$n-$view.log"
+    done
+  done
+done
+cp docs/benchmarks/process.py "$dir/"
+python3 -B "$dir/process.py" --collect "$dir" > "$dir/process.csv"
+python3 -B "$dir/process.py"
+```
 
 ## Pages that need charts and pages that only need totals
 
@@ -22,8 +77,9 @@ every five seconds in the eight-pipeline demo. It needs the counts,
 the available time range and the pipeline names. The list of missing
 IDs comes from a separate endpoint.
 
-Loss reports, Connection and the Pipelines list now request
-`GET /api/state?range=1h&view=summary` for that range. The state response
+Loss reports and the Pipelines list use
+`GET /api/state?range=1h&view=summary` for that range. At the time of
+this measurement Connection used the same request. The state response
 fell from **70,987 to 6,072 bytes**, a 91% reduction. Overview and the
 details for a selected pipeline still request the full chart history.
 

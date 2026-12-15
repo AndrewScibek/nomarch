@@ -22,8 +22,10 @@ last available slot.
    through the general decoder. A bad final UUID rejects the entire batch.
 3. [Look up the route](../src/main.rs). A shared table maps the pipeline
    and service names to a sender and one bit. No worker needs to copy the
-   configuration per request. If `log_metadata` is off, the worker
-   discards the validated `meta` map before queueing the batch.
+   configuration per request. The worker drops tags before queueing
+   on pipelines with `log_metadata` off. When all pipelines turn it off,
+   the [metadata decoder](benchmarks/tag-validation/README.md) validates
+   every key and value without constructing a map.
 4. **Enqueue or reject.** A nonblocking send keeps a backed-up pipeline
    from tying up an HTTP worker. Uncapped pipelines can acknowledge here.
    A capped pipeline replies asynchronously after its processor checks
