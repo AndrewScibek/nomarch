@@ -1,6 +1,6 @@
 # What does a dashboard refresh cost?
 
-[Quick start](../README.md) · [Time ranges](operations.md#reading-a-time-range) · [Raw runs](benchmarks/history.csv)
+[Quick start](../README.md) · [Time ranges](operations.md#reading-a-time-range) · [Raw runs](benchmarks/history.csv) · [Reading loss reports](report-reader.md)
 
 A refresh reads a snapshot that the collector already holds. In the
 eight-pipeline demo, the one-hour `GET /api/state` handler took about

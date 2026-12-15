@@ -130,11 +130,17 @@ func (l *ReportLog) add(reports []Report) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.list = append(l.list, reports...)
-	if len(l.list) > maxReports {
-		l.list = slices.Clone(l.list[len(l.list)-maxReports:])
+	if len(reports) > maxReports {
+		reports = reports[len(reports)-maxReports:]
 		l.info.Partial = true
 	}
+	// Readers get their own slice in recent(). Discard the oldest rows
+	// before appending so a full list can reuse its backing array.
+	if keep := maxReports - len(reports); keep < len(l.list) {
+		l.list = slices.Delete(l.list, 0, len(l.list)-keep)
+		l.info.Partial = true
+	}
+	l.list = append(l.list, reports...)
 	l.info.Count = len(l.list)
 }
 
@@ -228,7 +234,12 @@ func (l *ReportLog) readTo(size int64) {
 		l.status("", false)
 		return
 	}
-	incoming := make([]byte, size-l.offset)
+	// Leave room for a line split across two polls and read the rest in
+	// place. Only a short unfinished tail survives the current read.
+	prefix := len(l.partial)
+	data := make([]byte, prefix+int(size-l.offset))
+	copy(data, l.partial)
+	incoming := data[prefix:]
 	n, err := l.file.ReadAt(incoming, l.offset)
 	if err != nil && err != io.EOF {
 		l.status("Cannot read new report lines.", false)
@@ -241,37 +252,50 @@ func (l *ReportLog) readTo(size int64) {
 		l.anchor = append(l.anchor, incoming[:n]...)
 		l.anchor = l.anchor[max(0, len(l.anchor)-256):]
 	}
-	data := append(l.partial, incoming[:n]...)
+	data = data[:prefix+n]
 	l.partial = nil
-	var newReports []Report
-	for len(data) > 0 {
-		end := bytes.IndexByte(data, '\n')
-		if end == -1 {
-			if len(data) > lineLimit {
+
+	// Locate candidate lines by byte offset. Every read is bounded by
+	// readLimit plus one unfinished line, so uint32 offsets suffice.
+	limited := false
+	positions := make([]uint32, 0, 32)
+	for start := 0; start < len(data); {
+		size := bytes.IndexByte(data[start:], '\n')
+		if size < 0 {
+			if len(data)-start > lineLimit {
 				l.skip = true
-				l.status("", true)
+				limited = true
 			}
 			if !l.skip {
-				l.partial = bytes.Clone(data)
+				l.partial = bytes.Clone(data[start:])
 			}
 			break
 		}
-		line := data[:end]
-		data = data[end+1:]
-		if l.skip || end > lineLimit {
+		if l.skip || size > lineLimit {
 			l.skip = false
-			l.status("", true)
-			continue
+			limited = true
+		} else if bytes.Contains(data[start:start+size], []byte(" did not complete pipeline ")) {
+			positions = append(positions, uint32(start))
 		}
-		if !bytes.Contains(line, []byte(" did not complete pipeline ")) {
-			continue
+		start += size + 1
+	}
+
+	// Decode newest first. A malformed line marks history incomplete
+	// without displacing an older valid report.
+	newReports := make([]Report, 0, min(len(positions), maxReports))
+	for i := len(positions) - 1; i >= 0; i-- {
+		if len(newReports) == maxReports {
+			limited = true
+			break
 		}
+		line, _, _ := bytes.Cut(data[positions[i]:], []byte{'\n'})
 		if report, ok := parseReport(line); ok {
 			newReports = append(newReports, report)
 		} else {
-			l.status("", true)
+			limited = true
 		}
 	}
+	slices.Reverse(newReports)
 	l.add(newReports)
-	l.status("", false)
+	l.status("", limited)
 }

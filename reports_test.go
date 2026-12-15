@@ -211,6 +211,95 @@ func TestReportLogBoundsOversizedInputs(t *testing.T) {
 	})
 }
 
+func TestReportLogKeepsNewestValidRowsAcrossPartialBursts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reports.log")
+	log := ReportLog{path: path}
+	t.Cleanup(log.close)
+
+	// Exactly 500 losses, plus unrelated lines, should fit without a warning.
+	var text strings.Builder
+	text.WriteString(metadataLine + "\n")
+	for i := 1; i <= maxReports; i++ {
+		text.WriteString(lossLine(i) + "\r\n")
+	}
+	next := lossLine(maxReports + 1)
+	text.WriteString(next[:90])
+	writeReportFixture(t, path, text.String())
+	log.poll()
+	first := log.recent()
+	if info := log.infoSnapshot(); len(first) != maxReports || info.Partial || first[0].ID != reportID(maxReports) {
+		t.Fatalf("exactly one full list: %+v", info)
+	}
+
+	// Many malformed candidates near the tail must not evict earlier rows.
+	text.Reset()
+	text.WriteString(next[90:] + "\n")
+	for range maxReports + 7 {
+		text.WriteString("malformed did not complete pipeline line\n")
+	}
+	last := lossLine(maxReports + 2)
+	text.WriteString(last[:len(last)-3])
+	appendReportFixture(t, path, text.String())
+	log.poll()
+	second := log.recent()
+	if info := log.infoSnapshot(); len(second) != maxReports || !info.Partial || info.Problem != "" {
+		t.Fatalf("after malformed burst: %+v", info)
+	}
+	appendReportFixture(t, path, last[len(last)-3:]+"\n")
+	log.poll()
+	third := log.recent()
+	for shift, snapshot := range [][]Report{first, second, third} {
+		if len(snapshot) != maxReports {
+			t.Fatalf("snapshot %d has %d rows", shift, len(snapshot))
+		}
+		for i, row := range snapshot {
+			if row.ID != reportID(maxReports+shift-i) {
+				t.Fatalf("snapshot %d changed at row %d: %v", shift, i, row)
+			}
+		}
+	}
+}
+
+func TestReportLogBackfillsPastMalformedCandidatesInOneRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reports.log")
+	log := ReportLog{path: path}
+	t.Cleanup(log.close)
+	var text strings.Builder
+	for i := range 2 * maxReports {
+		text.WriteString(lossLine(i) + "\n")
+		if i%2 == 1 {
+			text.WriteString("invalid did not complete pipeline line\n")
+		}
+	}
+	writeReportFixture(t, path, text.String())
+	want := make([]int, maxReports)
+	for i := range want {
+		want[i] = 2*maxReports - 1 - i
+	}
+	checkRecentReports(t, &log, want...)
+	if !log.infoSnapshot().Partial {
+		t.Fatal("a truncated history must be marked as partial")
+	}
+}
+
+func TestReportLogAddCanReplaceAFullList(t *testing.T) {
+	log := ReportLog{}
+	log.add([]Report{{ID: reportID(0)}})
+	old := log.recent()
+	rows := make([]Report, maxReports+1)
+	for i := range rows {
+		rows[i].ID = reportID(i + 1)
+	}
+	log.add(rows)
+	rows[len(rows)-1].ID = "changed by caller"
+	current := log.recent()
+	info := log.infoSnapshot()
+	if len(current) != maxReports || info.Count != maxReports || !info.Partial ||
+		current[0].ID != reportID(maxReports+1) || current[maxReports-1].ID != reportID(2) || old[0].ID != reportID(0) {
+		t.Fatalf("expected only the latest %d reports, got %+v", maxReports, info)
+	}
+}
+
 const reportTestConfig = `{
   "version":"synthetic-config",
   "unknown":"test-only-private-config-field",

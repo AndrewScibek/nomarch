@@ -259,7 +259,9 @@ rotation, or a large burst can lose entries. The UI indicates limited
 history when it detects skipped bytes, malformed loss lines or retention
 limits. Report timestamps come from the server. Clock skew and collector
 start time can make visible report counts differ from counter deltas.
-Keep the original logs if you need a complete history.
+Keep the original logs if you need a complete history. The
+[reader benchmarks](report-reader.md) show what the UI processes when
+10,000 IDs expire together.
 
 ## Open the same range in Grafana
 
