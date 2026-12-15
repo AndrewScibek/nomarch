@@ -75,6 +75,14 @@ choose **Pipelines**, select a name and inspect **ID capacity**. The UI
 uses the measured settings when available. If the local file differs,
 it shows which values came from the file.
 
+To compare several pipelines, start in
+[**Pipelines → Capacity**](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#compare-id-capacity)
+and sort by **Free slots**. A full window can have zero refusals if
+every new check-in belongs to an existing ID. The reverse is possible
+too. We saw four free slots and one refusal after a rollout's IDs
+expired. Select the count under **ID refusals** to inspect the last
+interval when the server turned away a batch at that limit.
+
 ## Read the dashboard during and after a burst
 
 Select one instance in [Grafana](grafana.md). Compare its pipeline

@@ -16,6 +16,7 @@ UUID that needs investigation.
 | --- | --- | --- |
 | An alert for incomplete IDs | In Grafana, select one job, one instance and the affected pipeline. Compare the time of the spike with queue depth and rejections. | Whether the server was rejecting requests while the work was in flight. |
 | A recent burst of losses | In Nomarch UI, open **Overview → Incomplete IDs**. Select a bar, then choose the missing service. | Which observed IDs expired in that interval without that check-in. |
+| HTTP 503 with `pipeline event limit reached` | In [**Pipelines → Capacity**](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#compare-id-capacity), select the **ID refusals** count, then press Enter. | Which interval saw the last ID-limit refusal, even if slots have since reopened. |
 | A specific release attempt | With UUID lookup enabled, search the primary log for its UUID. | Which [release stages](release-path.md) logged completion or expiry for that attempt. |
 | An empty report list | Check the scrape, log source, startup window and time range. Search the original server logs. | Whether any evidence is available to the dashboard. |
 
@@ -102,7 +103,9 @@ missed poll and a counter that decreased warrant different checks.
   and may have a good sample.
 - If one pipeline disappeared or its counters reset, select a healthy
   pipeline. It can still have a valid rate for that interval even when
-  the combined chart skips it.
+  the combined chart skips it. A [worked counter reset](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/intervals.md#why-checking-the-middle-matters)
+  shows how a drop to zero and a quick recovery can disappear when
+  you compare only the first and last readings.
 - If you need to know whether a particular ticket exists, use the
   worker's durable record. The report file has its own timestamps and
   can include an expiry during a gap in the metrics.
