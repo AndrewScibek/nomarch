@@ -16,6 +16,7 @@ from report import report
 
 
 HERE = Path(__file__).resolve().parent
+DEFAULT_BINARY = HERE.parents[2] / "nomarch/target/release/nomarch"
 WINDOW = 2
 SCRAPE_SECONDS = 15
 
@@ -143,7 +144,7 @@ def main():
     config = json.loads((HERE / "config.json").read_text())
     names = [p["name"] for p in config["pipelines"]]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=HERE.parents[1] / "target/release/nomarch")
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     parser.add_argument("--monitor-seconds", type=int, default=0, metavar="SECONDS",
                         help="Repeat on 127.0.0.1:18081 for the Prometheus example")
     parser.add_argument("pipelines", nargs="*", help="Default is all of " + ", ".join(names))
@@ -157,7 +158,7 @@ def main():
         config["pipelines"] = [p for p in config["pipelines"] if p["name"] in args.pipelines]
     binary = args.binary.resolve()
     if not binary.is_file():
-        parser.error(f"missing {binary}, run 'cargo build --release --locked' or pass --binary")
+        parser.error(f"missing {binary}, build ../nomarch with 'cargo build --release --locked' or pass --binary")
     try:
         with tempfile.TemporaryDirectory() as work:
             run(binary, config, Path(work), args.monitor_seconds)

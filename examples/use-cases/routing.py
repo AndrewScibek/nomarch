@@ -11,7 +11,7 @@ import time
 from uuid import UUID
 
 from report import report
-from simulate import HERE, WINDOW, report_lines, running_server, terminate
+from simulate import DEFAULT_BINARY, HERE, WINDOW, report_lines, running_server, terminate
 
 
 PIPELINE = "tenant-onboarding"
@@ -94,10 +94,10 @@ def run(binary, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=HERE.parents[1] / "target/release/nomarch")
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     binary = parser.parse_args().binary.resolve()
     if not binary.is_file():
-        parser.error(f"missing {binary}, run 'cargo build --release --locked' or pass --binary")
+        parser.error(f"missing {binary}, build ../nomarch with 'cargo build --release --locked' or pass --binary")
     try:
         with tempfile.TemporaryDirectory() as work:
             run(binary, Path(work))

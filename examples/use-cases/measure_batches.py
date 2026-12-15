@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 import uuid
 
 from batching import configuration, post, schedule, STEPS, verify
-from simulate import HERE, running_server, terminate
+from simulate import DEFAULT_BINARY, running_server, terminate
 
 
 PROFILES = {
@@ -124,13 +124,13 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=HERE.parents[1] / "target/release/nomarch")
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     parser.add_argument("--trials", type=int, default=2, help="rounds of all seven cases")
     parser.add_argument("--client-cpu", type=int, help="reserve a CPU from the current affinity set for Python")
     args = parser.parse_args()
     args.binary = args.binary.resolve()
     if not args.binary.is_file():
-        parser.error("run 'cargo build --release --locked' or pass --binary")
+        parser.error("build ../nomarch with 'cargo build --release --locked' or pass --binary")
     if not sys.platform.startswith("linux"):
         parser.error("measuring server CPU requires Linux")
     if args.trials < 1:

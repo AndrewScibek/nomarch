@@ -5,4 +5,4 @@ set -eu
 root=$(CDPATH= cd "$(dirname "$0")/../.." && pwd)
 export NOMARCH_BIND="${NOMARCH_BIND:-127.0.0.1:0}"
 export MALLOC_TRIM_THRESHOLD_=131072
-exec "$root/target/release/nomarch" "$@"
+exec "${NOMARCH_BINARY:-$root/../nomarch/target/release/nomarch}" "$@"
