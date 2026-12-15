@@ -11,6 +11,8 @@ the [request layout comparison](request-layouts/README.md).
 The [metadata logging experiment](metadata/README.md) separates the
 cost of formatting those UUIDs from HTTP, tracking and expiry. It
 includes a second set of measurements for shuffled requests.
+The [report writer comparison](reporting/README.md) varies which workers
+check in and checks the full list of missing services for each UUID.
 
 The main comparison contains 208 individual process trials across seven
 workloads. Each CSV ends with one summary row per build. The first six

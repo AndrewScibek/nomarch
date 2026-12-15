@@ -98,6 +98,17 @@ services, but spent more CPU on this workload than upstream. Batching
 reports cut the process-wide write count from 100,040 on `83d0e54` to
 318 while preserving all 100,000 individual loss lines.
 
+### When the missing workers vary
+
+The previous loss test repeats a single service mask. A real incident
+can affect different workers on each UUID. In a
+[separate comparison of report writers](benchmarks/reporting/README.md)
+with 511 different missing combinations, the revised writer used
+33.5% less CPU per check-in in the median pair. Uniform completion
+reports used 11.9% more in the same campaign. The results depend on
+the pattern of check-ins. See the per-workload data and same-binary
+controls before extrapolating these changes to your traffic.
+
 ## Memory across repeated bursts
 
 A [startup trial](benchmarks/ingest.csv) admitted 300,000 IDs at A
