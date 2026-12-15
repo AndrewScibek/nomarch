@@ -1,13 +1,110 @@
 # What does a dashboard refresh cost?
 
-[Quick start](../README.md) · [Time ranges](operations.md#reading-a-time-range) · [Raw runs](benchmarks/history.csv) · [Reading loss reports](report-reader.md)
+[Quick start](../README.md) · [Local endpoints](operations.md#local-endpoints) · [Raw runs](benchmarks/views.csv) · [Reading loss reports](report-reader.md)
+
+## Pages that need charts and pages that only need totals
+
+The one-hour **Loss reports** page used to request 720 chart points
+every five seconds in the eight-pipeline demo. It needs the counts,
+the available time range and the pipeline names. The list of missing
+IDs comes from a separate endpoint.
+
+Loss reports, Connection and the Pipelines list now request
+`GET /api/state?range=1h&view=summary` for that range. The state response
+fell from **70,987 to 6,072 bytes**, a 91% reduction. Overview and the
+details for a selected pipeline still request the full chart history.
+
+Both views benefit from three changes.
+
+- Pass counters and histograms by reference while calculating deltas.
+- Check each sample's histogram boundaries once. A mismatch breaks
+  both adjacent intervals. Healthy pipelines keep their individual
+  measurements even when the combined chart has a gap.
+- Send the JSON encoder's buffer directly to the HTTP response. This
+  saves a second copy. The encoder adds one trailing newline.
+
+The summary view also skips building chart points, grouping batch
+sizes and attributing refusals to time bars. Its `points` array is
+empty. Its counts, rates, gaps, processing percentiles and log status
+match the full view. The [equivalence test](../state_test.go) checks
+the fields after successful, missed and recovered scrapes.
+
+### Results for a single refresh
+
+| Requested view | Handler time, before → after | Paired time change | Bytes allocated, before → after | JSON bytes, before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Full, 5 min | 66.1 → 58.7 µs | −13.2% | 42,636 → 29,090 | 13,078 → 13,079 |
+| Summary, 5 min | 64.6 → 42.4 µs | −37.7% | 42,684 → 17,138 | 13,078 → 5,945 |
+| Full, 15 min | 150.8 → 129.7 µs | −14.9% | 73,503 → 48,948 | 23,705 → 23,706 |
+| Summary, 15 min | 149.8 → 86.4 µs | −42.5% | 73,551 → 19,202 | 23,705 → 6,059 |
+| Full, 1 hr | 523.4 → 432.4 µs | −17.0% | 215,196 → 141,484 | 70,987 → 70,988 |
+| Summary, 1 hr | 522.2 → 280.5 µs | −46.5% | 215,244 → 28,403 | 70,987 → 6,072 |
+| Full, 1 hr, `github-checks` | 467.6 → 381.8 µs | −18.1% | 195,082 → 129,564 | 64,800 → 64,801 |
+| Summary, 1 hr, `github-checks` | 463.6 → 248.8 µs | −46.5% | 195,146 → 28,498 | 64,800 → 6,052 |
+
+The [handler benchmark](../state_bench_test.go) replayed each query
+against `4fc217c` and `1e57339`. The older handler ignored `view=summary`
+and always returned charts. Each row compares the same request on both
+builds. The summary measurements include both the shared improvements
+and the smaller response. Each number is a median of 12 runs. Percentage
+changes are medians of the 12 within-pair changes.
+
+The five-minute full view ran faster in ten pairs. The other seven
+cases ran faster in all twelve. Both orders had the same direction of
+change. The test measures a single caller, including request construction,
+routing, history, encoding and an in-memory HTTP recorder. The temporary
+allocations include the recorder's copy of the response. They say little
+about retained collector memory. Browser rendering, network transfer,
+separate report requests and upstream scrapes are outside the timer.
+
+### Reproduce the view comparison
+
+[Recalculate the results](benchmarks/views.py) with
+`python3 -B docs/benchmarks/views.py`. To repeat the timings, run this
+Bash block in the UI checkout. It builds both test executables, copies
+the same benchmark into the older checkout and keeps the output in a
+temporary directory. The original run used Go 1.26.7, a Linux x86-64
+host with an Intel Core i7-14700F and one pinned logical CPU. Other work
+ran on separate cores. Set `cpu` to an available CPU on your machine.
+
+```bash
+set -euo pipefail
+cpu=22
+dir=$(mktemp -d)
+mkdir "$dir/before" "$dir/after"
+git archive 4fc217c | tar -x -C "$dir/before"
+git archive 1e57339 | tar -x -C "$dir/after"
+cp "$dir/after/state_bench_test.go" "$dir/before/"
+for name in before after; do
+  (cd "$dir/$name" && go test -c -o "$dir/$name.test" .)
+done
+for n in {1..12}; do
+  order=(before after)
+  if (( n % 2 == 0 )); then order=(after before); fi
+  for side in "${order[@]}"; do
+    taskset -c "$cpu" nice -n 14 "$dir/$side.test" -test.run '^$' -test.cpu=1 \
+      -test.benchtime=400x -test.bench '^BenchmarkDashboardViews$' -test.benchmem \
+      > "$dir/$n-$side.txt"
+  done
+done
+python3 -B docs/benchmarks/views.py --collect "$dir" > "$dir/views.csv"
+python3 -B docs/benchmarks/views.py "$dir/views.csv"
+echo "$dir"
+```
+
+## Earlier history changes
+
+[Original readings](benchmarks/history.csv) · [Time ranges](operations.md#reading-a-time-range)
+
+The earlier comparison used `7013b11` and `995aa80`. These builds
+predate the batch-size chart and the summary response.
 
 A refresh reads a snapshot that the collector already holds. In the
 eight-pipeline demo, the one-hour `GET /api/state` handler took about
 **0.50 ms** per request after the history changes. The previous version
 took **0.68 ms**. Each request allocated about 51 KB fewer bytes.
 
-## Where the time went
+### Where the time went
 
 1. Find the first sample in the selected range. Copy references back
    one extra sample so the first change in a counter can be calculated.
@@ -23,9 +120,9 @@ took **0.68 ms**. Each request allocated about 51 KB fewer bytes.
 The collector still polls at the configured interval. Browser tabs use
 the same readings and can request different pipelines or time ranges.
 
-## Results
+### Results
 
-The [benchmarks](../history_bench_test.go) use one hour of demo history
+The [original benchmarks](https://github.com/AndrewScibek/nomarch-ui/blob/995aa80/history_bench_test.go) use one hour of demo history
 sampled every five seconds. The first table covers the HTTP handler,
 including routing, history, JSON encoding and an in-memory response
 recorder. Network transfer, browser rendering and upstream scrapes
@@ -54,18 +151,18 @@ median of the eight within-pair changes. This can differ from dividing
 the displayed medians. The run order alternated. Every measured case
 took less time with the change in all eight pairs.
 
-## Run the comparison
+### Run the comparison
 
 Use Bash in this checkout. The commands build both test executables
 in a temporary directory and use the same benchmark file for both.
-`parent` is `7013b11` and `change` is the checkout under test.
+`parent` is `7013b11` and `change` is `995aa80`.
 
 ```bash
 set -e
 work=$(mktemp -d)
 mkdir "$work/parent" "$work/change"
 git archive 7013b11 | tar -x -C "$work/parent"
-git archive HEAD | tar -x -C "$work/change"
+git archive 995aa80 | tar -x -C "$work/change"
 cp "$work/change/history_bench_test.go" "$work/parent/"
 for name in parent change; do
   (cd "$work/$name" && go test -c -o "$work/$name.test")

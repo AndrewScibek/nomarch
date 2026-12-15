@@ -472,6 +472,7 @@ event UUIDs, search terms, report contents and local file paths.
 | --- | --- |
 | `GET /healthz` | UI liveness. The server can be healthy while Nomarch is unreachable. |
 | `GET /api/state?range=15m&pipeline=tenant-onboarding` | Current snapshot, pipeline rows, range deltas in `summary`, cumulative counts in `lifetime` and chart points. Omit `pipeline` for aggregate data. |
+| `GET /api/state?range=1h&view=summary` | Same counters, rates, histogram estimates, gap counts and log status. Returns an empty `points` array and omits `batchBars`, `intake` and `barPeriod`. |
 | `GET /api/reports` | The retained report list, or an empty array when disabled. The browser applies the time range and search. |
 | `GET /api/lookup` | Available when `log.lookup` is true. Supply one UUID in the `X-Nomarch-Event` request header. The response contains `rows` and a `limited` flag. |
 
@@ -481,6 +482,11 @@ is the process start time in Unix seconds. Durations in `seconds` and
 appears in `problem` while `at` remains the last good observation and
 `attempt` advances. The optional `grafana` link appears only after a
 successful live sample when `-grafana` is configured.
+
+Omit `view` or request `view=full` to include chart data. Loss reports,
+Connection and the Pipelines list use the [smaller summary response](performance.md).
+Overview and selected pipeline details use the full response. The collector
+keeps sampling at the same interval for both views.
 
 The optional `barPeriod` in `/api/state` is in milliseconds. Both chart
 arrays use `through` for the inclusive end of each bar. The last bar
