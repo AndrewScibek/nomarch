@@ -323,6 +323,73 @@ function quietState(demo) {
   }
 }
 
+async function checkTotals(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  state.interval = 60000
+  state.started = state.at / 1000 - 7200
+  state.range = 300000
+  Object.assign(state.summary, {seconds: 300, added: 5, updated: 9, completed: 4,
+    batches: 3, queueFull: 1, limitRejected: 0, unavailable: 2})
+  Object.assign(state.lifetime, {added: 137, updated: 66, completed: 101, batches: 80,
+    queueFull: 8, limitRejected: 12, unavailable: 4, suppressed: 10})
+  const {page, hits} = await openPage(browser, origin, problems, {width: 1360, height: 900}, {state})
+  await page.goto(origin + '/#overview?range=5m')
+  const compare = page.getByRole('button', {name: 'Compare totals'})
+  const dialog = page.getByRole('dialog', {name: 'Compare totals'})
+  const table = dialog.getByRole('table', {name: 'Range and startup totals'})
+  const values = label => table.getByRole('rowheader', {name: label, exact: true}).locator('..').locator('td').allInnerTexts()
+  await compare.press('Enter')
+  await table.waitFor()
+  assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['Count', 'Last 5m', 'Since start'])
+  assert.equal(await dialog.locator('.count-scope strong').innerText(), 'All pipelines')
+  assert.deepEqual(await values('Check-ins'), ['14', '203'])
+  assert.deepEqual(await values('Completed'), ['4', '101'])
+  assert.deepEqual(await values('Startup suppression'), ['0', '10'])
+  assert.deepEqual(await values('Processed'), ['3', '80'])
+  assert.deepEqual(await values('Queue full'), ['1', '8'])
+  assert.deepEqual(await values('ID limit reached'), ['0', '12'])
+  assert.deepEqual(await values('Unavailable or unconfirmed'), ['2', '4'])
+  assert.equal(hits.filter(path => path === '/api/state').length, 1)
+  await page.keyboard.press('Escape')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'compare-totals')
+  await page.setViewportSize({width: 320, height: 700})
+  const name = 'builds & <release> / ' + 'δ'.repeat(80)
+  state.selected = name
+  state.pipelines[0].name = name
+  state.gaps = 1
+  state.recentGaps = [{reason: 'restart', from: state.at - 5000, to: state.at}]
+  Object.assign(state.summary, {seconds: 295, completed: 104})
+  state.lifetime.queueFull = 2 ** 53
+  state.lifetime.expired = 14592036
+  const params = new URLSearchParams({pipeline: name, range: '5m'})
+  await loadState(page, '5m', name, () => page.goto(origin + '/#pipelines?' + params))
+  await compare.click()
+  assert.equal(await dialog.locator('.count-scope strong').innerText(), name)
+  assert.equal(await dialog.locator('release').count(), 0)
+  assert.deepEqual(await values('Completed'), ['104', '101'])
+  assert.deepEqual(await values('Queue full'), ['1', 'Out of range'])
+  assert.deepEqual(await values('Expired'), ['0', '14,592,036'])
+  await dialog.getByText(/browser cannot display the exact integer/).waitFor()
+  await dialog.getByText(/before a restart or counter reset/).waitFor()
+  assert.ok(await dialog.evaluate(d => d.scrollWidth === d.clientWidth))
+  assert.ok(await table.evaluate(d => d.scrollWidth <= d.clientWidth + 1))
+  await page.keyboard.press('Escape')
+  state.selected = ''
+  state.gaps = 0
+  state.recentGaps = undefined
+  state.summary.seconds = 0
+  state.lifetime.queueFull = 8
+  await loadState(page, '5m', '', () => page.goto(origin + '/#connection?range=5m'))
+  await compare.click()
+  await dialog.getByText(/Waiting for two good samples/).waitFor()
+  assert.equal(await dialog.locator('.notice.warn').count(), 0)
+  assert.deepEqual(await values('Check-ins'), ['—', '203'])
+  assert.deepEqual(await values('ID limit reached'), ['—', '12'])
+  assert.equal(hits.filter(path => path === '/api/state').length, 3)
+  assert.ok(!hits.includes('/api/reports'))
+  await page.context().close()
+}
+
 async function checkBatches(browser, origin, problems, demo) {
   const fixture = quietState(demo)
   fixture.pipelines = ['big', 'empty', 'small', 'waiting'].map(name =>
@@ -1310,6 +1377,8 @@ async function main() {
     console.log('Server, file and mixed capacity sources, uncapped pipelines and calculator refresh passed')
     await checkLogging(browser, origin, problems, demo)
     console.log('Server and file logging settings, unconfirmed flags, refresh and lookup hints passed')
+    await checkTotals(browser, origin, problems, demo)
+    console.log('Range and startup counts, gap warnings, unavailable intervals and mobile keyboard access passed')
     await checkSampleGaps(browser, origin, problems, demo)
     await checkIntake(browser, origin, problems, demo)
     await checkReportInterval(browser, origin, problems, demo)

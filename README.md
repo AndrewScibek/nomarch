@@ -49,7 +49,10 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   Follow [Size history](docs/operations.md#see-when-batches-shrink) to
   see when that number changed.
   Switch to [**Capacity**](docs/operations.md#compare-id-capacity) to
-  find a full ID window even when all queues are empty.
+  find a full ID window even when all queues are empty. Select an ID
+  refusal count to jump to the most recent affected bar.
+  Choose [**Compare totals**](docs/operations.md#compare-totals)
+  to check how much activity happened within the observed range.
   Select a name to see its services,
   [check what the server logs](docs/operations.md#check-what-nomarch-logs)
   and [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).

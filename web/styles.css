@@ -154,6 +154,16 @@ select option {background:var(--panel)}
 .totals .card-head {flex-wrap:wrap}
 .totals .card-head .muted {font-size:12px}
 .totals .facts div {padding-block:12px}
+.totals-actions {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 14px}
+.totals-actions:has(button) {flex:auto}
+.count-scope {display:grid;gap:4px;overflow-wrap:anywhere}
+.count-table {table-layout:fixed;white-space:normal;overflow-wrap:anywhere}
+.count-table tr > * {padding:7px 6px}
+.count-table thead th:first-child {width:46%}
+.count-table td,.count-table thead th:not(:first-child) {text-align:right;font-variant-numeric:tabular-nums}
+.count-table td {font-weight:560}
+.count-table th[scope=row] {color:var(--muted);font-weight:480}
+.count-table th[scope=rowgroup] {color:var(--accent);padding-top:12px;letter-spacing:.1px;font-size:12px}
 .plot {position:relative;min-width:0;height:224px;flex:1 0 224px;margin:1px 18px 19px 12px;color:var(--accent-line)}
 .plot > svg {display:block;position:absolute;inset:0}
 .plot text {font-size:11px;fill:var(--muted)}
@@ -524,6 +534,9 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
   .report-table .row-link code {font-size:clamp(10px,3vw,12px);overflow-wrap:anywhere;min-width:0}
   .id-line {align-items:flex-start}
   #detailBody {padding:16px}
+  .count-table {font-size:12px}
+  .count-table tr > :is(th,td) {padding:7px 2px}
+  .count-table thead th:first-child {width:39%}
   .detail-name {gap:6px}
   .dialog-header {padding:10px 15px}
 }

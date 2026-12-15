@@ -312,6 +312,54 @@ function issueState() {
   return null
 }
 
+function compareTotals() {
+  const {summary, lifetime, selected, started, at, gaps} = data
+  const seen = summary.seconds > 0
+  const count = (name, key) => [name, summary[key], lifetime[key]]
+  const events = [
+    ['Check-ins', summary.added + summary.updated, lifetime.added + lifetime.updated],
+    count('New IDs', 'added'), count('Updates and retries', 'updated'),
+    count('Completed', 'completed'), count('Expired', 'expired'),
+    count('Reported incomplete', 'incomplete'), count('Startup suppression', 'suppressed'),
+  ]
+  const batches = [
+    count('Processed', 'batches'), count('Queue full', 'queueFull'),
+    count('ID limit reached', 'limitRejected'), count('Unavailable or unconfirmed', 'unavailable'),
+  ]
+  const heading = label => el('th', {scope: 'col'}, label)
+  const group = (name, rows) => el('tbody', '',
+    el('tr', '', el('th', {colspan: 3, scope: 'rowgroup'}, name)),
+    rows.map(([label, recent, total]) => el('tr', '',
+      el('th', {scope: 'row'}, label), el('td', '', seen ? exactCount(recent) : '—'), el('td', '', exactCount(total)))))
+  const status = [
+    seen ? duration(summary.seconds) + ' observed' : 'Waiting for two good samples',
+    gaps ? fmt(gaps) + (gaps === 1 ? ' gap' : ' gaps') : '',
+    started && at ? 'Uptime ' + duration(at / 1000 - started) : '',
+  ].filter(Boolean)
+  const body = [
+    el('div', 'count-scope', el('strong', '', selected || 'All pipelines'), small(status.join(' · '))),
+    el('table', {class: 'count-table', 'aria-label': 'Range and startup totals'},
+      el('thead', '', el('tr', '', heading('Count'), heading('Last ' + range), heading('Since start'))),
+      group('Events', events), group('Batches', batches)),
+    small('Last good sample · ' + date(at)),
+  ]
+  const counts = [...events, ...batches]
+  const larger = seen && counts.some(([, recent, total]) => recent > total)
+  if (larger || data.recentGaps?.some(gap => gap.reason === 'restart')) {
+    body.push(notice('The range can include activity before a restart or counter reset. Since start uses only the latest counters.', 'warn'))
+  } else {
+    body.push(small('The range uses valid sample intervals. Since start includes work before the dashboard connected.'))
+  }
+  if (counts.some(([, recent, total]) => !Number.isSafeInteger(total) || (seen && !Number.isSafeInteger(recent)))) {
+    body.push(notice('Out of range means the browser cannot display the exact integer. Check the original counters on Nomarch.', 'warn'))
+  }
+  showDetail('Compare totals', body)
+}
+
+function compareButton() {
+  return button('Compare totals', compareTotals, 'text-link', 'arrow', 'compare-totals')
+}
+
 function totals() {
   const c = data.lifetime
   const age = data.started && data.at ? duration(data.at / 1000 - data.started) : ''
@@ -320,7 +368,7 @@ function totals() {
     ['Completed', fmt(c.completed)], ['Reported incomplete', fmt(c.incomplete)],
     ['Processed batches', fmt(c.batches)], ['Check-ins per batch', fmt(batchMean(c))],
     ['Batches refused or unconfirmed', fmt(refused(c))],
-  ]), age && small(age), 'totals')
+  ]), el('div', 'totals-actions', age && small('Uptime ' + age), page !== 'pipelines' && compareButton()), 'totals')
 }
 
 function lossPreview() {
@@ -599,7 +647,7 @@ function inspections() {
     ['New IDs', fmt(valid(s, s.added))], ['Updates and retries', fmt(valid(s, s.updated))],
     ['Completions', fmt(valid(s, s.completed))], ['All expiries', fmt(valid(s, s.expired))],
     ['Reported incomplete', fmt(valid(s, s.incomplete))], ['Suppressed during startup', fmt(valid(s, s.suppressed))],
-  ]), icon('pulse'))
+  ]), compareButton())
   const sections = [el('div', 'pair', movement, batches)]
   if (selected) {
     const note = def ? 'Window ' + displayWindow(trackingWindow(row)) : ''

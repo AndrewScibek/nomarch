@@ -132,6 +132,40 @@ A dash means there isn't enough information. A zero means the measurement
 was available. Avoid computing a failure percentage by dividing incompletes
 by new IDs from a short range. Those groups may come from different windows.
 
+### Compare totals
+
+Suppose Grafana shows an ID-limit refusal while the UI shows zero.
+In **Pipelines → Event counts**, choose **Compare totals**. Pick a
+pipeline first to narrow both columns. For the whole server you can
+also open **Connection → Since Nomarch started → Compare totals**.
+
+On a test server, we finished four attempts on each of three pipelines
+and tried a fifth [Kubernetes rollout](walkthrough.md#compare-three-tracking-windows).
+The server refused that batch. We connected the dashboard, waited for
+its first sample, then finished two more tenant signups.
+
+<img src="compare-totals.png" width="490" alt="Two seconds of observed activity contain 8 check-ins, 2 completions and zero ID-limit refusals. The process has 49 check-ins, 14 completions and 1 refusal since startup.">
+
+The five-minute range contained just **two observed seconds**. The
+UI saw eight new check-ins in that time. The server had already seen
+41, so the right column shows 49. The refusal happened before the
+first sample. Filtering to `k8s-rollout` showed zero recent check-ins
+and thirteen since start, including a retry that used an existing ID.
+
+- **Last 5m**, **Last 15m** or **Last 1h** sums valid intervals in
+  that range. A dash means no usable pair of samples was available.
+- **Since start** reads the latest cumulative counters. Compare this
+  column to the corresponding raw counters for the same instance in
+  [Grafana](#open-the-same-range-in-grafana). A rate or an increase
+  over a moving range answers a different question.
+- A range can span a restart. It can include completed work from the
+  previous process even though the latest counters restarted at zero.
+  [Check the skipped interval](#explain-a-gap) before subtracting
+  columns or drawing a conclusion about missing work.
+
+Both columns come from the same dashboard response. The comparison
+stays fixed while you read it. Close it to resume automatic updates.
+
 ### Explain a gap
 
 If the header says **Skipped 3 intervals**, choose **See why**. The
