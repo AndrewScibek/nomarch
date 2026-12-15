@@ -291,6 +291,10 @@ enforce signing or block a deployment.
 
 ### github-checks
 
+If both commands passed but a test suite may have been skipped, try
+[seven passes for five distinct tests](incidents/ci-shards.md). That
+example assigns a UUID to each planned job and verifies test names.
+
 ![The start job and Rust job check in with one UUID. At 20 minutes, the mask ends in 011 and Python's pass is missing.](diagrams/github-checks.svg)
 
 The [GitHub Actions workflow](../examples/use-cases/github-actions.yml)
@@ -354,6 +358,10 @@ to see why different workers checking in through one Service can
 produce two loss reports for the same successful attempt.
 
 ### k8s-rollout
+
+Updating a ConfigMap without rolling out a new image? [Probe the file
+and the running process separately](incidents/config-reload.md) to find
+a ready Pod that still serves the old value.
 
 To try a ready Deployment with a route that still serves the old version,
 run the [local release example](release-path.md#try-it-locally). It needs

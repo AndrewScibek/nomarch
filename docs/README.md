@@ -13,6 +13,8 @@ To compare a failure with the repaired application, [run an incident](incidents/
 | Kubernetes | [Verify a rollout and the build it serves](use-cases.md#k8s-rollout) · [Catch a backup that omits attachments](use-cases.md#scheduled-backup) |
 | Scheduling | [Find the meeting that kept both reminders](incidents/meeting-moved.md) |
 | Fulfillment | [Find a carrier scan skipped at a page boundary](incidents/split-shipment.md) |
+| GitHub Actions | [Detect a passing test job that ran the wrong suite](incidents/ci-shards.md) |
+| Configuration | [Separate a stale ConfigMap mount from a missed reload](incidents/config-reload.md) |
 
 ## Run the examples
 

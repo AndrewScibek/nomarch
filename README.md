@@ -22,6 +22,8 @@ reached its destination.
 | --- | --- |
 | “I moved the meeting. Why did I get two reminders?” | [One UUID per calendar edit](docs/incidents/meeting-moved.md) shows which old reminder stayed in the queue. |
 | “The turntable arrived. Where are the speakers?” | [One UUID per box](docs/incidents/split-shipment.md) reveals a scan skipped between two pages of results. |
+| “Seven tests passed. Did the export tests even run?” | [Compare a GitHub Actions plan with the test IDs that passed](docs/incidents/ci-shards.md). |
+| “All the Pods are ready. Why do we still serve old settings?” | [Check the file and the running application](docs/incidents/config-reload.md) for each replica. |
 | “The release is green. Why do I still see yesterday's site?” | [Follow one release](docs/release-path.md) from GitHub Actions through packaging to the version served by Kubernetes. |
 
 [Reproduce an incident and try the fix](docs/incidents/README.md) or

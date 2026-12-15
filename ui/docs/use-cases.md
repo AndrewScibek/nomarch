@@ -2,6 +2,11 @@
 
 [Quick start](../README.md) · [Operator guide](operations.md) · [Connect a live server](walkthrough.md)
 
+For a hands-on investigation with a repair to try, [start a temporary
+server and dashboard](walkthrough.md#investigate-an-incident). You can
+also [compare Kubernetes replicas by their missing checks](../../docs/incidents/config-reload.md#see-the-difference-in-the-dashboard).
+These extra exercises use their own data outside demo mode.
+
 A customer got the welcome email but can't invite teammates.
 Find their signup under [tenant onboarding](http://127.0.0.1:18082/#reports?pipeline=tenant-onboarding).
 Select any UUID and compare `owner-access` with `welcome-email`. Only

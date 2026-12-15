@@ -53,6 +53,16 @@ importer reads the next page of scans. All five complete. Run
 `make incidents` with Go 1.23+ and Make to [inspect the reports](../ui/docs/walkthrough.md#investigate-an-incident)
 for all cases in a temporary dashboard.
 
+For a CI or platform team, try the [test matrix](../docs/incidents/ci-shards.md)
+and [poster service](../docs/incidents/config-reload.md). The first runs
+the Python tests in this checkout. The second probes three loopback
+services with different configuration states.
+
+```sh
+python3 -B examples/use-cases/incidents.py ci-shards config-reload
+python3 -B examples/use-cases/incidents.py ci-shards config-reload --fixed
+```
+
 ## Contents
 
 | Directory or file | What it contains |
@@ -62,10 +72,11 @@ for all cases in a temporary dashboard.
 | [Monitoring](monitoring) | Grafana dashboard, Prometheus scrape configuration and alert tests, and a glibc comparison wrapper. |
 | [config.json](config.json) | Two pipelines used with [Nomarch Bench](../bench/README.md). |
 
-The [workflow](use-cases/github-actions.yml) is an inactive
-template. It checks the Rust server and Python examples at the same
-revision. Follow the [GitHub Actions guide](../docs/use-cases.md#github-checks)
-to use it with a trusted Nomarch endpoint.
+Both GitHub Actions templates are inactive. The [suite workflow](use-cases/github-actions.yml)
+tracks [one run across Rust and Python](../docs/use-cases.md#github-checks).
+The [matrix workflow](use-cases/github-shards.yml) tracks
+[one UUID per planned job](../docs/incidents/ci-shards.md#try-the-optional-github-actions-workflow)
+and checks the names of the successful tests.
 
 The [rollout check](use-cases/k8s-rollout.sh) reads an existing
 Deployment and probes an application URL when you explicitly run it.
@@ -74,7 +85,7 @@ Deployment and probes an application URL when you explicitly run it.
 
 ```sh
 python3 -B -m unittest discover -s examples/use-cases
-actionlint examples/use-cases/github-actions.yml
+actionlint examples/use-cases/github-actions.yml examples/use-cases/github-shards.yml
 promtool check config examples/monitoring/prometheus.yml
 promtool check rules examples/monitoring/alerts.yml
 promtool test rules examples/monitoring/alerts.test.yml

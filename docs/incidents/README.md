@@ -5,14 +5,15 @@
 Three meetings move. Three reminders are waiting. Would you tell the
 customers everything went well?
 
-Try these short investigations. Each one runs a small application twice
-if you follow both commands. The second run changes how the application
-works. Nomarch uses the same checkpoints in both runs.
+Try a failure, then run the repaired application. Nomarch uses the same
+checkpoints in both runs.
 
 | What looks fine? | What would you check? | Give a UUID to each… |
 | --- | --- | --- |
 | [Three meetings, three reminders](meeting-moved.md) | Did the old reminder go away **and** the new one appear? | Calendar edit |
 | [Two boxes, two imported scans](split-shipment.md) | Did the importer read the scan for the speakers? | Box on the packing list |
+| [Seven passes for seven CI tests](ci-shards.md) | Did the Exports job repeat the Catalog tests? | Job in a workflow attempt |
+| [Three ready Kubernetes Pods](config-reload.md) | Which replicas serve the new film title? | Configuration change on one Pod |
 
 ## Try one
 
