@@ -69,7 +69,15 @@ TICK = re.compile(
 )
 
 
-def verify(log, mode, expected, end_offset):
+def metadata_record(body):
+    # The two metadata layouts use a single key and printable ASCII values.
+    # UUIDs in the log are in request order, without JSON string quotes.
+    data = json.loads(body)
+    ids = ", ".join(data["events"])
+    return f'[{ids}] meta {json.dumps(data["meta"])}\n'.encode()
+
+
+def verify(log, mode, expected, end_offset, metadata=()):
     # Both generations print one summary per active tick. Legacy updates
     # coalesce on a tick, so only its added and expired totals are comparable.
     remaining = expected.copy() if mode != "ingest" else set()
@@ -77,11 +85,17 @@ def verify(log, mode, expected, end_offset):
     added = updated = completed = expired = incomplete = suppressed = 0
     legacy = current = False
     unnamed = False
+    logged = 0
     while log.tell() < end_offset:
         line = log.readline()
         if not line.endswith(b"\n") or b"panicked" in line:
             raise RuntimeError(f"invalid log line {line!r}")
-        if b" event id " in line:
+        if b" event ids " in line:
+            record = line.split(b" event ids ", 1)[1]
+            if logged == len(metadata) or record != metadata_record(metadata[logged]):
+                raise RuntimeError(f"unexpected metadata record at batch {logged + 1}")
+            logged += 1
+        elif b" event id " in line:
             record = line.split(b" event id ", 1)[1]
             key, description = record.split(b" ", 1)
             action = b"did not complete" if missing else b"completed"
@@ -115,10 +129,36 @@ def verify(log, mode, expected, end_offset):
     if remaining or expired != n or added != n or legacy == current:
         raise RuntimeError(f"{len(remaining)} missing reports, {added} added, {expired} expiries")
     if current:
+        if logged != len(metadata):
+            raise RuntimeError(f"{len(metadata) - logged} missing metadata records")
         successes = n if mode in ("complete", "shuffled") else 0
         counts = updated, completed, incomplete, suppressed
         if unnamed or counts != (successes, successes, n if missing else 0, n if mode == "ingest" else 0):
             raise RuntimeError(f"incorrect per-pipeline counts or missing services {counts}")
+
+
+def processor_sample(pid):
+    # Each of the two pipelines has an unnamed processor thread, which
+    # inherits the executable name on Linux. Actix names its own threads.
+    tasks = Path("/proc") / str(pid) / "task"
+    name = (tasks / str(pid) / "comm").read_bytes()
+    times = {
+        thread.name: int((thread / "schedstat").read_bytes().split()[0])
+        for thread in tasks.iterdir()
+        if thread.name != str(pid) and (thread / "comm").read_bytes() == name
+    }
+    if len(times) != 2:
+        raise RuntimeError(f"expected two pipeline processor threads, found {len(times)}")
+    return times
+
+
+def processor_delta(start, end):
+    if start.keys() != end.keys():
+        raise RuntimeError("processor threads changed during measurement")
+    values = [end[key] - start[key] for key in start]
+    if min(values) < 0 or not sum(values):
+        raise RuntimeError("invalid processor CPU sample")
+    return sum(values)
 
 
 def sample(pid, clock):
@@ -210,6 +250,8 @@ def measure(args, binary, bodies, expected):
                 raise OSError(err, os.strerror(err))
             latencies, visibility, offsets = [], [], []
             elapsed = 0
+            if args.processor_cpu:
+                processor_start = processor_sample(server.pid)
             before = sample(server.pid, clock.value)
             for cycle in range(args.cycles):
                 if cycle:
@@ -222,6 +264,8 @@ def measure(args, binary, bodies, expected):
                     visibility.append(visible)
                 offsets.append(os.fstat(log.fileno()).st_size)
             after = sample(server.pid, clock.value)
+            if args.processor_cpu:
+                processor_ns = processor_delta(processor_start, processor_sample(server.pid))
             if errors.tell():
                 errors.seek(0)
                 raise RuntimeError(errors.read())
@@ -246,9 +290,11 @@ def measure(args, binary, bodies, expected):
             if binary not in args.allow_shutdown_stderr:
                 raise RuntimeError("unexpected diagnostics at shutdown")
         log.seek(0)
+        metadata = bodies if args.layout.startswith("meta-") else ()
         for offset in offsets:
-            verify(log, args.mode, expected, offset)
-        if b" event id " in log.read():
+            verify(log, args.mode, expected, offset, metadata)
+        trailing = log.read()
+        if b" event id " in trailing or b" event ids " in trailing:
             raise RuntimeError("reports arrived outside the measurement interval")
 
     checkins = args.events * args.cycles * (2 if args.mode in ("complete", "shuffled") else 1)
@@ -265,6 +311,8 @@ def measure(args, binary, bodies, expected):
         "peak_KiB": max(before["peak"], before["rss"], after["peak"], after["rss"]),
         "drained_KiB": after["rss"],
     }
+    if args.processor_cpu:
+        result["processor_ns_per_checkin"] = round(processor_ns / checkins, 2)
     if visibility:
         result["visible_ms"] = round(statistics.median(visibility), 4)
     return result
@@ -287,6 +335,8 @@ def main():
     parser.add_argument("--align", action="store_true",
                         help="start each burst 100 ms into a wall-clock second")
     parser.add_argument("--server-cpus", help="optional taskset CPU list for each server")
+    parser.add_argument("--processor-cpu", action="store_true",
+                        help="also measure the two pipeline processors via Linux schedstat")
     args = parser.parse_args()
     if min(args.events, args.batch, args.window, args.trials, args.cycles) < 1 or args.batch > 13000:
         parser.error("use positive counts and at most 13,000 IDs per batch")

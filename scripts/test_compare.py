@@ -2,7 +2,16 @@ import io
 import json
 import unittest
 
-from compare import encode_batch, LAYOUTS, verify
+from compare import encode_batch, LAYOUTS, processor_delta, verify
+
+
+class ProcessorTests(unittest.TestCase):
+    def test_sum_uses_the_same_threads_in_any_order(self):
+        start = {"a": 3, "b": 2}
+        self.assertEqual(processor_delta(start, {"b": 5, "a": 11}), 11)
+        for invalid in ({"c": 6, "b": 3}, {"b": 2}, {"a": 2, "b": 12}, start):
+            with self.subTest(sample=invalid), self.assertRaises(RuntimeError):
+                processor_delta(start, invalid)
 
 
 class LayoutTests(unittest.TestCase):
@@ -72,6 +81,34 @@ class VerifyTests(unittest.TestCase):
             + upstream_summary(expired=1)
         )
         self.check_log("shuffled", log)
+
+    def test_metadata_must_match_each_post_in_order(self):
+        log = report(FIRST) + report(SECOND) + fork_summary(
+            added=2, updated=2, completed=2, expired=2,
+        )
+        ids = [FIRST.decode(), SECOND.decode()]
+        suffix = b'] meta {"tags": ["job[1]", "test"]}\n'
+        a = PREFIX + b"event ids [" + FIRST + b", " + SECOND + suffix
+        b = PREFIX + b"event ids [" + SECOND + b", " + FIRST + suffix
+        for layout in ("meta-first", "meta-last"):
+            bodies = [encode_batch("a", ids, layout), encode_batch("b", ids[::-1], layout)]
+
+            def check(records):
+                data = records + log
+                verify(io.BytesIO(data), "shuffled", EXPECTED, len(data), bodies)
+
+            check(a + b)
+            for bad in (a, a + a, b + a, b + b, a + b + b,
+                        a.replace(b"test", b"lost") + b, a.replace(b", ", b",") + b):
+                with self.subTest(layout=layout, records=bad), self.assertRaisesRegex(
+                        RuntimeError, "metadata"):
+                    check(bad)
+
+    def test_legacy_build_without_metadata_support_can_be_measured(self):
+        data = (report(FIRST, upstream=True) + report(SECOND, upstream=True)
+                + upstream_summary(added=2, expired=2))
+        batch = encode_batch("a", [FIRST.decode(), SECOND.decode()], "meta-last")
+        verify(io.BytesIO(data), "complete", EXPECTED, len(data), [batch, batch])
 
     def test_fork_complete_with_split_expiries(self):
         log = (

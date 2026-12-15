@@ -236,7 +236,11 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>, metrics: PipelineMetr
             }
             let started = Instant::now();
             if !batch.meta.is_empty() {
-                info!("event ids {:?} meta {:?}", batch.events, batch.meta);
+                info!(
+                    "event ids {} meta {:?}",
+                    reports::EventIds(&batch.events),
+                    batch.meta
+                );
             }
             tracker.observe_batch(now, batch.events, batch.service_mask, |id, seen| {
                 reports.completion(id, seen)
