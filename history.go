@@ -208,9 +208,13 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 		}
 	}
 	sort.Slice(v.Pipelines, func(i, j int) bool { return v.Pipelines[i].Name < v.Pipelines[j].Name })
-	cutoff := latest.At.Add(-window)
-	// A scrape a few milliseconds late should not cost an entire interval.
-	start := sort.Search(len(entries), func(i int) bool { return !entries[i].At.Before(cutoff.Add(-h.interval / 2)) })
+	// Assign each delta to its end timestamp, like a report in the browser.
+	// The first in-range sample needs its predecessor, even when the sample
+	// interval does not divide the range evenly. Use the API's ms precision.
+	cutoff := v.At - v.Range
+	start := max(0, sort.Search(len(entries), func(i int) bool {
+		return entries[i].At.UnixMilli() > cutoff
+	})-1)
 	for i := start + 1; i < len(entries); i++ {
 		a, b := entries[i-1], entries[i]
 		elapsed := b.At.Sub(a.At)

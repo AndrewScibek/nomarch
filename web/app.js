@@ -59,6 +59,13 @@ const timeOf = new Intl.DateTimeFormat(undefined, {timeStyle: 'medium'})
 const dateOf = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'medium'})
 const fmt = n => n == null ? '—' : number.format(n)
 const compact = n => n == null ? '—' : (n >= 100000 ? short.format(n) : fmt(n))
+// A single check-in over a long CI or backup window can round to zero.
+function rate(value, unit) {
+  if (value >= 1 || !value) return [value, unit + '/s']
+  if (value * 60 >= 1) return [value * 60, unit + '/min']
+  return [value * 3600, unit + '/h']
+}
+const perSecond = n => n > 0 && n < .01 ? '<0.01' : fmt(n)
 const time = t => t ? timeOf.format(t) : '—'
 const date = t => t ? dateOf.format(t) : '—'
 const refused = s => s.queueFull + s.limitRejected + s.unavailable
@@ -99,6 +106,7 @@ function list(entries) {
 }
 
 let page = 'overview', range = '15m', selected = '', query = ''
+let serviceFilter = null
 let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
 let order = 'incomplete', descending = true, batch = 25
 let mode = 'light'
@@ -120,9 +128,12 @@ function metrics() {
   const cap = current()?.definition?.max_tracked_events
   const seen = s.seconds > 0
   const wait = 'Waiting for a second sample'
+  const [checkins, checkinUnit] = rate(s.rate, '')
+  const [completed, completionUnit] = rate(s.completeRate, ' IDs')
+  const observed = s.added + s.updated
   return el('div', 'metrics',
-    metric('Check-ins', valid(s, s.rate), seen ? fmt(s.added + s.updated) + ' observations' : wait, 'pulse', 'teal', '/s'),
-    metric('Completed', valid(s, s.completed), seen ? fmt(s.completeRate) + ' IDs/s' : wait, 'check', 'blue'),
+    metric('Check-ins', valid(s, checkins), seen ? fmt(observed) + (observed === 1 ? ' observation' : ' observations') : wait, 'pulse', 'teal', checkinUnit),
+    metric('Completed', valid(s, s.completed), seen ? fmt(completed) + completionUnit : wait, 'check', 'blue'),
     metric('Tracked IDs', s.tracked, cap ? fmt(cap) + ' capacity' : 'In the live window', 'stack', 'indigo'),
     metric('Incomplete', valid(s, s.incomplete), seen ? fmt(s.suppressed) + ' suppressed at startup' : wait, 'alert', s.incomplete > 0 ? 'orange' : 'teal'))
 }
@@ -215,7 +226,7 @@ function pipelines() {
   const rows = items.map(s => {
     const choose = () => navigate('pipelines', s.name)
     const name = el('button', {class: 'row-link', id: 'row-' + encodeURIComponent(s.name), onclick: choose}, icon('pipeline'), rowName(s.name))
-    const cells = [fmt(valid(s, s.rate)), fmt(s.tracked), fmt(valid(s, s.completed)),
+    const cells = [perSecond(valid(s, s.rate)), fmt(s.tracked), fmt(valid(s, s.completed)),
       fmt(valid(s, s.incomplete)), p95(s), fmt(s.queued)]
     return el('tr', '',
       el('th', {scope: 'row'}, name),
@@ -233,6 +244,7 @@ function overview() {
 
 function serviceList(def, report) {
   if (!def) return empty('Service details unavailable', 'Use -config with the matching Nomarch config.json to see service names, limits and dependencies.', 'pipeline')
+  const losses = !report && data.log.enabled && !reportProblem && !data.log.problem ? relevant() : []
   return el('ol', 'services', def.services.map((service, i) => {
     const seen = report?.mask.at(-i - 1) === '1'
     let status = pill(service.required ? 'Required' : 'Optional', service.required ? 'indigo' : 'gray')
@@ -240,9 +252,15 @@ function serviceList(def, report) {
       status = report.missing.includes(service.name) ? pill('Missing', 'orange') : seen ? pill('Seen', 'teal') : pill('Unseen', 'gray')
     }
     const children = service.children || []
+    const missed = losses.filter(r => r.pipeline === def.name && r.missing.includes(service.name)).length
+    const inspect = () => {
+      serviceFilter = {pipeline: def.name, service: service.name}
+      navigate('reports', def.name)
+    }
     return el('li', '', el('span', 'bit', 'Bit ' + i),
       el('div', 'service-name', el('strong', '', service.name),
-        children.length && !report ? small('Next · ' + children.join(', ')) : null), status)
+        children.length && !report ? small('Next · ' + children.join(', ')) : null,
+        missed ? button(missed + (missed === 1 ? ' loss report' : ' loss reports'), inspect, 'text-link', 'arrow', 'service-' + i) : null), status)
   }))
 }
 
@@ -320,9 +338,49 @@ function openReport(r) {
   $('detail').showModal()
 }
 
+// A service name can occur in several pipelines. Count each report at
+// most once per pair, including reports with several missing services.
+function missingServices() {
+  const items = relevant()
+  if (!items.length || data.log.problem || reportProblem) return null
+  const groups = new Map()
+  for (const {pipeline, missing} of items) {
+    for (const service of new Set(missing)) {
+      const key = JSON.stringify([pipeline, service])
+      if (!groups.has(key)) groups.set(key, {key, pipeline, service, count: 0})
+      groups.get(key).count++
+    }
+  }
+  const ranked = Array.from(groups.values()).sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+  const buttons = ranked.slice(0, 4).map(({key, pipeline, service, count}) => {
+    const active = serviceFilter?.pipeline === pipeline && serviceFilter.service === service
+    const choose = () => {
+      serviceFilter = active ? null : {pipeline, service}
+      batch = 25
+      render()
+    }
+    return el('button', {class: 'rank', id: 'group-' + encodeURIComponent(key), onclick: choose,
+      'aria-label': service + ' in ' + pipeline + ', ' + count + (count === 1 ? ' report' : ' reports'), 'aria-pressed': active},
+      rowName(service), el('strong', 'loss', fmt(count)), rowName(pipeline, 'muted'),
+      el('progress', {value: count, max: items.length, 'aria-hidden': true}))
+  })
+  const size = items.length + (items.length === 1 ? ' retained report' : ' retained reports')
+  return card('Most missed services', el('div', 'ranks', buttons), small(size), 'rank-panel')
+}
+
+function clearService() {
+  serviceFilter = null
+  batch = 25
+  render()
+  $('query')?.focus()
+}
+
 function reportTable() {
   const term = query.trim().toLowerCase()
-  const list = relevant().filter(r => [r.pipeline, r.id, ...r.missing].some(label => label.toLowerCase().includes(term)))
+  const list = relevant().filter(r => {
+    if (serviceFilter && (r.pipeline !== serviceFilter.pipeline || !r.missing.includes(serviceFilter.service))) return false
+    return [r.pipeline, r.id, ...r.missing].some(label => label.toLowerCase().includes(term))
+  })
   const rows = list.slice(0, batch).map(r =>
     el('tr', '',
       el('td', '', el('time', {title: date(r.at)}, time(r.at))),
@@ -333,7 +391,7 @@ function reportTable() {
   const head = ['Reported', 'Pipeline', 'Missing services', 'Event UUID'].map(v => el('th', {scope: 'col'}, v))
   const showMore = button('Show 25 more', () => { batch += 25; updateReportList() }, 'secondary', null, 'show-more')
   const caption = el('div', 'results', small('Showing ' + rows.length + ' of ' + list.length + ' reports'), list.length > rows.length ? showMore : null)
-  if (!list.length) return issueState() || empty('No matching reports', 'Clear your search or change the pipeline and time range.', 'find')
+  if (!list.length) return issueState() || empty('No matching reports', 'Clear your filters or change the pipeline and time range.', 'find')
   return el('div', '', table(head, rows, 'report-table'), caption)
 }
 
@@ -345,11 +403,14 @@ function lossReports() {
   const search = el('input', {type: 'search', id: 'query', placeholder: 'Find a UUID, pipeline or service', 'aria-label': 'Find a UUID, pipeline or service', autocomplete: 'off'})
   search.value = query
   search.oninput = () => {query = search.value; batch = 25; updateReportList()}
-  const header = el('label', 'search', icon('find'), search)
+  const header = data.log.enabled ? el('label', 'search', icon('find'), search) : null
+  const filter = serviceFilter && el('div', 'applied-filter',
+    el('span', '', 'Missing ', el('strong', '', serviceFilter.service), ' in ', el('strong', '', serviceFilter.pipeline)),
+    button('Clear filter', clearService, 'text-link', null, 'clear-service'))
   const result = el('div', {id: 'results'}, reportTable())
-  const note = data.log.enabled ? 'Showing the latest 500 retained loss reports within the selected range. Select an event UUID to inspect its service mask.' :
+  const note = data.log.enabled ? 'Service counts use all retained reports in this range before search. Each report can name several services. Select a UUID to inspect its service mask.' :
     'Aggregate counts are available on Overview. Individual event IDs require a local report file.'
-  return [card('Incomplete events', result, header, 'report-panel'), el('p', 'muted', note)]
+  return [missingServices(), card('Incomplete events', [filter, result], header, 'report-panel'), el('p', 'muted', note)].filter(Boolean)
 }
 
 function connection() {
@@ -526,6 +587,7 @@ function route() {
   const options = new URLSearchParams(params)
   const next = Object.hasOwn(titles, section) ? section : 'overview'
   const pipeline = options.get('pipeline') || ''
+  if (next !== 'reports' || pipeline !== selected) serviceFilter = null
   const nextRange = ['5m', '15m', '1h'].includes(options.get('range')) ? options.get('range') : '15m'
   if (next !== page || selected !== pipeline || nextRange !== range) {
     if (page !== next) {

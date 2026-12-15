@@ -32,9 +32,9 @@ async function stop(child) {
   try { await exited } finally { clearTimeout(force) }
 }
 
-async function openPage(browser, origin, problems, viewport, quiet) {
+async function openPage(browser, origin, problems, viewport, {state, reportFixture, touch = false} = {}) {
   const context = await browser.newContext({
-    viewport, serviceWorkers: 'block', colorScheme: 'light', locale: 'en-US', timezoneId: 'UTC',
+    viewport, hasTouch: touch, isMobile: touch, serviceWorkers: 'block', colorScheme: 'light', locale: 'en-US', timezoneId: 'UTC',
   })
   const hits = []
   await context.route('**/*', route => {
@@ -44,7 +44,8 @@ async function openPage(browser, origin, problems, viewport, quiet) {
       return route.abort()
     }
     hits.push(url.pathname)
-    if (quiet && url.pathname === '/api/state') return route.fulfill({json: quiet})
+    if (state && url.pathname === '/api/state') return route.fulfill({json: state})
+    if (reportFixture && url.pathname === '/api/reports') return route.fulfill({json: reportFixture})
     return route.continue()
   })
   await context.routeWebSocket('**/*', socket => {
@@ -106,6 +107,67 @@ async function inspectFromSearch(page, view) {
   return pipeline
 }
 
+const catalog = 'catalog-change'
+const release = 'release-candidate'
+
+function serviceLossFixture(demo) {
+  return [
+    [catalog, ['published', 'cache-invalidated']],
+    [catalog, ['published']],
+    [release, ['published']],
+    [catalog, ['published-late']],
+  ].map(([pipeline, missing], i) => {
+    const {services} = demo.pipelines.find(row => row.name === pipeline).definition
+    const mask = services.reduce((bits, service, bit) => bits | (missing.includes(service.name) ? 0 : 1 << bit), 0)
+    return {pipeline, missing, mask: '0b' + mask.toString(2).padStart(32, '0'),
+      id: '00000000-0000-4000-8000-00000000000' + (i + 1), at: demo.at - i * 1000}
+  })
+}
+
+async function checkServiceLossReports(page, fixture) {
+  await page.getByRole('heading', {name: 'Most missed services'}).waitFor()
+  const catalogRank = page.getByRole('button', {name: 'published in ' + catalog + ', 2 reports', exact: true})
+  const releaseRank = page.getByRole('button', {name: 'published in ' + release + ', 1 report', exact: true})
+  await page.getByRole('button', {name: 'cache-invalidated in ' + catalog + ', 1 report', exact: true}).waitFor()
+  await page.getByRole('button', {name: 'published-late in ' + catalog + ', 1 report', exact: true}).waitFor()
+
+  const rows = page.locator('.report-table tbody code')
+  const expectReports = async (...indices) => {
+    await rows.first().waitFor()
+    assert.deepEqual(await rows.allTextContents(), indices.map(i => fixture[i].id))
+  }
+  await expectReports(0, 1, 2, 3)
+  await catalogRank.tap()
+  assert.equal(await catalogRank.getAttribute('aria-pressed'), 'true')
+  await expectReports(0, 1)
+
+  const search = page.getByRole('searchbox')
+  await search.fill('CACHE-INVALIDATED')
+  await expectReports(0)
+  assert.equal(await catalogRank.getAttribute('aria-pressed'), 'true')
+  await search.fill(fixture[2].id)
+  await page.getByText('No matching reports', {exact: true}).waitFor()
+  await page.getByRole('button', {name: 'Clear filter'}).tap()
+  assert.equal(await catalogRank.getAttribute('aria-pressed'), 'false')
+  await expectReports(2)
+  await search.fill('')
+  await releaseRank.tap()
+  await expectReports(2)
+  await releaseRank.tap()
+  await expectReports(0, 1, 2, 3)
+  await noOverflow(page, 'mobile service ranking')
+
+  await page.getByRole('link', {name: 'Pipelines', exact: true}).tap()
+  await page.getByRole('button', {name: catalog, exact: true}).tap()
+  const service = page.locator('.services li').filter({has: page.getByText('published', {exact: true})})
+  await service.getByRole('button', {name: '2 loss reports', exact: true}).tap()
+  await page.getByRole('heading', {name: 'Incomplete events'}).waitFor()
+  assert.equal(await page.getByRole('combobox', {name: 'Filter by pipeline'}).inputValue(), catalog)
+  assert.equal(await catalogRank.getAttribute('aria-pressed'), 'true')
+  await expectReports(0, 1)
+  await noOverflow(page, 'mobile service reports')
+}
+
 function quietState(demo) {
   const idle = data => Object.fromEntries(Object.entries(data).map(([key, value]) => [
     key, typeof value === 'number' && key !== 'seconds' ? 0 : value,
@@ -141,6 +203,18 @@ async function checkReordering(page, fixture) {
   await page.evaluate(() => document.getElementById('refresh').click())
   await rows.first().filter({hasText: name}).waitFor()
   assert.equal(await page.evaluate(() => document.activeElement.innerText), name)
+}
+
+async function checkLowTraffic(page, fixture) {
+  const checkin = {added: 1, completed: 1, rate: 1/900, completeRate: 1/900}
+  Object.assign(fixture.summary, checkin)
+  Object.assign(fixture.pipelines[0], checkin)
+  await page.getByRole('button', {name: 'Refresh dashboard'}).click()
+  await page.locator('.quiet').waitFor({state: 'hidden'})
+  assert.equal(await page.locator('.metric-value').first().textContent(), '4/h')
+  assert.equal(await page.locator('.metric-detail').nth(1).innerText(), '4 IDs/h')
+  const cell = page.locator('table.pipelines td').filter({hasText: '<0.01'})
+  assert.equal(await cell.innerText(), '<0.01')
 }
 
 async function main() {
@@ -197,21 +271,25 @@ async function main() {
     await page.context().close()
     console.log('Desktop filters, search, chart focus across refresh and pause/resume passed')
 
-    const {page: mobile} = await openPage(browser, origin, problems, {width: 390, height: 844})
+    const serviceLosses = serviceLossFixture(demo)
+    const {page: mobile} = await openPage(browser, origin, problems, {width: 390, height: 844},
+      {reportFixture: serviceLosses, touch: true})
     await mobile.goto(origin)
     await mobile.locator('.recent-row').first().waitFor()
     await noOverflow(mobile, 'mobile overview')
     await inspectFromSearch(mobile, 'mobile')
+    await checkServiceLossReports(mobile, serviceLosses)
     await mobile.context().close()
-    console.log('Mobile overview, report search and detail fit without page overflow')
+    console.log('Mobile report search, exact service ranking and pipeline links passed without page overflow')
 
     const fixture = quietState(demo)
-    const {page: quiet, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, fixture)
+    const {page: quiet, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, {state: fixture})
     await quiet.goto(origin)
     await quiet.getByText('No check-ins', {exact: true}).waitFor()
     await quiet.getByRole('heading', {name: 'Since Nomarch started'}).waitFor()
     assert.equal(await quiet.locator('.totals dd').first().innerText(), '137')
     await checkReordering(quiet, fixture)
+    await checkLowTraffic(quiet, fixture)
     await quiet.getByRole('link', {name: 'Loss reports'}).click()
     await quiet.getByText('Individual reports are off', {exact: true}).waitFor()
     assert(!hits.includes('/api/reports'), 'Metrics-only page requested individual reports')

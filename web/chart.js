@@ -3,7 +3,7 @@
 const svgNS = 'http://www.w3.org/2000/svg'
 const clock = new Intl.DateTimeFormat(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
 const full = new Intl.DateTimeFormat(undefined, {timeStyle: 'medium'})
-const rateLabel = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2})
+const rateLabel = new Intl.NumberFormat(undefined, {maximumFractionDigits: 3})
 const tickLabel = new Intl.NumberFormat('en', {notation: 'compact', maximumSignificantDigits: 3})
 
 function svg(tag, attrs, content) {

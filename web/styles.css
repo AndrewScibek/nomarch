@@ -202,7 +202,19 @@ tbody td .name {max-width:270px}
 .search input {width:100%;font-size:13px;color:var(--ink);min-width:0}
 .search input:focus-visible {outline:none}
 .search:focus-within {outline:2px solid var(--accent)}
-.report-panel .card-head {flex-wrap:wrap}
+.report-panel .card-head,.rank-panel .card-head {flex-wrap:wrap}
+.ranks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr));gap:11px;padding:0 21px 20px}
+.rank {display:grid;grid-template-columns:minmax(0,1fr) auto;padding:12px 14px;gap:3px 9px;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--subtle)}
+.rank .name:first-child {font-size:13px;font-weight:600}
+.rank .name {white-space:normal;overflow-wrap:anywhere}
+.rank .muted {grid-column:1/-1;font-size:12px}
+.rank:hover,.rank[aria-pressed=true] {border-color:var(--accent);background:var(--accent-bg)}
+.rank progress {grid-column:1/-1;width:100%;margin:7px 0 1px;appearance:none;border:0;height:5px;background:var(--border);border-radius:4px;overflow:hidden}
+.rank progress::-webkit-progress-bar {background:var(--border)}
+.rank progress::-webkit-progress-value {background:var(--accent-line);border-radius:4px}
+.rank progress::-moz-progress-bar {background:var(--accent-line);border-radius:4px}
+.applied-filter {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:11px 21px;gap:8px;background:var(--accent-bg);color:var(--accent);overflow-wrap:anywhere;font-size:13px}
+.service-name .text-link {justify-self:start}
 .facts {padding:0 21px 8px}
 .facts div,.services li {border-top:1px solid var(--faint);display:flex;justify-content:space-between;gap:15px;padding:13px 0;align-items:center}
 .facts dt {color:var(--muted);font-size:13px}
@@ -270,6 +282,7 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
   .card-head {padding-inline:17px}
 }
 @media (max-width:820px) {
+  .ranks {grid-template-columns:repeat(2,minmax(0,1fr));padding:0 15px 15px}
   .metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
   .split,.pair {grid-template-columns:minmax(0,1fr)}
   .recent-body {grid-template-rows:unset}
@@ -281,6 +294,10 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
   .heading {gap:13px}
 }
 @media (max-width:660px) {
+  .ranks {gap:8px}
+  .rank {padding:9px;gap:3px 6px}
+  .recent-label .name,.report-table td .name {white-space:normal;overflow-wrap:anywhere;max-width:100%}
+  .applied-filter {padding-inline:15px}
   :root {--gap:12px;--radius:12px}
   .sidebar {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:10px 13px 9px}
   nav {grid-row:2;grid-column:1/-1;overflow:auto;scrollbar-width:thin;justify-content:space-between}
@@ -343,6 +360,8 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
 }
 @media (max-width:375px) {
   nav a {padding-inline:4px;font-size:11px}
+  .select {flex-basis:100%}
+  .segments,.segments button {flex:1}
   .segments button {padding:0 6px}
   .metric {padding:10px}
   .metric-head {font-size:12px}

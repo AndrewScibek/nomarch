@@ -5,7 +5,7 @@ Start with the check-in rate, find a pipeline with incomplete events, then
 open a loss report to see its UUID and the missing workers. One collector
 serves every open browser tab.
 
-![The generated demo shows a check-in spike, recent losses in catalog-change and tenant-onboarding, and six pipelines sorted by incomplete events.](docs/overview.png)
+![The generated demo shows check-in rates, recent losses and eight pipelines sorted by incomplete events.](docs/overview.png)
 
 ## Try it without a server
 
@@ -22,14 +22,19 @@ generated traffic and loss reports. Select `tenant-onboarding`, open
 `owner-access` under **Recent losses**, and copy the UUID. The report
 explains which workers saw that signup and which one missed it.
 
+Try the [eight demo investigations](docs/use-cases.md) to follow a
+missed export, a delayed webhook, an incomplete CI run or a Kubernetes
+rollout from the pipeline list to a specific event.
+
 - **Overview** plots check-ins and completed IDs per second. Hover over the
   chart or focus it and press the arrow keys. Use Home and End to jump.
   Without a report file, the panel beside the chart shows totals since
   Nomarch started. Pick a pipeline to narrow those totals.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
   and processing latency. Select a name to see its configured services.
-- **Loss reports** searches the recent reports by UUID, pipeline or missing
-  service. Select a UUID to see the full mask.
+- **Loss reports** ranks missing services. Select a service to see just
+  that pipeline's matches. Narrow the results by UUID, pipeline or service
+  and select an event to see its full mask.
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
   memory, server totals and the report reader's status.
 

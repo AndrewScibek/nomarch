@@ -83,9 +83,9 @@ shows no new check-ins until you send another race.
 - Stop the UI with Ctrl+C when done. The temporary directory contains the
   copied configuration and the example log. It can be removed after inspection.
 
-For a larger synthetic example, run `./nomarch-ui -demo`. Its generated
-SaaS and infrastructure cases are based on the server's
-[use cases](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md).
+For a larger synthetic example, run `./nomarch-ui -demo`. Follow the
+[SaaS and infrastructure examples](use-cases.md) to investigate a
+specific service.
 The following image shows one report in demo mode.
 
-<img src="report.png" width="390" alt="A catalog-change report shows published and search-visible as seen, cache-invalidated as missing and optional analytics as unseen.">
+<img src="report.png" width="390" alt="A catalog-change loss report shows which catalog workers checked in, which required worker missed the event and the optional analytics bit.">

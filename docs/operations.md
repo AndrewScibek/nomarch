@@ -1,6 +1,6 @@
 # Operating Nomarch UI
 
-[Quick start](../README.md) · [Live walkthrough](walkthrough.md)
+[Quick start](../README.md) · [Demo investigations](use-cases.md) · [Live walkthrough](walkthrough.md)
 
 ## Data flow
 
@@ -45,7 +45,12 @@ takes differences of adjacent cumulative counters. A failed scrape,
 process restart, decreasing counter, long delay or incompatible histogram
 breaks the series. The aggregate skips an interval if a selected pipeline
 cannot provide a valid delta. Individual pipeline rows can have more
-coverage. The header shows the observed duration.
+coverage. The header shows the observed duration. Each interval counts
+when its ending sample falls inside the range, excluding the left edge.
+The first interval can begin just before that edge. With a seven-second
+poll, a five-minute chart can therefore include 301 observed seconds.
+The browser filters reports by their own timestamps. A live report near
+the boundary can appear in a different interval from its counter change.
 
 **Since Nomarch started** uses the latest cumulative counters, including
 activity before the UI connected. These totals change with the pipeline
@@ -67,6 +72,11 @@ without a report file.
 | CPU | Change in process CPU seconds divided by elapsed seconds over the latest valid interval, in cores. |
 | Memory | Latest process resident set size in MiB. Process metrics can be absent. |
 
+The check-in and completion cards switch to minutes or hours at low
+rates. One check-in in 15 minutes displays as `4/h`. The pipeline table
+and chart always use seconds. In the table, `<0.01` distinguishes rare
+activity from a measured zero.
+
 A dash means there isn't enough information. A zero means the measurement
 was available. Avoid computing a failure percentage by dividing incompletes
 by new IDs from a short range. Those groups may come from different windows.
@@ -76,12 +86,22 @@ by new IDs from a short range. Those groups may come from different windows.
 1. Compare the **Incomplete** counter with startup suppression, queue-full,
    capacity and unavailable responses. A missed check-in can be a reporting
    failure, a worker failure or a late result.
-2. Filter by pipeline, then search the retained reports by UUID or service.
+2. Select a pipeline under **Pipelines**. With reports and a matching
+   configuration, each service with losses links to its reports.
+   **Loss reports** also shows the four most frequently missed services.
+   Select one to filter by that exact service and pipeline. The search
+   box narrows the filtered list without changing the ranking.
+3. Select an event UUID to see the missing services and observed bits.
    The mask uses service order in `config.json`, starting at the rightmost
    bit. Configured children describe routing. They do not enforce execution
    order.
-3. Check the named worker's logs and the reporting client's HTTP response.
+4. Check the named worker's logs and the reporting client's HTTP response.
    Confirm the UUID belongs to the same attempt before replaying any work.
+
+Each bar shows the share of retained reports in this pipeline selection
+and time range that name the service. One report missing two services
+counts once in each bar. Adding the bars can double-count events.
+Use the counter for the number of incomplete expiries.
 
 The reader inspects up to 2 MiB of new data from a file at each poll.
 It skips lines over 32 KiB and keeps at most 500 matching reports,
