@@ -111,6 +111,13 @@ type BatchBar struct {
 	Batches  uint64 `json:"batches"`
 }
 
+// AtMost[i] counts batches processed in at most UpperSeconds[i] seconds.
+// Summary.Batches includes the open-ended bucket above the last bound.
+type BatchTimings struct {
+	UpperSeconds []float64 `json:"upperSeconds"`
+	AtMost       []uint64  `json:"atMost"`
+}
+
 // SampleGap describes one excluded interval. Only the first affected
 // pipeline in name order is named. Count each interval once regardless
 // of how many pipelines could not supply a valid delta.
@@ -148,7 +155,8 @@ type View struct {
 	Log        LogInfo     `json:"log"`
 	Comparison *LogInfo    `json:"comparison,omitempty"`
 
-	ProcessBars []ProcessBar `json:"processBars,omitempty"`
+	ProcessBars []ProcessBar  `json:"processBars,omitempty"`
+	Timings     *BatchTimings `json:"timings,omitempty"`
 }
 
 func (v *View) skip(point *Point, from time.Time, reason, pipeline string) {

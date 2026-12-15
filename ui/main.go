@@ -106,11 +106,28 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 	}
 	view := query.Get("view")
 	selected := query.Get("pipeline")
+	timings := query.Get("timings")
+	if timings != "" && timings != "0" && timings != "1" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Choose timings=0 or timings=1"})
+		return
+	}
 	var v View
 	switch view {
 	case "", "full", "summary":
-		v = d.history.view(window, selected, d.config, view != "summary")
+		var entries []*sample
+		v, entries = d.history.snapshot(window, selected, d.config, view != "summary")
+		if timings == "1" && v.Summary.Seconds > 0 && len(v.Summary.hist) != 0 {
+			// All pipelines in a reading have the same validated bounds.
+			// Use the exact intervals and pooled counts behind the selected p95.
+			latest := entries[len(entries)-1]
+			bounds := latest.Pipelines[v.Pipelines[0].Name].Batch.Bounds
+			v.Timings = &BatchTimings{UpperSeconds: bounds, AtMost: v.Summary.hist}
+		}
 	case "process":
+		if timings == "1" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Batch timings require full or summary view"})
+			return
+		}
 		if selected != "" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Process history covers all pipelines"})
 			return
