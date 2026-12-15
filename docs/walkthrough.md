@@ -2,15 +2,18 @@
 
 [Dashboard](../README.md) · [Operator guide](operations.md)
 
-Use [Nomarch](https://github.com/AndrewScibek/nomarch) and this repository
-as sibling directories named `nomarch` and `nomarch-ui`. Start at the root
-of `nomarch-ui` with a stable Rust toolchain and Go 1.23 or later.
+Place [Nomarch](https://github.com/AndrewScibek/nomarch),
+[the examples](https://github.com/AndrewScibek/nomarch-examples) and this UI
+in sibling directories named `nomarch`, `nomarch-examples` and `nomarch-ui`.
+Start at the root of `nomarch-ui` with a stable Rust toolchain and Go 1.23
+or later. The three Python checks take `--nomarch PATH` and `--examples PATH`
+if either checkout is elsewhere.
 
 ## Run the application examples
 
 In a single terminal, build both binaries and run the
 [live check](../checks/live.py). It uses Python 3.9+ with `sqlite3` and
-the examples in your local Nomarch checkout.
+the scenarios in your private `nomarch-examples` checkout.
 
 ```sh
 (cd ../nomarch && cargo build --release --locked)
@@ -44,8 +47,7 @@ Press Ctrl+C to stop both processes and remove the temporary files.
 Omit `--keep-open` for an automated check. With no pipeline names,
 `python3 -B checks/live.py` verifies all eight examples. It compares the
 dashboard's service order, windows, limits, per-pipeline counters, UUIDs,
-masks and missing names with the server examples. Use `--nomarch PATH`
-if the server checkout is elsewhere.
+masks and missing names with the configured examples.
 
 ### Trigger a real capacity rejection
 
@@ -183,7 +185,7 @@ The command prints the temporary path. Keep this terminal open.
 (cd ../nomarch && cargo build --release --locked)
 server="$(pwd)/../nomarch/target/release/nomarch"
 run=$(mktemp -d)
-cp ../nomarch/examples/duck-race/config.json "$run/config.json"
+cp ../nomarch-examples/examples/duck-race/config.json "$run/config.json"
 echo "$run"
 cd "$run"
 NOMARCH_BIND=127.0.0.1:18080 "$server" >nomarch.log
@@ -210,7 +212,7 @@ This is live mode. A new chart has only a few seconds of data.
 In the third terminal, run the server repository's example.
 
 ```sh
-../nomarch/examples/duck-race/send.sh
+../nomarch-examples/examples/duck-race/send.sh
 ```
 
 The script waits out the four-second startup window. After the next

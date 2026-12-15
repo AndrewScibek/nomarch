@@ -90,12 +90,14 @@ def run(work, server, ui, examples, keep_open):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nomarch", type=Path, default=ROOT.parent / "nomarch",
-                        help="Nomarch checkout containing the release example")
+                        help="path to the Nomarch server checkout")
+    parser.add_argument("--examples", type=Path, default=ROOT.parent / "nomarch-examples",
+                        help="path to the private nomarch-examples checkout")
     parser.add_argument("--keep-open", action="store_true", help="inspect the verified dashboard until Ctrl+C")
     args = parser.parse_args()
     source = args.nomarch.resolve()
     server, ui = source / "target/release/nomarch", ROOT / "nomarch-ui"
-    examples = source / "examples/use-cases"
+    examples = args.examples.resolve() / "examples/use-cases"
     for path in (server, ui, examples / "release_path.py", examples / "config.json"):
         if not path.is_file():
             parser.error(f"missing {path}, follow the steps in docs/walkthrough.md")

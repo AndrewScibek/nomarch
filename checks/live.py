@@ -189,14 +189,16 @@ def run(directory, args, config, exercise):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nomarch", type=Path, default=ROOT.parent / "nomarch",
-                        help="path to the local Nomarch source checkout")
+                        help="path to the Nomarch server checkout")
+    parser.add_argument("--examples", type=Path, default=ROOT.parent / "nomarch-examples",
+                        help="path to the private nomarch-examples checkout")
     parser.add_argument("--keep-open", action="store_true", help="leave the verified dashboard open until Ctrl+C")
     parser.add_argument("--show-limit", action="store_true",
                         help="also reject a three-ID batch in a two-ID window per pipeline")
     parser.add_argument("pipelines", nargs="*", help="example names, defaults to all eight")
     args = parser.parse_args()
     source = args.nomarch.resolve()
-    examples = source / "examples/use-cases"
+    examples = args.examples.resolve() / "examples/use-cases"
     args.server, args.ui = source / "target/release/nomarch", ROOT / "nomarch-ui"
     for path in (args.server, args.ui, examples / "simulate.py", examples / "config.json"):
         if not path.is_file():

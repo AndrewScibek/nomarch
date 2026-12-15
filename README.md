@@ -27,8 +27,9 @@ Try the [eight demo investigations](docs/use-cases.md) to follow a
 missed export, a delayed webhook, an incomplete CI run or a Kubernetes
 rollout from the pipeline list to a specific event.
 
-Have both repositories checked out? [Run those examples against a real
-server](docs/walkthrough.md#run-the-application-examples) in one terminal.
+Check out the [server](https://github.com/AndrewScibek/nomarch) and the
+[private examples](https://github.com/AndrewScibek/nomarch-examples)
+next to this repository to [run the scenarios against a real server](docs/walkthrough.md#run-the-application-examples).
 The check starts a temporary Nomarch instance and a matching dashboard.
 
 - **Overview** plots check-ins and completed IDs per second. Open the

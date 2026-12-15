@@ -136,7 +136,7 @@ Select the pair to see only the five attempts missing both jobs. Switch
 back to **Services** and select `python-passed` to see all nine attempts
 missing Python. Demo counts change over time.
 
-The [example workflow](https://github.com/AndrewScibek/nomarch/blob/master/examples/use-cases/github-actions.yml)
+The [example workflow](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/github-actions.yml)
 writes the UUID, run ID, attempt number and start check-in outcome to
 the run summary. Search for that UUID here. A partial rerun can inherit
 the first attempt's UUID, so the workflow skips those check-ins.
