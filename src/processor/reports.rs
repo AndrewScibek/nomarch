@@ -63,13 +63,15 @@ impl<'a, W: Write> Reports<'a, W> {
     }
 
     pub(super) fn line(&mut self, id: Uuid, mask: u32) {
-        // Match the application's second-resolution UTC prefix. Only the
-        // clock read is per event. UTC conversion is shared within a second.
-        let now = jiff::Timestamp::now();
-        if self.second != Some(now.as_second()) {
-            self.prefix.clear();
-            write!(self.prefix, "[{now:.0} INFO  nomarch::processor] event id ").unwrap();
-            self.second = Some(now.as_second());
+        // Timestamp a chunk when its first line is ready. Every flush,
+        // including the last one in a batch, starts a fresh clock sample.
+        if self.bytes.is_empty() {
+            let now = jiff::Timestamp::now();
+            if self.second != Some(now.as_second()) {
+                self.prefix.clear();
+                write!(self.prefix, "[{now:.0} INFO  nomarch::processor] event id ").unwrap();
+                self.second = Some(now.as_second());
+            }
         }
         // One reporter belongs to one immutable pipeline. The observed mask
         // determines both completion and the missing names. Reuse just the

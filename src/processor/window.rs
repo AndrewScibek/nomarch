@@ -73,14 +73,36 @@ impl Window {
         }
     }
 
-    pub(super) fn mask_or_insert(&mut self, id: Uuid) -> &mut u32 {
+    // Services often forward an entire batch in its original order. Once
+    // the index finds a record, compare the next UUID directly with its
+    // successor. Reordering, retries and gaps fall back to an exact lookup.
+    // No hint survives the batch, so expiry cannot invalidate it.
+    pub(super) fn observe(&mut self, ids: Vec<Uuid>, mut visit: impl FnMut(Uuid, &mut u32)) {
+        let mut next = self.first.wrapping_add(self.len());
+        for id in ids {
+            if next != self.first.wrapping_add(self.len()) {
+                let (p, i) = Self::location(self.first, next);
+                let record = &mut self.pages[p][i];
+                if record.id == id {
+                    visit(id, &mut record.mask);
+                    next = next.wrapping_add(1);
+                    continue;
+                }
+            }
+            let (position, mask) = self.mask_or_insert(id);
+            next = position.wrapping_add(1);
+            visit(id, mask);
+        }
+    }
+
+    fn mask_or_insert(&mut self, id: Uuid) -> (usize, &mut u32) {
         let hash = self.hashes.hash_one(id);
         let first = self.first;
         if self.len() == self.index.capacity() {
             // At capacity even a retry could otherwise grow the table.
             if let Some(position) = self.find(&id, hash) {
                 let (p, i) = Self::location(first, position);
-                return &mut self.pages[p][i].mask;
+                return (position, &mut self.pages[p][i].mask);
             }
             self.rebuild((self.len() * 2).max(8));
         }
@@ -99,7 +121,7 @@ impl Window {
         ) {
             Entry::Occupied(entry) => {
                 let (p, i) = Self::location(first, *entry.get());
-                &mut pages[p][i].mask
+                (*entry.get(), &mut pages[p][i].mask)
             }
             Entry::Vacant(entry) => {
                 entry.insert(position);
@@ -112,7 +134,7 @@ impl Window {
                     mask: 0,
                     hash: hash.to_ne_bytes(),
                 });
-                &mut page.last_mut().unwrap().mask
+                (position, &mut page.last_mut().unwrap().mask)
             }
         }
     }
@@ -193,7 +215,7 @@ mod tests {
         let id = |i: usize| Uuid::from_u128(i as u128);
         let n = PAGE * 3 + 77;
         for i in 0..n {
-            *window.mask_or_insert(id(i)) = i as u32 + 1;
+            *window.mask_or_insert(id(i)).1 = i as u32 + 1;
         }
         let mut next = 0;
         for count in [81, PAGE, PAGE + 779] {
@@ -205,23 +227,23 @@ mod tests {
             assert!(window.contains_key(&id(next)));
             assert_eq!(window.len(), n - next);
             for i in next..n {
-                assert_eq!(*window.mask_or_insert(id(i)), i as u32 + 1);
+                assert_eq!(*window.mask_or_insert(id(i)).1, i as u32 + 1);
             }
         }
         assert_eq!(window.pages.len(), 2);
         window.clear();
-        assert_eq!(*window.mask_or_insert(id(n - 1)), 0);
+        assert_eq!(*window.mask_or_insert(id(n - 1)).1, 0);
     }
 
     #[test]
     fn updates_at_a_full_index_do_not_double_its_allocation() {
         let mut window = Window::default();
-        *window.mask_or_insert(Uuid::nil()) = 9;
+        *window.mask_or_insert(Uuid::nil()).1 = 9;
         let capacity = window.capacity();
         for i in 1..capacity {
-            *window.mask_or_insert(Uuid::from_u128(i as u128)) = 1;
+            *window.mask_or_insert(Uuid::from_u128(i as u128)).1 = 1;
         }
-        assert_eq!(*window.mask_or_insert(Uuid::nil()), 9);
+        assert_eq!(*window.mask_or_insert(Uuid::nil()).1, 9);
         assert_eq!(window.capacity(), capacity);
     }
 }

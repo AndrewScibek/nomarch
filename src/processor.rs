@@ -105,21 +105,21 @@ impl Tracker {
         let before = self.seen.len();
         let observations = ids.len();
         let mut completed = 0;
-        for id in ids {
+        let required = self.required;
+        self.seen.observe(ids, |id, seen| {
             // Each validated service sets one nonzero bit. Zero therefore
             // marks a fresh entry without a separate contains_key lookup.
-            let seen = self.seen.mask_or_insert(id);
-            if *seen != 0 && *seen & self.required == self.required {
+            if *seen != 0 && *seen & required == required {
                 // Keep the completed mask until expiry. Removing it now would
                 // let a retry schedule the same ID again and report a false loss.
-                continue;
+                return;
             }
             *seen |= service;
-            if *seen & self.required == self.required {
+            if *seen & required == required {
                 completed += 1;
                 report_complete(id, *seen);
             }
-        }
+        });
         // Index growth counts only new IDs. Every other check-in, including
         // a repeat inside this batch, is an update. Apply totals once after
         // the loop so every new ID shares the batch's warmup snapshot.
