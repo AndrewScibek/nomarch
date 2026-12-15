@@ -149,6 +149,12 @@ The table reflects the latest scrape. An older binary can omit
 or blank cell leaves the setting unknown. Only an explicit zero ID
 limit means **Uncapped**.
 
+The [UI capacity table](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#compare-id-capacity)
+answers a different time question. Its **ID refusals** column counts
+batches refused during valid intervals in the selected range. Grafana
+can still show the earlier refusal after the UI's range has moved past
+it. Check that both dashboards follow the same server before comparing.
+
 To see a slot reopen, rerun the exercise without `--monitor-seconds 60`.
 It uses a short window on a temporary port and verifies that the same
 fifth ID completes after the first four expire. For a service that needs
