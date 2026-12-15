@@ -58,7 +58,9 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   With [UUID lookup](docs/operations.md#look-up-a-uuid) enabled, check
   which other stages completed under that same ID.
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
-  memory, server totals and the report reader's status.
+  memory, server totals and the report reader's status. If you see a
+  skipped interval, select [**See why**](docs/operations.md#explain-a-gap)
+  to check when it happened and what changed.
 
 The URL fragment keeps the pipeline, time range, table, chart selection and
 any pinned report interval. Search terms and individual IDs stay out of

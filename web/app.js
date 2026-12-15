@@ -512,6 +512,44 @@ function showDetail(title, body) {
   $('detail').scrollTop = 0
 }
 
+function openGaps() {
+  const explanations = {
+    restart: ['Process start time changed', 'Check the rollout or restart time. Counters from different process lifetimes cannot be compared.'],
+    scrape: ['Collection was interrupted', 'Check the connection to Nomarch and the collector clock between these two samples.'],
+    delay: ['Samples arrived late', 'The readings were more than two polling intervals apart. Check for suspension or a delayed collector.'],
+    missing: ['Pipeline missing from a sample', 'Check whether this pipeline was added, removed or renamed. Confirm the UI is reading one instance.'],
+    buckets: ['Histogram boundaries changed', 'Compare the batch processing buckets across builds. A common layout is needed to calculate p95.'],
+    histogram: ['Inconsistent histogram counts', 'A bucket count fell or the changes could not describe a valid set of batches. Check for a restart or mixed instances.'],
+    counter: ['Counter decreased', 'Check for a restart or a switch to another Nomarch instance.'],
+  }
+  const gaps = data.recentGaps
+  const items = gaps.map(gap => {
+    const [title, tip] = explanations[gap.reason] || ['Sample gap', 'Check the source readings for this interval.']
+    const when = intervalLabel(gap)
+    const seconds = (gap.to - gap.from) / 1000
+    const span = seconds < 60 ? fmt(seconds) + 's' : duration(seconds)
+    const pipeline = gap.pipeline && button(rowName(gap.pipeline), () => {
+      $('detail').close()
+      navigate('pipelines', gap.pipeline)
+    }, 'text-link gap-pipeline', 'arrow')
+    const grafana = data.grafana && el('a', {class: 'text-link', target: '_blank', rel: 'noopener noreferrer',
+      'aria-label': 'Open in Grafana for ' + when, href: grafanaURL(gap.pipeline || selected, gap)},
+      'Open in Grafana', icon('external'))
+    return el('li', '',
+      el('div', 'gap-title', el('h3', '', title), pill(span, 'orange')),
+      small(when), el('p', '', tip),
+      gap.affected > 1 && small('Showing the first of ' + fmt(gap.affected) + ' affected pipelines.'),
+      (pipeline || grafana) && el('div', 'gap-actions', pipeline, grafana))
+  })
+  const count = gaps.length === data.gaps ? fmt(data.gaps) + (data.gaps === 1 ? ' interval' : ' intervals')
+    : 'Latest ' + fmt(gaps.length) + ' of ' + fmt(data.gaps) + ' intervals'
+  showDetail('Skipped intervals', [
+    el('p', 'gap-summary', count + ' · ' + (data.selected || 'All pipelines')),
+    small('The range summary skips these intervals. Check worker logs for activity during a gap.'),
+    el('ol', {class: 'gap-list', 'aria-label': 'Most recent gaps'}, items),
+  ])
+}
+
 function openIntake(interval) {
   const rows = data.intake.filter(row => row.through === interval.to)
     .sort((a, b) => refused(b) - refused(a) || a.pipeline.localeCompare(b.pipeline))
@@ -844,7 +882,11 @@ function notices() {
       banners.push(notice('Tracked IDs exceed a configured limit. Check that the config belongs to this Nomarch process.', 'warn'))
     }
   }
-  if (data?.gaps) banners.push(notice('Skipped ' + data.gaps + ' interval(s) after a reset, missed scrape or incompatible sample.'))
+  if (data?.gaps) {
+    const count = fmt(data.gaps) + (data.gaps === 1 ? ' interval' : ' intervals')
+    const inspect = data.recentGaps?.length ? button('See why', openGaps, 'text-link', 'arrow', 'show-gaps') : null
+    banners.push(notice(['Skipped ' + count + ' in this range. ', inspect]))
+  }
   if (page === 'reports' && data?.log.partial) banners.push(notice('Report history is limited. Older entries may have rotated out or exceeded the read limit.'))
   if (page === 'reports' && (reportProblem || data?.log.problem)) banners.push(notice(reportProblem || data.log.problem, 'warn'))
   $('status').replaceChildren(...banners)

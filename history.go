@@ -98,6 +98,17 @@ type BatchBar struct {
 	Batches  uint64 `json:"batches"`
 }
 
+// SampleGap describes one excluded interval. Only the first affected
+// pipeline in name order is named. Count each interval once regardless
+// of how many pipelines could not supply a valid delta.
+type SampleGap struct {
+	From     int64  `json:"from"`
+	To       int64  `json:"to"`
+	Reason   string `json:"reason"`
+	Pipeline string `json:"pipeline,omitempty"`
+	Affected int    `json:"affected,omitempty"`
+}
+
 type View struct {
 	Demo       bool        `json:"demo"`
 	At         int64       `json:"at"`
@@ -120,8 +131,28 @@ type View struct {
 	BatchBars  []BatchBar  `json:"batchBars,omitempty"`
 	Intake     []IntakeRow `json:"intake,omitempty"`
 	Gaps       int         `json:"gaps"`
+	RecentGaps []SampleGap `json:"recentGaps,omitempty"`
 	Log        LogInfo     `json:"log"`
 	Comparison *LogInfo    `json:"comparison,omitempty"`
+}
+
+func (v *View) skip(point *Point, from time.Time, reason, pipeline string) {
+	const keep = 6
+	if !point.Gap {
+		point.Gap = true
+		v.Gaps++
+		if v.RecentGaps == nil {
+			v.RecentGaps = make([]SampleGap, 0, keep)
+		}
+		if len(v.RecentGaps) < keep {
+			v.RecentGaps = v.RecentGaps[:len(v.RecentGaps)+1]
+		}
+		copy(v.RecentGaps[1:], v.RecentGaps)
+		v.RecentGaps[0] = SampleGap{From: from.UnixMilli(), To: point.Time, Reason: reason, Pipeline: pipeline}
+	}
+	if pipeline != "" {
+		v.RecentGaps[0].Affected++
+	}
 }
 
 // Use the same right-closed intervals as the chart. A sample on a clock
@@ -325,7 +356,16 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			use := (*b.CPU - *a.CPU) / elapsed.Seconds()
 			v.Cores = &use
 		}
-		point := Point{Time: b.At.UnixMilli(), Gap: gap}
+		point := Point{Time: b.At.UnixMilli()}
+		if gap {
+			reason := "delay"
+			if a.Started != b.Started {
+				reason = "restart"
+			} else if b.breakBefore {
+				reason = "scrape"
+			}
+			v.skip(&point, a.At, reason, "")
+		}
 		// Discard an entire aggregate interval if a pipeline restarted.
 		// A partial sum would look like a sudden drop in traffic.
 		clear(buckets)
@@ -336,16 +376,26 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 			prev, now := previous[j], matchingBuckets(b.Pipelines[row.Name], bounds)
 			previous[j] = now
 			include := v.Selected == "" || v.Selected == row.Name
-			if gap || prev == nil || now == nil || !compatible(&now.Batch, &prev.Batch) {
+			if gap {
+				continue
+			}
+			if prev == nil || now == nil || !compatible(&now.Batch, &prev.Batch) {
 				if include {
-					point.Gap = true
+					reason := "histogram"
+					if prev == nil || now == nil {
+						reason = "buckets"
+						if a.Pipelines[row.Name] == nil || b.Pipelines[row.Name] == nil {
+							reason = "missing"
+						}
+					}
+					v.skip(&point, a.At, reason, row.Name)
 				}
 				continue
 			}
 			delta, ok := now.Counters.since(&prev.Counters)
 			if !ok {
 				if include {
-					point.Gap = true
+					v.skip(&point, a.At, "counter", row.Name)
 				}
 				continue
 			}
@@ -361,9 +411,7 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 				}
 			}
 		}
-		if point.Gap {
-			v.Gaps++
-		} else {
+		if !point.Gap {
 			v.Summary.Counters.add(combined.Counters)
 			v.Summary.Seconds += elapsed.Seconds()
 			v.Summary.Batches += combined.Batches

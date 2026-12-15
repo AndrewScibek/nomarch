@@ -323,6 +323,16 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
 .report-actions {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:13px}
 #detailBody .services {padding:0}
 #detailBody .subhead {margin:0}
+#show-gaps {color:inherit;min-height:38px;margin:-9px 0;font-weight:680;vertical-align:middle}
+.gap-summary {font-weight:620;overflow-wrap:anywhere}
+.gap-list {list-style:none;padding:0;border-top:1px solid var(--border)}
+.gap-list li {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding-top:16px}
+.gap-list li+li {border-top:1px solid var(--border);margin-top:13px}
+.gap-title,.gap-actions {display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
+.gap-list p {font-size:13px;line-height:1.55}
+.gap-list .text-link {min-height:40px;max-width:100%}
+.gap-pipeline .name {white-space:normal;overflow-wrap:anywhere;text-align:left}
+.gap-pipeline .icon {flex:none}
 .intake-heading {display:grid;gap:3px}
 .intake-pipelines {list-style:none;padding:0;margin:0;border-block:1px solid var(--border)}
 .intake-pipelines li {padding:7px 0 15px}
@@ -338,7 +348,7 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
 .lookup-tools {display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;min-width:0}
 .lookup-tools .search {flex:1 1 220px}
 #lookup {width:min(605px,94vw)}
-#lookup .dialog-header {position:sticky;top:0;background:var(--panel);z-index:1}
+#detail .dialog-header,#lookup .dialog-header {position:sticky;top:0;background:var(--panel);z-index:1}
 #lookup-body,.lookup-results {display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
 #lookup-body {padding:19px 23px 22px}
 .lookup-results:empty {display:none}

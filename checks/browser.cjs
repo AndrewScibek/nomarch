@@ -519,6 +519,55 @@ async function checkBatchTouch(browser, origin, problems, demo) {
   await page.context().close()
 }
 
+async function checkSampleGaps(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  const odd = 'exports & <img> / Δ ' + 'z'.repeat(55)
+  state.pipelines[0].name = odd
+  state.interval = 60000
+  state.gaps = 9
+  state.grafana = 'https://grafana.example.invalid/d/test?var-job=demo&var-instance=local'
+  state.at = Math.floor(state.at / 1000) * 1000 + 125
+  state.recentGaps = ['counter', 'restart', 'delay', 'scrape', 'buckets', 'missing'].map((reason, i) => ({
+    from: state.at - 500000 - (i + 1) * 30000, to: state.at - 500000 - i * 30000, reason,
+    ...(i === 0 && {pipeline: odd, affected: 2}),
+  }))
+  const {page, hits} = await openPage(browser, origin, problems, {width: 320, height: 730}, {state, touch: true})
+  await page.goto(origin + '/#reports')
+  const trigger = page.locator('#show-gaps')
+  await trigger.press('Enter')
+  const dialog = page.getByRole('dialog', {name: 'Skipped intervals'})
+  await dialog.waitFor()
+  const items = dialog.getByRole('listitem')
+  assert.equal(await items.count(), 6)
+  assert.deepEqual(await dialog.locator('h3').allTextContents(), [
+    'Counter decreased', 'Process start time changed', 'Samples arrived late',
+    'Collection was interrupted', 'Histogram boundaries changed', 'Pipeline missing from a sample',
+  ])
+  assert.match(await dialog.innerText(), /Latest 6 of 9 intervals/)
+  assert.match(await items.first().innerText(), /\.125/)
+  assert.match(await items.first().innerText(), /first of 2 affected pipelines/)
+  assert.equal(await dialog.locator('img').count(), 0)
+  const jump = items.first().locator('a')
+  const params = new URL(await jump.getAttribute('href')).searchParams
+  assert.equal(params.get('var-job'), 'demo')
+  assert.equal(params.get('var-instance'), 'local')
+  assert.equal(params.get('var-pipeline'), odd)
+  assert.equal(Number(params.get('to')), state.recentGaps[0].to + 450000)
+  assert.equal(Number(params.get('to')) - Number(params.get('from')), 900000)
+  assert.equal(await jump.getAttribute('rel'), 'noopener noreferrer')
+  assert.ok(await dialog.evaluate(el => el.scrollWidth === el.clientWidth))
+  await noOverflow(page, 'gap details')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state: 'hidden'})
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'show-gaps')
+  assert.equal(hits.filter(path => path === '/api/state').length, 1)
+  await trigger.tap()
+  await loadState(page, '15m', odd, () => items.first().locator('button').tap())
+  await page.locator('#chart-metric').waitFor()
+  await dialog.waitFor({state: 'hidden'})
+  await page.context().close()
+}
+
 async function checkIntake(browser, origin, problems, demo) {
   const state = quietState(demo)
   const end = Math.floor(demo.at / 30000) * 30000
@@ -950,6 +999,7 @@ async function main() {
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
     await checkBatchTouch(browser, origin, problems, demo)
+    await checkSampleGaps(browser, origin, problems, demo)
     await checkIntake(browser, origin, problems, demo)
     await checkReportInterval(browser, origin, problems, demo)
     await checkTwoLogs(browser, origin, problems, demo)

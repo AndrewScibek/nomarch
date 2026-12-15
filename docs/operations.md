@@ -97,6 +97,42 @@ A dash means there isn't enough information. A zero means the measurement
 was available. Avoid computing a failure percentage by dividing incompletes
 by new IDs from a short range. Those groups may come from different windows.
 
+### Explain a gap
+
+If the header says **Skipped 3 intervals**, choose **See why**. The
+dialog lists the six most recent intervals excluded from the selected
+range, newest first. Each shows the two sample times and their elapsed
+time. The count above the chart includes every gap in the range.
+
+![Example of a decreasing counter, interrupted collection and a process restart in the skipped intervals dialog](gaps.png)
+
+The screenshot uses generated readings with three simulated gaps.
+In the first row, two pipelines have invalid changes. Select the
+pipeline name to check its own history. A healthy pipeline may still
+show activity for those seconds even when the combined chart has a
+break. If Grafana is configured, **Open in Grafana** opens a full
+time range around the end of that interval.
+
+| Observation | What to check |
+| --- | --- |
+| Process start time changed | Compare the rollout, process start time and target address. A new process starts its own counters. |
+| Collection was interrupted | A poll failed or its time went backward. Check **Connection** for the current source status. |
+| Samples arrived late | Two valid readings are more than twice the polling interval apart. Check sleep, suspension and scheduling delays. |
+| Pipeline missing from a sample | Confirm the name and instance on both sides of a configuration change. |
+| Histogram boundaries changed | Verify that the processing histogram uses the same bucket limits across builds. |
+| Inconsistent histogram counts | Inspect resets and bucket deltas. Each cumulative bucket must include the changes in the smaller buckets. |
+| Counter decreased | Check for a restart or a load balancer switching the collector to a different instance. |
+
+An interval gets one explanation. A changed process start time takes
+priority over an interrupted poll, which takes priority over a long
+delay. Otherwise the dialog names the first affected pipeline in sorted
+order and counts the affected pipelines in the selection. Changing
+filters recalculates both the gaps and the totals.
+
+While a poll is failing, the UI shows the last good reading and a warning.
+The gap appears after collection resumes and provides its second timestamp.
+Separate loss reports can still show events during the skipped interval.
+
 ### Compare batch sizes
 
 Open **Pipelines**, choose **All pipelines**, then select **Batches**.
@@ -487,6 +523,13 @@ Omit `view` or request `view=full` to include chart data. Loss reports,
 Connection and the Pipelines list use the [smaller summary response](performance.md).
 Overview and selected pipeline details use the full response. The collector
 keeps sampling at the same interval for both views.
+
+Both views include `gaps`. When it is positive, `recentGaps` holds
+up to six [skipped intervals](#explain-a-gap) in descending time order.
+Each has `from` and `to` in Unix milliseconds and a `reason`. The reason
+is `restart`, `scrape` or `delay` for the whole source. A pipeline issue
+uses `missing`, `buckets`, `histogram` or `counter` and adds the first
+`pipeline` plus the `affected` count.
 
 The optional `barPeriod` in `/api/state` is in milliseconds. Both chart
 arrays use `through` for the inclusive end of each bar. The last bar
