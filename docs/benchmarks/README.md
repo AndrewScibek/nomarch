@@ -14,6 +14,7 @@ Choose the measurement that matches the decision you need to make.
 | Do unused tags still cost CPU? | [String validation over HTTP and under Valgrind](tag-validation/README.md) with logging disabled, mixed and enabled |
 | What if a different worker misses each job? | [Report writer costs](reporting/README.md) and a [follow-up](reporting/follow-up/README.md) that separates tracking from expiry |
 | Why is the server still using memory after a burst? | [Live IDs, capacity and resident memory](../capacity.md) and the [glibc experiment](glibc/README.md) |
+| How much CPU does polling cost the server? | [Serving Prometheus scrapes](server-scrapes/README.md) with 2, 32 or 128 pipelines, including changes to batch timing histograms |
 | How much work does the dashboard do when nothing changes? | [Polling a quiet or busy server](../../ui/docs/collector.md) and [serving a browser refresh](../../ui/docs/performance.md) |
 
 ### Rebuild a recorded revision
@@ -28,9 +29,10 @@ from the Nomarch root.
 git fetch https://github.com/AndrewScibek/nomarch.git refs/pull/4/head
 git cat-file -t edb7d3b
 git cat-file -t f830413
+git cat-file -t f2d6c9d
 ```
 
-Both checks print `commit`. The commands leave the worktree and the
+Each check prints `commit`. The commands leave the worktree and the
 current branch in place. The measurements below predate that change.
 
 ## Original server comparison

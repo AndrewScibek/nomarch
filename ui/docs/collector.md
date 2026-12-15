@@ -7,6 +7,10 @@ health and downloads the current metrics on every successful poll.
 If all pipeline samples are identical, the collector can reuse their
 decoded values and read the process statistics separately.
 
+This page measures work inside the UI. The [server scrape study](../../docs/benchmarks/server-scrapes/README.md)
+measures the other end of the request, including the cost of updating
+one counter while every other pipeline stays quiet.
+
 For **32 quiet pipelines**, the median time inside the collector fell
 from **1.43 ms to 26 µs**. If one pipeline changed every poll, it took
 **1.41 ms** and allocated 18% fewer bytes than before. At the default

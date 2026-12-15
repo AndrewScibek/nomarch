@@ -160,6 +160,12 @@ become labels. Event counters, tracked IDs and the histogram update on
 roughly one-second ticks. Queue depth is sampled at scrape time. Rejection
 counters update at the failure. Use several scrapes for rates.
 
+Each response includes all the configured pipelines. The server can
+[reuse the text of an unchanged sample](benchmarks/server-scrapes/README.md)
+while it updates other values. It reads Linux process statistics on
+every GET. A flat counter alongside a rising CPU reading is possible
+even when the only traffic is from monitoring.
+
 | Question | PromQL per instance and pipeline |
 | --- | --- |
 | How many check-ins were processed per second, including retries? | `rate(nomarch_events_added_total[5m]) + rate(nomarch_events_updated_total[5m])` |

@@ -12,10 +12,14 @@ per POST, the paired CPU change was +1.3%. The [chart](benchmarks/integrated/cpu
 shows how much the results varied across twelve rounds.
 
 For workers sending tags you plan to discard, see the [separate decoder
-measurements](benchmarks/tag-validation/README.md). For new installations
-the original comparison below explains the changes since the archived
-version. The [benchmark index](benchmarks/README.md) also covers logging
-cost, batching choices and the dashboard.
+measurements](benchmarks/tag-validation/README.md). With 32 quiet
+pipelines, [serving a Prometheus scrape](benchmarks/server-scrapes/README.md)
+took 74 µs of server CPU, down from 297 µs. The [dashboard collector](../ui/docs/collector.md)
+does additional work to validate and decode that response.
+
+For new installations the original comparison below explains the
+changes since the archived version. The [benchmark index](benchmarks/README.md)
+also covers logging costs and batching choices.
 
 ## What changed
 
