@@ -5,7 +5,16 @@ use uuid::Uuid;
 // Keep a separate buffer per processor. Formatting under stdout's shared
 // lock would serialize unrelated pipelines. Bound the work between writes
 // even when an expiry tick reports an entire window's worth of losses.
-const CHUNK: usize = 16 * 1024;
+const CHUNK: usize = 64 * 1024;
+
+// A prime number of slots lets optional bits anywhere in a 32-bit mask
+// change the slot. Always compare the whole mask before reusing its text.
+const SUFFIXES: usize = 7;
+#[derive(Default)]
+struct Suffix {
+    mask: Option<u32>,
+    text: Vec<u8>,
+}
 
 pub(super) struct Reports<'a, W> {
     pipeline: &'a Pipeline,
@@ -15,8 +24,7 @@ pub(super) struct Reports<'a, W> {
     bytes: Vec<u8>,
     second: Option<i64>,
     prefix: Vec<u8>,
-    suffix: Vec<u8>,
-    last_mask: Option<u32>,
+    suffixes: [Suffix; SUFFIXES],
 }
 
 impl<'a, W: Write> Reports<'a, W> {
@@ -29,16 +37,17 @@ impl<'a, W: Write> Reports<'a, W> {
             bytes: Vec::new(),
             second: None,
             prefix: Vec::new(),
-            suffix: Vec::new(),
-            last_mask: None,
+            suffixes: Default::default(),
         }
     }
 
-    fn format_suffix(&mut self, mask: u32) {
-        self.suffix.clear();
+    fn format_suffix(&mut self, mask: u32, slot: usize) {
+        let cached = &mut self.suffixes[slot];
+        cached.mask = Some(mask);
+        cached.text.clear();
         if mask & self.required == self.required {
             writeln!(
-                self.suffix,
+                cached.text,
                 " completed pipeline {:?} : {mask:#034b}",
                 self.pipeline.name
             )
@@ -54,7 +63,7 @@ impl<'a, W: Write> Reports<'a, W> {
                     .map(|(_, service)| service.name.as_str()),
             );
             writeln!(
-                self.suffix,
+                cached.text,
                 " did not complete pipeline {:?} : {mask:#034b} missing {:?}",
                 self.pipeline.name, self.missing
             )
@@ -73,18 +82,17 @@ impl<'a, W: Write> Reports<'a, W> {
                 self.second = Some(now.as_second());
             }
         }
-        // One reporter belongs to one immutable pipeline. The observed mask
-        // determines both completion and the missing names. Reuse just the
-        // previous suffix so diverse masks cannot grow a cache indefinitely.
-        if self.last_mask != Some(mask) {
-            self.format_suffix(mask);
-            self.last_mask = Some(mask);
+        // Optional branches can alternate on consecutive lines. The mask
+        // determines both the completion text and any missing service names.
+        let slot = mask as usize % SUFFIXES;
+        if self.suffixes[slot].mask != Some(mask) {
+            self.format_suffix(mask, slot);
         }
         self.bytes.extend_from_slice(&self.prefix);
         let mut uuid = Uuid::encode_buffer();
         self.bytes
             .extend_from_slice(id.hyphenated().encode_lower(&mut uuid).as_bytes());
-        self.bytes.extend_from_slice(&self.suffix);
+        self.bytes.extend_from_slice(&self.suffixes[slot].text);
         if self.bytes.len() >= CHUNK {
             self.flush();
         }
@@ -111,13 +119,15 @@ mod tests {
             "name":"example","max_seconds_to_reach_end":1,"services":[
                 {"name":"a","required":true,"children":[]},
                 {"name":"b","required":true,"children":[]},
-                {"name":"c","required":false,"children":[]}
+                {"name":"c","required":false,"children":[]},
+                {"name":"d","required":false,"children":[]}
             ]}"#,
         )
         .unwrap();
         let mut reports = Reports::new(&pipeline, Vec::new());
-        let masks = [3, 3, 1, 2, 2, 7];
-        for i in 0..500 {
+        // 1 and 8 collide, as do 3 and 10. Exercise eviction across chunks.
+        let masks = [3, 3, 1, 2, 2, 7, 8, 10];
+        for i in 0..1800 {
             reports.line(Uuid::from_u128(i as u128), masks[i % masks.len()]);
         }
         assert!(!reports.sink.is_empty());
@@ -125,7 +135,7 @@ mod tests {
         reports.flush();
         let output = String::from_utf8(reports.sink).unwrap();
         let lines: Vec<_> = output.lines().collect();
-        assert_eq!(lines.len(), 500);
+        assert_eq!(lines.len(), 1800);
         for (i, line) in lines.iter().enumerate() {
             let (timestamp, record) = line.split_once(" INFO  nomarch::processor] ").unwrap();
             assert!(timestamp
@@ -136,7 +146,13 @@ mod tests {
             let mask = masks[i % masks.len()];
             let id = Uuid::from_u128(i as u128);
             let expected = match mask {
-                1 | 2 => format!("event id {id} did not complete pipeline \"example\" : {mask:#034b} missing {:?}", [if mask == 1 { "b" } else { "a" }]),
+                1 | 2 | 10 => format!(
+                    "event id {id} did not complete pipeline \"example\" : {mask:#034b} missing {:?}",
+                    [if mask == 1 { "b" } else { "a" }]
+                ),
+                8 => format!(
+                    "event id {id} did not complete pipeline \"example\" : {mask:#034b} missing [\"a\", \"b\"]"
+                ),
                 _ => format!("event id {id} completed pipeline \"example\" : {mask:#034b}"),
             };
             assert_eq!(record, expected);
