@@ -217,3 +217,89 @@ fn a_full_drain_still_reports_losses_and_suppresses_warmup_ids() {
     assert_eq!(tracker.counts.expired, 5);
     assert_eq!(tracker.pending, 0);
 }
+
+#[test]
+fn sliding_window_matches_a_reference_map_through_churn() {
+    // Use plain timestamps and a separate insertion order as the oracle.
+    // Non-aligned batch sizes exercise partial drains, growth, and ID reuse.
+    let window = seconds(1);
+    let mut tracker = Tracker::new(window, 0b101);
+    let mut reference = HashMap::<Uuid, (Duration, u32)>::new();
+    let mut order = VecDeque::new();
+    let mut random = 13_u64;
+    let mut expected_completed = 0;
+    let mut expected_expired = 0;
+    let mut expected_added = 0;
+    let mut observations = 0;
+
+    for round in 0..=350 {
+        // Start outside warmup so every incomplete ID should produce a report.
+        let now = window + Duration::from_millis(round * 43);
+        let mut losses = vec![];
+        while let Some(&id) = order.front() {
+            let (first, mask) = reference[&id];
+            if now < first + window {
+                break;
+            }
+            order.pop_front();
+            reference.remove(&id);
+            expected_expired += 1;
+            if mask & 5 != 5 {
+                losses.push((id.as_u128(), mask));
+            }
+        }
+        assert_eq!(expired(&mut tracker, now), losses);
+        let size = if round % 67 == 0 { 9001 } else { 439 };
+        let service = 1 << (round % 3);
+        let ids: Vec<_> = (0..size)
+            .map(|_| {
+                random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+                Uuid::from_u128(((random >> 32) % 15_013) as u128)
+            })
+            .collect();
+        let new: HashSet<_> = ids
+            .iter()
+            .filter(|id| !reference.contains_key(id))
+            .collect();
+        let exact = reference.len() + new.len();
+        assert!(tracker.fits(&ids, exact));
+        if !new.is_empty() {
+            assert!(!tracker.fits(&ids, exact - 1));
+        }
+        let mut expected = Vec::new();
+        for &id in &ids {
+            let (_, mask) = reference.entry(id).or_insert_with(|| {
+                expected_added += 1;
+                order.push_back(id);
+                (now, 0)
+            });
+            if *mask & 5 != 5 {
+                *mask |= service;
+                if *mask & 5 == 5 {
+                    expected.push((id, *mask));
+                }
+            }
+        }
+        let mut reports = Vec::new();
+        observations += ids.len();
+        tracker.observe_batch(now, ids, service, |id, mask| reports.push((id, mask)));
+        assert_eq!(reports, expected);
+        expected_completed += expected.len();
+        tracker.trim();
+        assert_eq!(tracker.seen.len(), order.len());
+        assert_eq!(tracker.counts.completed, expected_completed);
+        assert_eq!(tracker.counts.expired, expected_expired);
+        assert_eq!(tracker.counts.added, expected_added);
+        assert_eq!(tracker.counts.updated, observations - expected_added);
+    }
+    let expected: Vec<_> = order
+        .into_iter()
+        .filter_map(|id| {
+            let mask = reference[&id].1;
+            (mask & 5 != 5).then_some((id.as_u128(), mask))
+        })
+        .collect();
+    assert_eq!(expired(&mut tracker, seconds(30)), expected);
+    assert_eq!(tracker.pending, 0);
+    assert!(tracker.seen.is_empty());
+}
