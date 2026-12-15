@@ -1,8 +1,19 @@
 # What does a dashboard refresh cost?
 
-[Quick start](../README.md) · [Local endpoints](operations.md#local-endpoints) · [Raw runs](benchmarks/views.csv) · [Reading loss reports](report-reader.md)
+[Quick start](../README.md) · [Local endpoints](operations.md#local-endpoints) · [Latest trial data](benchmarks/intervals.csv) · [Reading loss reports](report-reader.md)
+
+The latest [history comparison](intervals.md) measures how much
+work the collector can share across browser tabs. In the eight-pipeline
+demo, one-hour requests took **167 µs with charts** and **29 µs for
+summaries**. The collector spent about 0.30 µs more per sample.
+See [how a reset affects two pipelines](intervals.md#why-checking-the-middle-matters)
+and [how to repeat the measurements](intervals.md#reproduce-the-comparison).
 
 ## Pages that need charts and pages that only need totals
+
+This earlier comparison measured the introduction of the summary
+response. The [original results](benchmarks/views.csv) predate the
+shared interval calculations.
 
 The one-hour **Loss reports** page used to request 720 chart points
 every five seconds in the eight-pipeline demo. It needs the counts,

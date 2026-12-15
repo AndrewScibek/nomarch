@@ -90,7 +90,11 @@ takes differences of adjacent cumulative counters. A failed scrape,
 process restart, decreasing counter, long delay or incompatible histogram
 breaks the series. The aggregate skips an interval if a selected pipeline
 cannot provide a valid delta. Individual pipeline rows can have more
-coverage. The header shows the observed duration. Each interval counts
+coverage. See [the counter reset diagram](intervals.md#why-checking-the-middle-matters)
+for a case with 15 seconds of combined data and 20 seconds on one
+pipeline.
+
+The header shows the observed duration. Each interval counts
 when its ending sample falls inside the range, excluding the left edge.
 The first interval can begin just before that edge. With a seven-second
 poll, a five-minute chart can therefore include 301 observed seconds.
