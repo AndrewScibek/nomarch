@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 407" width="920" height="407" role="img" aria-labelledby="title desc">
+  <title id="title">How much does the workload matter?</title>
+  <desc id="desc">Relative to the upstream snapshot, the optimized build saved between 71 and 81 percent CPU per batched check-in. At one ID per request, CPU savings fell to 7.2 percent and acceptance rate fell by 11 percent.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#162c43}
+    .head{font-size:18px;font-weight:650}
+    .positive{fill:#066147;font-weight:600}
+    .negative{fill:#9d4109;font-weight:600}
+    .note{font-size:15px;fill:#435c74}
+  </style>
+  <rect width="920" height="407" rx="14" fill="#f4f7fb"/>
+  <text class="head" x="24" y="34">Workload</text>
+  <text class="head" x="270" y="34">CPU saved per check-in</text>
+  <text class="head" x="575" y="34">Change in check-ins/s</text>
+  <rect x="12" y="79" width="896" height="279" rx="8" fill="white"/>
+  <g fill="none" stroke="#c4d2e1" stroke-dasharray="4 4">
+    <path d="M411 79V358M530 79V358M728 79V358M847 79V358"/>
+  </g>
+  <path d="M292 79V358M609 79V358" stroke="#637b92" stroke-width="1.5"/>
+  <g text-anchor="middle">
+    <text class="note" x="292" y="66">0%</text><text class="note" x="411" y="66">50%</text><text class="note" x="530" y="66">100%</text>
+    <text class="note" x="609" y="66">0%</text><text class="note" x="728" y="66">50%</text><text class="note" x="847" y="66">100%</text>
+  </g>
+  <g transform="translate(0 104)">
+    <text x="24" y="6">Ordered completions</text>
+    <rect x="292.0" y="-10" width="191.6" height="20" rx="3" fill="#128366"/>
+    <text x="492.6" text-anchor="start" y="6" class="positive">+80.5%</text>
+    <rect x="609.0" y="-10" width="200.9" height="20" rx="3" fill="#128366"/>
+    <text x="818.9" text-anchor="start" y="6" class="positive">+84.4%</text>
+  </g>
+  <g transform="translate(0 150)">
+    <text x="24" y="6">Shuffled completions</text>
+    <rect x="292.0" y="-10" width="172.1" height="20" rx="3" fill="#128366"/>
+    <text x="473.1" text-anchor="start" y="6" class="positive">+72.3%</text>
+    <rect x="609.0" y="-10" width="125.7" height="20" rx="3" fill="#128366"/>
+    <text x="743.7" text-anchor="start" y="6" class="positive">+52.8%</text>
+  </g>
+  <g transform="translate(0 196)">
+    <text x="24" y="6">Missing check-ins</text>
+    <rect x="292.0" y="-10" width="181.8" height="20" rx="3" fill="#128366"/>
+    <text x="482.8" text-anchor="start" y="6" class="positive">+76.4%</text>
+    <rect x="609.0" y="-10" width="55.5" height="20" rx="3" fill="#128366"/>
+    <text x="673.5" text-anchor="start" y="6" class="positive">+23.3%</text>
+  </g>
+  <g transform="translate(0 242)">
+    <text x="24" y="6">Startup ingestion</text>
+    <rect x="292.0" y="-10" width="168.7" height="20" rx="3" fill="#128366"/>
+    <text x="469.7" text-anchor="start" y="6" class="positive">+70.9%</text>
+    <rect x="609.0" y="-10" width="129.2" height="20" rx="3" fill="#128366"/>
+    <text x="747.2" text-anchor="start" y="6" class="positive">+54.3%</text>
+  </g>
+  <g transform="translate(0 288)">
+    <text x="24" y="6">Four loss bursts</text>
+    <rect x="292.0" y="-10" width="192.8" height="20" rx="3" fill="#128366"/>
+    <text x="493.8" text-anchor="start" y="6" class="positive">+81.0%</text>
+    <rect x="609.0" y="-10" width="109.2" height="20" rx="3" fill="#128366"/>
+    <text x="727.2" text-anchor="start" y="6" class="positive">+45.9%</text>
+  </g>
+  <g transform="translate(0 334)">
+    <text x="24" y="6">One ID per request</text>
+    <rect x="292.0" y="-10" width="17.1" height="20" rx="3" fill="#128366"/>
+    <text x="318.1" text-anchor="start" y="6" class="positive">+7.2%</text>
+    <rect x="582.8" y="-10" width="26.2" height="20" rx="3" fill="#cf681f"/>
+    <text x="573.8" text-anchor="end" y="6" class="negative">−11.0%</text>
+  </g>
+  <text class="note" x="24" y="388">Optimized fork vs. archived upstream · Median of eight trials per build, four for the repeated bursts</text>
+</svg>

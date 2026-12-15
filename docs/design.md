@@ -10,7 +10,7 @@ last available slot.
 
 ## From HTTP to the processor
 
-1. [Read the body](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/request.rs). Nomarch checks the content type,
+1. [Read the body](../src/request.rs). Nomarch checks the content type,
    declared length and decoded size. A body that arrives in one chunk can
    be parsed in place after the stream ends. Larger bodies are assembled
    within the 512 KiB limit.
@@ -20,7 +20,7 @@ last available slot.
    directly from bytes, using SIMD where supported. Other layouts, escaped
    strings and errors go through the general decoder. A bad final UUID
    prevents the entire batch from entering the queue.
-3. [Look up the route](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/main.rs). A shared table maps the pipeline
+3. [Look up the route](../src/main.rs). A shared table maps the pipeline
    and service names to a sender and one bit. No worker needs to copy the
    configuration per request.
 4. **Enqueue or reject.** A nonblocking send keeps a backed-up pipeline
@@ -37,7 +37,7 @@ in the second batch.
 
 ![The hash index points to A, B and C in arrival order. A and B share an expiry group at four seconds. C expires at five.](diagrams/index.svg)
 
-[Window](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/processor/window.rs) keeps three pieces of information in
+[Window](../src/processor/window.rs) keeps three pieces of information in
 each record. The UUID takes 16 bytes, the service mask 4, and a cached
 keyed hash 8. Storing the hash as native bytes makes the record 28 bytes on
 the tested target. This is **only the record size**. The index, spare
@@ -79,7 +79,7 @@ retries and prevents a late optional check-in from creating a false loss.
 
 ## Expire only what is due
 
-The [tracker](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/processor.rs) timestamps batches with a monotonic
+The [tracker](../src/processor.rs) timestamps batches with a monotonic
 clock. All IDs in one pipeline have the same window length. First
 observations therefore expire in arrival order. A group stores an
 observation time, the number of new records and a startup flag. Retries
@@ -99,7 +99,7 @@ missing services still has to write a report for every reportable loss.
 
 ## What reaches stdout and Prometheus
 
-The [report writer](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/processor/reports.rs) caches a timestamp prefix
+The [report writer](../src/processor/reports.rs) caches a timestamp prefix
 and the text for recently seen service masks. It checks the full mask
 before reuse. The processor formats reports in its own buffer and writes
 roughly 64 KiB at a time, flushing the remainder after a batch or expiry.
@@ -109,7 +109,7 @@ individual processing latency.
 
 `log_completions: false` skips success formatting and writes. Tracking,
 loss reports, summaries and metrics still work. Slow output can block that
-processor and create queue pressure. The [metrics endpoint](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/metrics.rs)
+processor and create queue pressure. The [metrics endpoint](../src/metrics.rs)
 publishes counters and the processing histogram in batches to keep shared
 counter updates out of the per-ID loop.
 
@@ -123,9 +123,9 @@ cargo clippy --locked --all-targets -- -D warnings
 python3 -B -m unittest discover -s scripts
 ```
 
-The [tracker tests](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/processor/tests.rs) compare a rolling workload
+The [tracker tests](../src/processor/tests.rs) compare a rolling workload
 against a reference map and exercise simultaneous senders at the ID limit.
-The [HTTP tests](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/api_tests.rs) cover atomic rejection, compressed
+The [HTTP tests](../src/api_tests.rs) cover atomic rejection, compressed
 and fragmented payloads, and bounded queues. The decoder tests in
-[request.rs](https://github.com/AndrewScibek/nomarch/blob/f1ce8d4d1723ab5755f68291a96638d06a79199d/src/request.rs) compare the fast path with Serde after
+[request.rs](../src/request.rs) compare the fast path with Serde after
 mutating bytes throughout a batch.

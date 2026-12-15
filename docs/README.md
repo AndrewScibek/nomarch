@@ -20,4 +20,5 @@ take the same idea into distributed applications and delivery systems.
 - [Follow an event through the tracker](design.md) to see how the queue,
   UUID index, bitmask and deadline interact.
 - [Compare performance](performance.md) and reproduce the CPU, memory and
-  reporting measurements from the fork's history.
+  reporting measurements from the fork's history. The [raw trial data](benchmarks/README.md)
+  includes ordered, shuffled, one-ID and repeated-burst runs.
