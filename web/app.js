@@ -1,4 +1,4 @@
-import { plot, cursorState } from './chart.js'
+import { plot, cursorState, countPeriod } from './chart.js'
 import { serviceMap } from './map.js'
 
 const $ = id => document.getElementById(id)
@@ -112,6 +112,7 @@ let serviceFilter = null, groupBySet = false, rankCount = 4
 let sizing = null
 let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
 let order = 'incomplete', descending = true, batch = 25
+let chartMetric = 'throughput'
 let mode = 'light'
 const current = () => data.pipelines.find(row => row.name === selected)
 const relevant = () => reports.filter(r => (!selected || r.pipeline === selected) && r.at > data.at - data.range && r.at <= data.at)
@@ -141,15 +142,32 @@ function metrics() {
     metric('Incomplete', valid(s, s.incomplete), seen ? fmt(s.suppressed) + ' suppressed at startup' : wait, 'alert', s.incomplete > 0 ? 'orange' : 'teal'))
 }
 
-function throughput() {
+function activityChart() {
   const s = data.summary
-  const quiet = !fault && !data.problem && !data.gaps && !s.added && !s.updated && !s.completed
+  const choices = [
+    ['throughput', 'Throughput', s.added + s.updated + s.completed, 'No check-ins'],
+    ['incomplete', 'Incomplete IDs', s.incomplete, 'No incomplete IDs'],
+    ['rejected', 'Intake issues', refused(s), 'No intake issues'],
+  ]
+  const picker = el('select', {id: 'chart-metric', 'aria-label': 'Chart metric', onchange: event => {
+    chartMetric = event.target.value
+    render()
+  }}, choices.map(([key, name]) => new Option(name, key)))
+  picker.value = chartMetric
+  const heading = el('label', 'chart-choice', picker, icon('down'))
+  const [, , total, message] = choices.find(([key]) => key === chartMetric)
+  const quiet = !fault && !data.problem && !data.gaps && !total
   const graph = s.seconds > 0 ?
-    el('div', 'chart-body', el('div', {id: 'plot', class: 'plot'}),
-      quiet && el('div', 'quiet', el('strong', '', 'No check-ins'), small(duration(s.seconds) + ' observed'))) :
+    el('div', 'chart-body', el('div', {id: 'plot', class: 'plot', 'data-metric': chartMetric}),
+      quiet && el('div', 'quiet', el('strong', '', message), small(duration(s.seconds) + ' observed'))) :
     empty('Collecting samples', 'The chart needs two readings without a gap.', 'pulse')
-  const legend = el('div', 'legend', el('span', 'volume', 'Check-ins/s'), el('span', 'done', 'Completed/s'))
-  return card('Throughput', graph, legend, 'chart')
+  const unit = chartMetric === 'incomplete' ? 'ID' : 'batch'
+  const plural = total === 1 ? '' : unit === 'ID' ? 's' : 'es'
+  const legend = chartMetric === 'throughput'
+    ? el('div', 'legend', el('span', 'volume', 'Check-ins/s'), el('span', 'done', 'Completed/s'))
+    : el('div', 'legend', el('span', 'count', fmt(valid(s, total)) + ' ' + unit + plural +
+      ' · ' + duration(countPeriod(data) / 1000) + ' bars'))
+  return card(heading, graph, legend, 'chart')
 }
 
 function issueState() {
@@ -245,7 +263,7 @@ function pipelines() {
 }
 
 function overview() {
-  return [metrics(), el('div', 'split', throughput(), lossPreview()), pipelines()]
+  return [metrics(), el('div', 'split', activityChart(), lossPreview()), pipelines()]
 }
 
 function mapButton(def, report) {
@@ -358,7 +376,7 @@ function inspections() {
     const back = button('All pipelines', () => navigate('pipelines', ''), 'text-link', null, 'all-pipelines')
     const services = card(selected, el('div', '', def && el('div', 'subhead map-action', note, mapButton(def)), serviceList(def)), back)
     sections.unshift(def ? el('div', 'pair', services, capacity(def, s)) : services)
-    sections.push(el('div', 'split', throughput(), lossPreview()))
+    sections.push(el('div', 'split', activityChart(), lossPreview()))
   } else {
     sections.unshift(pipelines())
   }

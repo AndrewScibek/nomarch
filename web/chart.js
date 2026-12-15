@@ -2,7 +2,9 @@
 // the shaded area, so an outage never looks like an idle interval.
 const svgNS = 'http://www.w3.org/2000/svg'
 const clock = new Intl.DateTimeFormat(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'})
-const full = new Intl.DateTimeFormat(undefined, {timeStyle: 'medium'})
+const full = new Intl.DateTimeFormat(undefined, {timeStyle: 'medium', hourCycle: 'h23'})
+const precise = new Intl.DateTimeFormat(undefined, {hour: '2-digit', minute: '2-digit', second: '2-digit',
+  fractionalSecondDigits: 3, hourCycle: 'h23'})
 const rateLabel = new Intl.NumberFormat(undefined, {maximumFractionDigits: 3})
 const tickLabel = new Intl.NumberFormat('en', {notation: 'compact', maximumSignificantDigits: 3})
 
@@ -19,7 +21,41 @@ function ceiling(n) {
   return 4 * unit * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(x => 4 * unit * x >= n)
 }
 
+// Keep the columns on fixed clock boundaries as the range advances.
+// Assign a delta to the end of its sample interval, like History.view.
+export function countPeriod(data) {
+  return Math.max(Math.ceil(data.interval / 1000) * 1000, data.range / 30)
+}
+
+function countBars(data, metric) {
+  const bars = [], period = countPeriod(data)
+  for (const p of data.points) {
+    const at = Math.ceil(p.at / period) * period
+    if (bars.at(-1)?.at !== at) {
+      bars.push({at, metric, from: Math.max(at - period, data.at - data.range),
+        to: Math.min(at, data.at), count: 0, samples: 0, gaps: 0})
+    }
+    const bar = bars.at(-1)
+    if (p.gap) bar.gaps++
+    else {
+      bar.count += p[metric]
+      bar.samples++
+    }
+  }
+  return bars
+}
+
 function describe(p) {
+  if (p.metric) {
+    // A range edge can include just a fraction of the first or last second.
+    const format = p.to - p.from < 1000 ? precise : full
+    const title = format.format(p.from) + ' – ' + format.format(p.to)
+    if (!p.samples) return title + '\nSample gap'
+    const unit = p.metric === 'incomplete' ? 'incomplete ID' + (p.count === 1 ? '' : 's')
+      : (p.count === 1 ? 'batch' : 'batches') + ' refused or unconfirmed'
+    return [title, p.count + ' ' + unit, p.samples + (p.samples === 1 ? ' sample' : ' samples') +
+      (p.gaps ? ' · Partial data' : '')].join('\n')
+  }
   if (p.gap) return full.format(p.at) + ' · Sample gap'
   return [
     full.format(p.at),
@@ -41,7 +77,8 @@ export function cursorState() {
 function track(root, points, left, right, x, y, chart, previous) {
   const guide = svg('g', {visibility: 'hidden'})
   const arrow = svg('line', {y1: 7, y2: '87%', class: 'guide'})
-  const dots = ['rate', 'completeRate'].map(key => svg('circle', {class: key + ' ring', r: 4.5}))
+  const keys = points[0].metric ? ['count'] : ['rate', 'completeRate']
+  const dots = keys.map(key => svg('circle', {class: key + ' ring', r: 4.5}))
   guide.append(arrow, ...dots)
   chart.append(guide)
   const label = document.createElement('div')
@@ -51,7 +88,8 @@ function track(root, points, left, right, x, y, chart, previous) {
   cursor.className = 'cursor'
   cursor.tabIndex = 0
   cursor.setAttribute('role', 'slider')
-  cursor.setAttribute('aria-label', 'Inspect a sample with the left and right arrows')
+  cursor.setAttribute('aria-label', points[0].metric ? 'Inspect an interval with the left and right arrows'
+    : 'Inspect a sample with the left and right arrows')
   cursor.setAttribute('aria-valuemin', 1)
   cursor.setAttribute('aria-valuemax', points.length)
   let index = points.length - 1
@@ -63,14 +101,14 @@ function track(root, points, left, right, x, y, chart, previous) {
     index = Math.max(0, Math.min(points.length - 1, i))
     const p = points[index]
     cursor.dataset.at = p.at
-    const at = x(p)
+    const at = p.metric ? (p.left + p.right) / 2 : x(p)
     guide.setAttribute('visibility', 'visible')
     arrow.setAttribute('x1', at)
     arrow.setAttribute('x2', at)
-    for (const [j, value] of [p.rate, p.completeRate].entries()) {
+    for (const [j, key] of keys.entries()) {
       dots[j].setAttribute('cx', at)
-      dots[j].setAttribute('cy', y(value))
-      dots[j].setAttribute('visibility', p.gap ? 'hidden' : 'visible')
+      dots[j].setAttribute('cy', y(p[key]))
+      dots[j].setAttribute('visibility', p.gap || p.samples === 0 ? 'hidden' : 'visible')
     }
     label.textContent = describe(p)
     label.hidden = false
@@ -98,6 +136,16 @@ function track(root, points, left, right, x, y, chart, previous) {
   cursor.onpointerleave = hide
   cursor.onpointerdown = cursor.onpointermove = event => {
     const pixel = Math.max(left, Math.min(right, event.clientX - root.getBoundingClientRect().left))
+    if (points[0].metric) {
+      if (event.type === 'pointerdown') cursor.focus({preventScroll: true})
+      // Look for the drawn column first. A narrow edge column can be
+      // slightly wider than its time interval to keep it visible.
+      let i = points.findIndex(p => pixel >= p.left && pixel <= p.right)
+      if (i < 0) i = points.findIndex(p => pixel >= x({at: p.from}) && pixel <= x({at: p.to}))
+      if (i < 0) hide()
+      else select(i)
+      return
+    }
     let lo = 0, hi = points.length - 1
     while (lo < hi) {
       const mid = (lo + hi) >> 1
@@ -116,12 +164,16 @@ function track(root, points, left, right, x, y, chart, previous) {
 
 function draw(root, data, previous) {
   const w = root.clientWidth, h = root.clientHeight
-  const points = data.points
+  const metric = root.dataset.metric
+  const bars = metric === 'incomplete' || metric === 'rejected'
+  const points = bars ? countBars(data, metric) : data.points
   if (!w || !h || !points.length) return
   const top = 11, bottom = h - 29, left = 47, right = w - 9
   const start = data.at - data.range
   const end = data.at
-  const maximum = ceiling(Math.max(...points.map(p => Math.max(p.rate, p.completeRate))))
+  const peak = Math.max(...points.map(p => bars ? p.count : Math.max(p.rate, p.completeRate)))
+  const divisions = bars ? Math.max(1, Math.min(4, peak)) : 4
+  const maximum = bars ? divisions * Math.max(1, Math.ceil(peak / divisions)) : ceiling(peak)
   const x = p => Math.max(left, left + (p.at - start) / (end - start) * (right - left))
   const y = value => bottom - value / maximum * (bottom - top)
   const chart = svg('svg', {width: w, height: h, 'aria-hidden': 'true'})
@@ -131,8 +183,8 @@ function draw(root, data, previous) {
   const defs = svg('defs', {})
   defs.append(gradient)
   chart.append(defs)
-  for (let i = 0; i <= 4; i++) {
-    const value = maximum * i / 4
+  for (let i = 0; i <= divisions; i++) {
+    const value = maximum * i / divisions
     chart.append(svg('line', {class: 'grid-line', x1: left, x2: right, y1: y(value), y2: y(value)}),
       svg('text', {x: left - 9, y: y(value) + 4, 'text-anchor': 'end'}, tickLabel.format(value)))
   }
@@ -140,6 +192,27 @@ function draw(root, data, previous) {
   for (let i = 0; i <= ticks; i++) {
     const at = start + i / ticks * (end - start)
     chart.append(svg('text', {x: x({at}), y: h - 4, 'text-anchor': i === ticks ? 'end' : (i === 0 ? 'start' : 'middle')}, clock.format(at)))
+  }
+  if (bars) {
+    // Reserve a few pixels for the first and last visible columns even
+    // if the range cuts through a tiny fraction of a period. Adjacent
+    // columns share these boundaries so their pointer targets stay apart.
+    const edge = at => at <= start ? left : at >= end ? right : Math.max(left + 3, Math.min(right - 3, x({at})))
+    for (const p of points) {
+      const x1 = edge(p.from), x2 = edge(p.to)
+      const width = Math.max(2, (x2 - x1) * .78)
+      p.left = Math.min(right - width, Math.max(left, (x1 + x2 - width) / 2))
+      p.right = p.left + width
+      if (p.gaps) chart.append(svg('rect', {class: 'partial', x: p.left, y: top, width, height: bottom - top}))
+      if (p.samples) {
+        const height = p.count ? Math.max(2, bottom - y(p.count)) : 2
+        chart.append(svg('rect', {class: p.count ? 'bar count' : 'zero',
+          x: p.left, y: bottom - height, width, height, rx: 2}))
+      }
+    }
+    root.replaceChildren(chart)
+    track(root, points, left, right, x, y, chart, previous)
+    return
   }
   const groups = [[]]
   for (const point of points) {

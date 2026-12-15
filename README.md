@@ -31,7 +31,9 @@ Have both repositories checked out? [Run those examples against a real
 server](docs/walkthrough.md#run-the-application-examples) in one terminal.
 The check starts a temporary Nomarch instance and a matching dashboard.
 
-- **Overview** plots check-ins and completed IDs per second. Hover over the
+- **Overview** plots check-ins and completed IDs per second. Open the
+  **Throughput** menu to [find a burst of incomplete IDs or intake
+  issues](docs/operations.md#find-when-a-problem-started). Hover over the
   chart or focus it and press the arrow keys. Use Home and End to jump.
   Without a report file, the panel beside the chart shows totals since
   Nomarch started. Pick a pipeline to narrow those totals.

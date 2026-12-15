@@ -47,6 +47,28 @@ dashboard's service order, windows, limits, per-pipeline counters, UUIDs,
 masks and missing names with the server examples. Use `--nomarch PATH`
 if the server checkout is elsewhere.
 
+### Trigger a real capacity rejection
+
+Run this from the same directory after building both binaries.
+
+```sh
+python3 -B checks/live.py --show-limit --keep-open github-checks
+```
+
+The temporary configuration allows two tracked IDs. The check sends
+three new UUIDs together and verifies an HTTP 503 response with
+`Retry-After: 1` and the event limit error. It then sends both regular
+attempts. They fit because the server rejected the entire first batch.
+
+Open the printed link. Switch to **Overview** and select **5m**.
+Change **Throughput** to **Intake issues**. One bar shows the rejected
+batch. Change the chart to **Incomplete IDs** and find the attempt that
+expired without `python-passed`. These counts measure different things.
+
+Open **Pipelines**. Expect 2 new IDs, 4 updates, 1 completion,
+1 incomplete ID and 1 batch under **ID limit reached**. The rejected
+UUIDs have no reports because they never entered the tracker.
+
 ## Follow the duck race by hand
 
 To see how the pieces connect, use three terminals, a POSIX shell and

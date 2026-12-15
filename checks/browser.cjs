@@ -335,6 +335,65 @@ async function checkLiveCursor(page) {
   await chart.press('Escape')
 }
 
+async function checkActivityBars(browser, origin, problems, demo) {
+  const fixture = quietState(demo)
+  const end = Math.floor(demo.at / 30000) * 30000
+  fixture.at = end
+  fixture.gaps = 2
+  Object.assign(fixture.summary, {incomplete: 5, queueFull: 1, limitRejected: 2, unavailable: 3})
+  // A gap-only interval, a partial interval ending on the boundary
+  // and a full interval with three samples. Counters on gap points
+  // are deliberately nonzero to catch accidental inclusion.
+  fixture.points = [
+    [-60000, 99, 99, true], [-45000, 99, 99, true], [-30000, 2, 0],
+    [-29999, 1, 1], [-15000, 1, 2], [0, 1, 3],
+  ].map(([offset, incomplete, rejected, gap]) =>
+    ({at: end + offset, rate: 0, completeRate: 0, incomplete, rejected, gap}))
+  const {page} = await openPage(browser, origin, problems, {width: 320, height: 770}, {state: fixture})
+  await page.goto(origin)
+  const metric = page.getByRole('combobox', {name: 'Chart metric'})
+  await metric.selectOption('incomplete')
+  await page.getByText('5 IDs · 30s bars').waitFor()
+  assert.equal(await page.locator('.plot .bar').count(), 2)
+  assert.equal(await page.locator('.plot .partial').count(), 2)
+  const slider = page.getByRole('slider')
+  assert.equal(await slider.getAttribute('aria-valuemax'), '3')
+  await slider.press('Home')
+  assert.match(await slider.getAttribute('aria-valuetext'), /Sample gap/)
+  await slider.press('ArrowRight')
+  assert.match(await slider.getAttribute('aria-valuetext'), /2 incomplete IDs\n1 sample · Partial data/)
+  await slider.press('End')
+  assert.match(await slider.getAttribute('aria-valuetext'), /3 incomplete IDs\n3 samples$/)
+  assert.equal(await slider.getAttribute('data-at'), String(end))
+  await noOverflow(page, 'incomplete chart')
+  await metric.selectOption('rejected')
+  await page.getByText('6 batches · 30s bars').waitFor()
+  assert.equal(await page.locator('.plot .bar').count(), 1)
+  await slider.press('End')
+  assert.match(await slider.getAttribute('aria-valuetext'), /6 batches refused or unconfirmed/)
+  await noOverflow(page, 'intake chart')
+  fixture.at += 125
+  fixture.points.push({at: fixture.at, rate: 0, completeRate: 0, incomplete: 0, rejected: 0})
+  await page.evaluate(() => document.getElementById('refresh').click())
+  await page.getByRole('slider').and(page.locator('[aria-valuemax="4"]')).waitFor()
+  assert.equal(await metric.inputValue(), 'rejected')
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.at), String(end))
+  await slider.press('ArrowRight')
+  assert.match(await slider.getAttribute('aria-valuetext'), /0 batches refused or unconfirmed/)
+  assert.match(await slider.getAttribute('aria-valuetext'), /\.000 – .+\.125/)
+  const area = await slider.boundingBox()
+  await page.mouse.click(area.x + 65, area.y + 20)
+  await page.locator('.tooltip').waitFor({state: 'hidden'})
+  const last = await page.locator('.plot .zero').last().boundingBox()
+  await page.mouse.move(last.x + last.width / 2, last.y)
+  await page.locator('.tooltip').waitFor({state: 'visible'})
+  assert.match(await slider.getAttribute('aria-valuetext'), /\.000 – .+\.125/)
+  await metric.selectOption('throughput')
+  assert.equal(await page.locator('.plot .partial').count(), 0)
+  assert.equal(await slider.getAttribute('aria-valuemax'), '7')
+  await page.context().close()
+}
+
 async function checkReordering(page, fixture) {
   const rows = page.locator('table.pipelines .row-link')
   const last = rows.last()
@@ -514,6 +573,7 @@ async function main() {
     await checkServiceLossReports(mobile, serviceLosses)
     await mobile.context().close()
     await checkCombinations(browser, origin, problems, demo)
+    await checkActivityBars(browser, origin, problems, demo)
     await checkMapEdges(browser, origin, problems, demo)
     console.log('Mobile reports, combinations, capacity, service maps, cycles, merges and configuration mismatch passed')
 

@@ -84,12 +84,42 @@ without a report file.
 
 The check-in and completion cards switch to minutes or hours at low
 rates. One check-in in 15 minutes displays as `4/h`. The pipeline table
-and chart always use seconds. In the table, `<0.01` distinguishes rare
+and throughput chart use seconds. In the table, `<0.01` distinguishes rare
 activity from a measured zero.
 
 A dash means there isn't enough information. A zero means the measurement
 was available. Avoid computing a failure percentage by dividing incompletes
 by new IDs from a short range. Those groups may come from different windows.
+
+### Find when a problem started
+
+Open the **Throughput** menu on **Overview** or in a selected pipeline.
+Use the chart to distinguish a missed deadline from trouble sending
+check-ins.
+
+| Chart | Unit | What to check |
+| --- | --- | --- |
+| Throughput | Check-ins and completed IDs per second | Did all traffic stop, or just completions? |
+| Incomplete IDs | Reported expiries per bar | Inspect the same pipeline in **Loss reports** and compare UUIDs with worker logs. |
+| Intake issues | Refused or unconfirmed batches per bar | Look under **Pipelines** for a full queue, a tracking limit or an unavailable processor. Check client responses before retrying. |
+
+![The 15-minute view shows 40 incomplete IDs grouped into 30-second bars. The table lists losses by pipeline.](incomplete.png)
+
+By default the **5m**, **15m** and **1h** views use 10-second,
+30-second and two-minute bars. With a slower collector, the bars cover
+at least one polling interval. Counts follow the end time of each
+sample. A scrape at exactly 10:30:00 belongs to the bar ending then.
+The range can cut through the first and last bars.
+
+Hover or use the arrow keys to inspect a bar's times, count and sample
+coverage. A dashed column marks a gap. **Partial data** means the bar
+contains both valid and skipped intervals. Only valid intervals
+contribute to the total.
+
+One refused batch can contain many UUIDs. If the first check-in for an
+attempt never reaches Nomarch, that attempt cannot expire. Compare the
+two charts and check the client before concluding that a worker failed.
+Try the [live rejection example](walkthrough.md#trigger-a-real-capacity-rejection).
 
 ## Size a tracking window
 

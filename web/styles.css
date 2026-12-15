@@ -140,7 +140,13 @@ select option {background:var(--panel)}
 .legend span {display:flex;align-items:center;gap:6px;white-space:nowrap}
 .legend span:before {content:"";width:14px;height:3px;background:var(--accent-line);border-radius:3px}
 .legend .done:before {background:var(--indigo-line)}
+.legend .count:before {background:var(--warning);width:8px;height:10px;border-radius:2px}
 .chart,.recent {display:flex;flex-direction:column}
+.chart .card-head {flex-wrap:wrap}
+.chart-choice {display:flex;align-items:center;position:relative;width:fit-content}
+.chart-choice select {appearance:none;field-sizing:content;border:0;background:none;padding:3px 22px 3px 0}
+.chart-choice .icon {position:absolute;right:1px;width:15px;color:var(--muted);pointer-events:none}
+.chart-choice:hover select,.chart-choice:hover .icon {color:var(--accent)}
 .chart-body {position:relative;display:flex;flex-direction:column;flex:1}
 .quiet {position:absolute;inset:0 0 10% 6%;margin:auto;width:fit-content;height:fit-content;background:var(--panel);padding:7px 16px;pointer-events:none;display:grid;gap:3px;text-align:center;font-size:14px}
 .plot:has(.tooltip:not([hidden])) + .quiet {visibility:hidden}
@@ -157,6 +163,10 @@ select option {background:var(--panel)}
 .completeRate {stroke:var(--indigo-line)}
 circle.rate {fill:var(--accent-line)}
 circle.completeRate {fill:var(--indigo-line)}
+.plot .count {fill:var(--warning)}
+.plot .bar {opacity:.85}
+.plot .zero {fill:var(--border)}
+.plot .partial {fill:var(--muted);fill-opacity:.08;stroke:var(--muted);stroke-width:1;stroke-dasharray:3 4}
 circle.ring {stroke:var(--panel);stroke-width:2}
 .cursor {position:absolute;inset:0;cursor:crosshair;touch-action:pan-y}
 .tooltip {position:absolute;top:8px;max-width:100%;padding:10px 13px;pointer-events:none;border-radius:9px;box-shadow:0 4px 12px #091a3240;color:#f7fbff;background:#122333f5;font-size:12px;line-height:1.7;white-space:pre-line}
