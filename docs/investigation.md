@@ -76,6 +76,43 @@ numbers. Prometheus estimates rates across its scrape intervals.
 Nomarch UI uses counter changes between valid adjacent samples.
 A few requests can therefore fall into different intervals.
 
+## A gap in the chart
+
+Suppose the ticket team sees no check-ins on part of the chart even
+though the workers were running. Start with the **observed** duration
+in the header. An empty interval can mean the UI could not measure how
+many check-ins arrived.
+
+![The counter climbs from 100 to 110. A poll fails. It reads 150 and then 155 after recovery. Ten plus five check-ins over two valid five-second intervals give 1.5 check-ins per second.](diagrams/sample-gap.svg)
+
+In this [tested example](https://github.com/AndrewScibek/nomarch-ui/blob/master/gaps_test.go),
+the UI polls every five seconds. At ten seconds the poll fails.
+When the next good reading arrives, the counter has advanced from
+110 to 150. The range calculation skips the 40 check-ins and the
+ten seconds spanning that interruption. It counts the first five
+seconds and the last five. **Since Nomarch started** still shows 155.
+
+Choose **See why** beside the skipped interval count to inspect the
+[six most recent gaps](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#explain-a-gap).
+Each entry shows the times on either side of the gap. A restart, a
+missed poll and a counter that decreased warrant different checks.
+
+- If the collector missed a poll, look at the same time on the
+  [Grafana dashboard](grafana.md). Prometheus polls Nomarch separately
+  and may have a good sample.
+- If one pipeline disappeared or its counters reset, select a healthy
+  pipeline. It can still have a valid rate for that interval even when
+  the combined chart skips it.
+- If you need to know whether a particular ticket exists, use the
+  worker's durable record. The report file has its own timestamps and
+  can include an expiry during a gap in the metrics.
+
+For a local status display that only needs counts, the UI's
+[summary endpoint](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#local-endpoints)
+returns the same observation times, gaps, rates and pipeline rows
+without the chart data. It reads the UI's existing samples. The
+Nomarch server continues to expose [Prometheus metrics](operations.md#metrics).
+
 ## What a missing check-in can mean
 
 Losses are timestamped when Nomarch reports expiry. Look back at least

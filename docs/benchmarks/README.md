@@ -8,6 +8,9 @@ For different ways to send the same webhook traffic, see the
 [batching experiment](../batching.md) and its [raw trials](webhook-batches/trials.csv).
 For the effect of whitespace and nested metadata on larger batches, see
 the [request layout comparison](request-layouts/README.md).
+The [metadata logging experiment](metadata/README.md) separates the
+cost of formatting those UUIDs from HTTP, tracking and expiry. It
+includes a second set of measurements for shuffled requests.
 
 The main comparison contains 208 individual process trials across seven
 workloads. Each CSV ends with one summary row per build. The first six

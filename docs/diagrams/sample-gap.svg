@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="344" viewBox="0 0 900 344" role="img" aria-labelledby="title desc">
+  <title id="title">How a missed poll changes the check-in rate in Nomarch UI</title>
+  <desc id="desc">The counter rises from 100 to 110 in five seconds. The next poll fails. The readings after recovery are 150 and 155. The UI counts ten plus five check-ins in ten observed seconds, for a rate of 1.5 per second. It excludes the ten seconds on either side of the failed poll.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#294057;text-anchor:middle}
+    .title{font-weight:650;font-size:20px;fill:#162c43}
+    .value{font-size:23px;font-weight:680;fill:#183c51}
+    .time{font:16px monospace;fill:#4b647c}
+    .ok{fill:#086449;font-weight:650}
+    .gap{fill:#92400e;font-weight:650}
+  </style>
+  <rect width="900" height="344" rx="14" fill="#f4f7fb"/>
+  <text class="title" x="450" y="38">Check-ins since startup, sampled every five seconds</text>
+  <rect x="20" y="58" width="860" height="213" rx="11" fill="#fff"/>
+  <text class="time" x="90" y="90">0 s</text>
+  <text class="time" x="270" y="90">5 s</text>
+  <text class="time" x="450" y="90">10 s</text>
+  <text class="time" x="630" y="90">15 s</text>
+  <text class="time" x="810" y="90">20 s</text>
+  <text class="value" x="90" y="128">100</text>
+  <text class="value" x="270" y="128">110</text>
+  <text class="gap" x="450" y="127">Poll failed</text>
+  <text class="value" x="630" y="128">150</text>
+  <text class="value" x="810" y="128">155</text>
+  <path d="M90 154H270 M630 154H810" stroke="#148161" stroke-width="5"/>
+  <path d="M270 154H438 M462 154H630" stroke="#bf6418" stroke-width="3" stroke-dasharray="7 7"/>
+  <g fill="#148161">
+    <circle cx="90" cy="154" r="8"/><circle cx="270" cy="154" r="8"/>
+    <circle cx="630" cy="154" r="8"/><circle cx="810" cy="154" r="8"/>
+  </g>
+  <path d="M443 147l14 14m0-14-14 14" stroke="#a44b0b" stroke-width="4" stroke-linecap="round"/>
+  <rect x="88" y="180" width="184" height="70" rx="8" fill="#ddf6eb"/>
+  <rect x="282" y="180" width="336" height="70" rx="8" fill="#fff0dd"/>
+  <rect x="628" y="180" width="184" height="70" rx="8" fill="#ddf6eb"/>
+  <text class="ok" x="180" y="209">10 check-ins</text>
+  <text x="180" y="233">5 seconds</text>
+  <text class="gap" x="450" y="209">Skip this interval</text>
+  <text x="450" y="233">40 check-ins over 10 seconds</text>
+  <text class="ok" x="720" y="209">5 check-ins</text>
+  <text x="720" y="233">5 seconds</text>
+  <text class="title" x="450" y="315">15 check-ins ÷ 10 observed seconds = 1.5 check-ins/s</text>
+</svg>
