@@ -7,9 +7,9 @@ take the same idea into distributed applications and delivery systems.
 | If you work on… | Try these examples |
 | --- | --- |
 | SaaS | [New workspace access](use-cases.md#tenant-onboarding) · [Customer exports](use-cases.md#saas-export) |
-| Microservices | [Webhook delivery](use-cases.md#webhook-delivery) · [Cache and search updates](use-cases.md#catalog-change) |
+| Microservices | [Redeliver a webhook without opening two tickets](use-cases.md#webhook-delivery) · [Cache and search updates](use-cases.md#catalog-change) |
 | CI/CD | [Signing and publishing a release](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |
-| Kubernetes | [Rollout and route checks](use-cases.md#k8s-rollout) · [Scheduled backups and restores](use-cases.md#scheduled-backup) |
+| Kubernetes | [Verify a rollout and the build it serves](use-cases.md#k8s-rollout) · [Scheduled backups and restores](use-cases.md#scheduled-backup) |
 
 ## Guides
 

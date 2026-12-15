@@ -21,7 +21,8 @@ point you to the signup UUID that never checked in at `owner-access`.
 ## Run the examples
 
 From the repository root, use a stable Rust toolchain and Python 3.9+
-with its standard library. Run all eight cases or name the ones you want.
+with its standard library. The webhook case uses Python's `sqlite3` module.
+Run all eight cases or name the ones you want.
 
 ```sh
 cargo build --release --locked
@@ -119,10 +120,44 @@ and signed URL in your application.
 
 ### webhook-delivery
 
-Assign a UUID when you persist the incoming webhook and retain the mapping
-from the provider's delivery key for retries. Report `persisted` after the
-write, `published` after broker acknowledgement, and `effect-committed`
-after the consumer commits its change.
+A help desk turns incoming alerts into tickets. The first alert arrives
+twice. The consumer opens a ticket, loses the acknowledgement and receives
+the same message again. Meanwhile the next alert waits in the queue.
+
+```sh
+python3 -B examples/use-cases/simulate.py webhook-delivery
+```
+
+The [working example](../examples/use-cases/webhook.py) uses an in-memory
+SQLite database and a queue. It checks both the application result and
+Nomarch's output. The two UUIDs change on every run.
+
+| Observation | First alert | Second alert |
+| --- | ---: | ---: |
+| Inbox write committed (`persisted`) | 1 | 1 |
+| Message enqueued (`published`) | 1 | 1 |
+| Ticket confirmed (`effect-committed`) | 2 | 0 |
+| Tickets in the database | 1 | 0 |
+| Mask at completion or expiry | `111` | `011` |
+
+Each service reported twice. The second UUID still expires with
+`effect-committed` missing. Each part of the system handles retries
+at a different point.
+
+1. The inbox maps the provider's delivery key to the same attempt UUID
+   on every retry. The example confirms that a repeated delivery finds
+   the existing row.
+2. The ticket table has a unique constraint on the attempt UUID. The
+   second insert finds the first ticket and the consumer can safely
+   confirm the effect again.
+3. Nomarch matches check-ins by pipeline and UUID. The second confirmation
+   sets a bit that was already present for the first alert. It cannot
+   fill the gap for the next one.
+
+In a real service, retain the inbox, use a durable broker and report
+`published` after broker acknowledgement. The example fails on a bad
+monitoring response so the test can catch it. In an application, keep
+monitoring retries separate from retries of the ticket write.
 
 If the broker acknowledged the message but the final check-in is missing,
 inspect redeliveries, the dead-letter queue and the consumer's transaction
@@ -190,28 +225,39 @@ deployment tool. By default [`kubectl rollout status`](https://kubernetes.io/doc
 can follow a newer rollout. Pin the revision so a later deploy cannot
 satisfy the earlier check.
 
-Here the deployment tool supplies the variables and the version endpoint
-returns a plain-text build ID. The release checks fail the script. A
-failed monitoring request produces a warning.
+Run the [rollout check](../examples/use-cases/k8s-rollout.sh) after the
+deployment tool accepts the change. It reads an existing Deployment and
+probes your application. It does not apply manifests. Use a POSIX shell,
+`kubectl`, curl and Python. Replace the example values with your target,
+the revision from that deployment and a URL that returns a plain-text
+build ID. Keep `EVENT_ID` for a retry of this same attempt.
 
 ```sh
-set -eu
-check_in() {
-  python3 examples/use-cases/report.py k8s-rollout "$1" "$EVENT_ID" ||
-    echo "Nomarch missed $1" >&2
-}
-check_in applied
-kubectl rollout status "deployment/$NAME" --namespace "$NS" \
-  --revision="$REVISION" --timeout=8m
-check_in rollout-ready
-served=$(curl -fsS --max-time 10 "$VERSION_URL")
-test "$served" = "$EXPECTED_BUILD"
-check_in route-verified
+export NOMARCH_URL=http://127.0.0.1:18081
+export KUBE_CONTEXT=staging NS=notes NAME=editor REVISION=42
+export VERSION_URL=https://notes.example.invalid/version EXPECTED_BUILD=build-384
+export EVENT_ID=$(python3 -c 'import uuid; print(uuid.uuid4())')
+examples/use-cases/k8s-rollout.sh
 ```
 
-A ready rollout with a missing `route-verified` is a reason to inspect
-the Service selector, ingress routing and the response from the route
-your users actually reach. Budget time for the probe inside the deadline.
+| What happened | Last successful check-in if monitoring worked | Script result |
+| --- | --- | --- |
+| Revision 42 timed out or was superseded | `applied` | Fails before the route probe |
+| The Deployment became ready but the route served an older build, redirected or failed | `rollout-ready` | Fails the version check |
+| The route returned HTTP 200 and the exact build ID, with an optional line ending | `route-verified` | Succeeds |
+
+A failed monitoring request produces a warning. A ready rollout with
+`route-verified` missing is a reason to inspect the Service selector,
+ingress routing and probe response. A single successful probe confirms
+one response. Test additional routes or replicas separately when needed.
+
+To check both the rollout and webhook examples **without a cluster**,
+run the tests from the repository root. The rollout test uses a temporary
+`kubectl` stand-in and a loopback HTTP server. It needs curl and a POSIX shell.
+
+```sh
+python3 -B -m unittest discover -s examples/use-cases
+```
 
 ### scheduled-backup
 

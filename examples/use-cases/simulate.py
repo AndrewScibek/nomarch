@@ -26,11 +26,15 @@ def exercise(base_url, pipeline):
     services = pipeline["services"]
     required = [i for i, service in enumerate(services) if service["required"]]
     last = required[-1]
-    a, b = str(uuid.uuid4()), str(uuid.uuid4())
-    for i, service in enumerate(services):
-        if i != last:
-            report(base_url, name, service["name"], [a, b])
-    report(base_url, name, services[last]["name"], [a, a])
+    if name == "webhook-delivery":
+        from webhook import exercise_webhook
+        a, b = exercise_webhook(base_url)
+    else:
+        a, b = str(uuid.uuid4()), str(uuid.uuid4())
+        for i, service in enumerate(services):
+            if i != last:
+                report(base_url, name, service["name"], [a, b])
+        report(base_url, name, services[last]["name"], [a, a])
     mask = (1 << len(services)) - 1
     missing = services[last]["name"]
     return [
