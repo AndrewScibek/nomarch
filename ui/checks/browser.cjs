@@ -209,6 +209,62 @@ async function checkServiceLossReports(page, fixture) {
   await noOverflow(page, 'mobile service reports')
 }
 
+async function checkReportVersions(browser, origin, problems, demo) {
+  const {page} = await openPage(browser, origin, problems, {width: 1440, height: 1000})
+  const data = structuredClone(demo)
+  data.interval = 60000
+  const fixture = serviceLossFixture(data)
+  fixture[3].at = data.at - data.range + 1
+  data.log.count = fixture.length
+  let states = 'session-1', list = 'session-1', loads = 0
+  const headers = id => id ? {'Nomarch-Report-Version': id} : {}
+  await page.route(origin + '/api/state?*', route => route.fulfill({json: data, headers: headers(states)}))
+  await page.route(origin + '/api/reports', route => {
+    loads++
+    // A broken response must never earn a reusable version.
+    if (list === 'broken') return route.fulfill({body: '[', headers: headers(states)})
+    return route.fulfill({json: fixture, headers: headers(list)})
+  })
+  await page.goto(origin + '/#reports')
+  const rows = page.locator('.report-table tbody code')
+  const expect = async (requests, ids) => {
+    assert.equal(loads, requests)
+    assert.deepEqual(await rows.allTextContents(), ids.map(i => fixture[i].id))
+  }
+  const refresh = async () => {
+    const old = await page.locator('.report-panel').elementHandle()
+    await loadState(page, '15m', '', () => page.locator('#refresh').click())
+    await old.waitForElementState('hidden')
+  }
+  await rows.first().waitFor()
+  await expect(1, [0, 1, 2, 3])
+  data.at += 2
+  await refresh()
+  await expect(1, [0, 1, 2])
+  // Another collection finishes between the state and list requests.
+  states = 'session-2'
+  list = 'session-3'
+  fixture[0].id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  await refresh()
+  await expect(2, [0, 1, 2])
+  states = list
+  await refresh()
+  await expect(2, [0, 1, 2])
+  states = 'next-session-3'
+  list = 'broken'
+  await refresh()
+  await page.getByText('Reports unavailable', {exact: true}).waitFor()
+  await expect(3, [])
+  list = states
+  await refresh()
+  await expect(4, [0, 1, 2])
+  states = list = null
+  await refresh()
+  await refresh()
+  await expect(6, [0, 1, 2])
+  await page.context().close()
+}
+
 async function checkCombinations(browser, origin, problems, demo) {
   const names = [['a', 'b'], ['b', 'a'], ['a + b'], ['a'], ['b'], ['cache'], ['cache '], ['a', 'b']]
   const fixture = names.map((missing, i) => ({
@@ -1541,6 +1597,8 @@ async function main() {
     console.log('Batch lifetime and interval means, sparse rates, idle rows, mobile sorting and deep links passed')
     await checkTimings(browser, origin, problems, demo)
     console.log('Batch time bands, threshold counts, idle intervals, keyboard and touch passed')
+    await checkReportVersions(browser, origin, problems, demo)
+    console.log('Report reuse, rolling expiration, restart, concurrent update and retry passed')
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
     await checkBatchTouch(browser, origin, problems, demo)

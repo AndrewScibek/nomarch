@@ -116,6 +116,8 @@ let page = 'overview', range = '15m', selected = '', query = ''
 let serviceFilter = null, groupBySet = false, rankCount = 4
 let sizing = null
 let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
+const reportHeader = 'Nomarch-Report-Version'
+let reportVersion = null
 let batch = 25, pipelineView = 'events'
 const pipelineSort = {
   events: {order: 'incomplete', descending: true},
@@ -1211,21 +1213,32 @@ async function load({intakeFocus} = {}) {
     }
     if (!res.ok) throw new Error('State unavailable')
     const next = await res.json()
-    let rows = [], issue = ''
+    let rows = [], revision = null, issue = ''
     if (next.log.enabled && (charts || page === 'reports')) {
-      try {
-        const response = await fetch('/api/reports', settings)
-        if (!response.ok) throw new Error('Reports unavailable')
-        rows = await response.json()
-        identifyReports(rows)
-      } catch {
-        issue = 'Could not read individual loss reports.'
+      if (reportVersion && res.headers.get(reportHeader) === reportVersion) {
+        // Reapply the time and pipeline filters to the retained rows.
+        rows = reports
+        revision = reportVersion
+      } else {
+        try {
+          const response = await fetch('/api/reports', settings)
+          if (!response.ok) throw new Error('Reports unavailable')
+          const list = await response.json()
+          identifyReports(list)
+          rows = list
+          // A poll can finish between these requests. Only the second
+          // response knows the version of the rows we actually received.
+          revision = response.headers.get(reportHeader)
+        } catch {
+          issue = 'Could not read individual loss reports.'
+        }
       }
     }
     if (request !== pending) return
     data = next
     if (!data.comparison) matchedOnly = false
     reports = rows
+    reportVersion = revision
     reportProblem = issue
     fault = ''
   } catch {

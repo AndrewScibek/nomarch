@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -14,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -90,7 +93,26 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 	}
 }
 
-func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
+// A tab can keep its visible reports through a refresh. Scope row
+// revisions to this handler so restarting the UI cannot reuse old rows.
+// Responses remain no-store. A missing header requires a fresh GET.
+type reportSession string
+
+func newReportSession() reportSession {
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return ""
+	}
+	return reportSession(hex.EncodeToString(id[:]) + "-")
+}
+
+func (s reportSession) mark(w http.ResponseWriter, revision uint64) {
+	if s != "" {
+		w.Header().Set("Nomarch-Report-Version", string(s)+strconv.FormatUint(revision, 10))
+	}
+}
+
+func (d *dashboard) state(w http.ResponseWriter, r *http.Request, session reportSession) {
 	query := r.URL.Query()
 	var window time.Duration
 	switch query.Get("range") {
@@ -147,26 +169,39 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 	v.Grafana = grafanaLink(d.grafana, &v)
 	v.Log = d.reports.infoSnapshot()
 	v.Log.Lookup = d.lookup
+	revision := v.Log.revision
 	if d.comparison != nil {
 		info, _ := d.comparison.snapshot()
 		v.Comparison = &info
+		revision = info.revision
+	}
+	if v.Log.Enabled {
+		session.mark(w, revision)
 	}
 	writeJSON(w, http.StatusOK, v)
 }
 
 func (d *dashboard) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/state", d.state)
+	session := newReportSession()
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
+		d.state(w, r, session)
+	})
 	if d.lookup {
 		mux.HandleFunc("GET /api/lookup", d.lookupHandler())
 	}
 	mux.HandleFunc("GET /api/reports", func(w http.ResponseWriter, _ *http.Request) {
 		if d.comparison != nil {
-			_, rows := d.comparison.snapshot()
+			info, rows := d.comparison.snapshot()
+			session.mark(w, info.revision)
 			writeJSON(w, http.StatusOK, rows)
 			return
 		}
-		writeJSON(w, http.StatusOK, d.reports.recent())
+		info, rows := d.reports.snapshot()
+		if info.Enabled {
+			session.mark(w, info.revision)
+		}
+		writeJSON(w, http.StatusOK, rows)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "up"})
