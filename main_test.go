@@ -255,6 +255,7 @@ func TestDashboardEmbeddedAssets(t *testing.T) {
 		{"/", "text/html"},
 		{"/app.js", "javascript"},
 		{"/chart.js", "javascript"},
+		{"/map.js", "javascript"},
 		{"/styles.css", "text/css"},
 		{"/favicon.svg", "image/svg+xml"},
 	} {

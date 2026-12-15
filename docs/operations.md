@@ -135,11 +135,35 @@ A shorter window can save space but report slow workers prematurely.
    Select one to filter by that exact service and pipeline. The search
    box narrows the filtered list without changing the ranking.
 3. Select an event UUID to see the missing services and observed bits.
-   The mask uses service order in `config.json`, starting at the rightmost
-   bit. Configured children describe routing. They do not enforce execution
-   order.
+   Open **Service map** to follow that attempt. Bit 0 is the rightmost
+   position in the mask and the first service in `config.json`.
 4. Check the named worker's logs and the reporting client's HTTP response.
    Confirm the UUID belongs to the same attempt before replaying any work.
+
+### Read the service map
+
+From **Pipelines**, the map shows the names, bit positions and required
+flags in the configuration. From **Loss reports**, it also shows which
+services checked in for the selected UUID by expiry.
+
+| Status | What it means |
+| --- | --- |
+| Seen | This service's bit was set. |
+| Missing | A required service had no check-in. |
+| Unseen | An optional service had no check-in. |
+
+Arrows follow the configured `children` links. Check-ins may arrive in
+any order. A missing parent and a seen child are both possible. Select
+a service to see its immediate parents and children. Use the menu by
+the pipeline name to jump to any service. **Full map** is available when a small set of
+groups can show every link exactly. For cycles, uneven branches or
+larger configurations, follow direct links one service at a time.
+
+If the reported names or set bits contradict the configuration, the UI
+hides the map for that event. Even a matching mask can hide an old
+service order. Check which config the server used at expiry.
+
+### Interpret the counts
 
 Each bar shows the share of retained reports in this pipeline selection
 and time range that name the service. One report missing two services

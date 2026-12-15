@@ -19,8 +19,9 @@ go build -trimpath -o nomarch-ui .
 
 Open [the dashboard](http://127.0.0.1:18082). The **Demo** badge indicates
 generated traffic and loss reports. Select `tenant-onboarding`, open
-`owner-access` under **Recent losses**, and copy the UUID. The report
-explains which workers saw that signup and which one missed it.
+`owner-access` under **Recent losses**, and choose **Service map**.
+The map shows which workers checked in for that signup. Close it to
+copy the UUID from the report.
 
 Try the [eight demo investigations](docs/use-cases.md) to follow a
 missed export, a delayed webhook, an incomplete CI run or a Kubernetes
@@ -35,7 +36,8 @@ rollout from the pipeline list to a specific event.
   [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
 - **Loss reports** ranks missing services. Select a service to see just
   that pipeline's matches. Narrow the results by UUID, pipeline or service
-  and select an event to see its full mask.
+  and select an event to see its full mask or
+  [trace a missing check-in](docs/use-cases.md#trace-an-export-on-the-service-map).
 - **Connection** shows the last successful scrape, skipped intervals, CPU,
   memory, server totals and the report reader's status.
 

@@ -235,6 +235,38 @@ progress::-moz-progress-bar {background:var(--accent-line);border-radius:4px}
 .bit {flex:none;color:var(--muted);font-size:12px;width:36px}
 .services .pill {flex:none}
 .subhead {margin:-6px 21px 18px}
+.map-action {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere}
+.map-action h3 {font-size:16px}
+#service-map {width:min(940px,94vw)}
+#service-map .dialog-header {position:sticky;top:0;z-index:1;background:var(--panel)}
+.map-inner,.map-drawing {display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.map-inner {padding:22px}
+.map-inner .select {max-width:min(270px,100%);width:max-content}
+.map-inner .select select {min-width:155px}
+.map-drawing {padding:22px 18px 15px;border:1px solid var(--faint);border-radius:12px;background:var(--subtle);text-align:center}
+.map-flow,.map-group,.map-node {display:flex;align-items:center;justify-content:center;min-width:0}
+.map-flow {padding:6px 0 12px}
+.map-group {flex:1;flex-direction:column;gap:10px;max-width:265px}
+.map-group:has(>.map-node+.map-node) {border:1px dashed var(--border);border-radius:12px;padding:10px}
+.map-label {font-size:12px;color:var(--muted);font-weight:550}
+.map-node {flex-direction:column;gap:4px;width:100%;padding:13px 9px;border-radius:9px;border:1px solid var(--border);background:var(--panel);box-shadow:var(--shadow)}
+.map-node strong {font-size:14px;font-weight:600;max-width:100%;overflow-wrap:anywhere}
+.map-node .muted {font-size:12px}
+.map-node .pill {margin-top:4px}
+.map-node:has(.orange) {border-color:var(--warning)}
+.map-node.focused {outline:2px solid var(--accent-line);outline-offset:2px}
+button.map-node:hover {background:var(--hover);border-color:var(--accent)}
+.map-edge {width:42px;display:grid;place-items:center;color:var(--muted)}
+.map-edge .icon {width:24px;height:24px}
+.map-note {border-top:1px solid var(--faint);padding-top:14px}
+@media (max-width:815px) {
+  .map-inner {padding:15px}
+  .map-drawing {padding:12px}
+  .map-flow {flex-direction:column;padding:3px 0}
+  .map-group {width:100%;max-width:340px}
+  .map-edge {height:38px;transform:rotate(90deg)}
+  .map-node {padding:9px 6px}
+}
 .copy {padding:0 21px 17px}
 .copy p+p {margin-top:10px}
 .empty {display:flex;flex-direction:column;text-align:center;align-items:center;justify-content:center;gap:7px;padding:26px;min-height:175px;flex:1}

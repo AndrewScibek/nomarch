@@ -1,4 +1,5 @@
 import { plot, cursorState } from './chart.js'
+import { serviceMap } from './map.js'
 
 const $ = id => document.getElementById(id)
 const titles = {overview: 'Overview', pipelines: 'Pipelines', reports: 'Loss reports', connection: 'Connection'}
@@ -247,6 +248,14 @@ function overview() {
   return [metrics(), el('div', 'split', throughput(), lossPreview()), pipelines()]
 }
 
+function mapButton(def, report) {
+  return button('Service map', () => {
+    $('map-body').replaceChildren(serviceMap(def, report, el, icon))
+    $('service-map').showModal()
+    $('service-map').scrollTop = 0
+  }, 'text-link', 'pipeline', report ? 'map-report' : 'map-pipeline')
+}
+
 function serviceList(def, report) {
   if (!def) return empty('Service details unavailable', 'Use -config with the matching Nomarch config.json to see service names, limits and dependencies.', 'pipeline')
   const losses = !report && data.log.enabled && !reportProblem && !data.log.problem ? relevant() : []
@@ -346,7 +355,7 @@ function inspections() {
     const note = def ? 'Window ' + duration(def.max_seconds_to_reach_end) +
       ' · Completion logs ' + (def.log_completions === false ? 'off' : 'on') : ''
     const back = button('All pipelines', () => navigate('pipelines', ''), 'text-link', null, 'all-pipelines')
-    const services = card(selected, el('div', '', note && el('p', 'subhead', note), serviceList(def)), back)
+    const services = card(selected, el('div', '', def && el('div', 'subhead map-action', note, mapButton(def)), serviceList(def)), back)
     sections.unshift(def ? el('div', 'pair', services, capacity(def, s)) : services)
     sections.push(el('div', 'split', throughput(), lossPreview()))
   } else {
@@ -388,7 +397,8 @@ function openReport(r) {
     const mismatch = def.services.filter((s, i) => s.required && r.mask.at(-i-1) !== '1').map(s => s.name)
     if (mismatch.length === r.missing.length && mismatch.every(name => r.missing.includes(name)) &&
         !r.mask.slice(2, -def.services.length).includes('1')) {
-      body.push(serviceList(def, r), el('p', 'subhead', 'Bit names use the loaded config. Confirm the service order matched when this event expired.'))
+      body.push(el('div', 'map-action', small('Services at expiry'), mapButton(def, r)),
+        serviceList(def, r), el('p', 'subhead', 'Bit names use the loaded config. Confirm the service order matched when this event expired.'))
     } else {
       body.push(notice('The loaded configuration differs from this report. Use the missing names in the original report.', 'warn'))
     }
@@ -643,7 +653,7 @@ function schedule() {
   clearTimeout(timer)
   if (paused || document.hidden) return
   timer = setTimeout(() => {
-    if ($('detail').open) schedule()
+    if ($('detail').open || $('service-map').open) schedule()
     else load()
   }, Math.max(2000, data?.interval || 3000))
 }
@@ -690,6 +700,7 @@ function route() {
   page = next
   range = nextRange
   selected = pipeline
+  if ($('service-map').open) $('service-map').close()
   if ($('detail').open) $('detail').close()
   document.title = titles[page] + ' · Nomarch'
   $('title').textContent = titles[page]
@@ -734,12 +745,17 @@ $('pause').onclick = () => {
   else load()
 }
 $('refresh').onclick = load
-$('close').onclick = () => $('detail').close()
-$('detail').onclose = () => $('detailBody').replaceChildren()
-$('detail').onclick = event => {
-  if (event.target !== $('detail')) return
-  const rect = $('detail').getBoundingClientRect()
-  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) $('detail').close()
+for (const [id, close, body] of [['detail', 'close', 'detailBody'], ['service-map', 'close-map', 'map-body']]) {
+  const modal = $(id)
+  $(close).onclick = () => modal.close()
+  modal.onclose = () => {
+    if (!modal.open) $(body).replaceChildren()
+  }
+  modal.onclick = event => {
+    if (event.target !== modal) return
+    const rect = modal.getBoundingClientRect()
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close()
+  }
 }
 $('theme').onclick = () => theme(mode === 'dark' ? 'light' : 'dark')
 let initial

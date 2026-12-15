@@ -9,7 +9,7 @@ const {tmpdir} = require('node:os')
 const {join, resolve} = require('node:path')
 const {chromium} = require('playwright-core')
 
-const paths = new Set(['/', '/app.js', '/chart.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports'])
+const paths = new Set(['/', '/app.js', '/chart.js', '/map.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports'])
 
 function listening(child) {
   return new Promise((ok, fail) => {
@@ -101,6 +101,17 @@ async function inspectFromSearch(page, view) {
   await dialog.getByRole('heading', {name: 'Missing required services'}).waitFor()
   assert(!page.url().includes(id), 'Report UUID entered the address')
   await noOverflow(page, view + ' dialog')
+  const missing = await dialog.locator('.chips .pill').allTextContents()
+  await dialog.getByRole('button', {name: 'Service map'}).click()
+  const map = page.getByRole('dialog', {name: 'Service map'})
+  await map.waitFor()
+  assert.equal(await map.locator('code').innerText(), id)
+  assert.deepEqual((await map.locator('.map-node:has(.orange) strong').allTextContents()).sort(), missing.sort())
+  assert(!page.url().includes(id), 'Map UUID entered the address')
+  await noOverflow(page, view + ' report map')
+  await page.keyboard.press('Escape')
+  await map.waitFor({state: 'hidden'})
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'map-report')
   await page.keyboard.press('Escape')
   await dialog.waitFor({state: 'hidden'})
   await search.fill('no-synthetic-matches-here')
@@ -158,10 +169,25 @@ async function checkServiceLossReports(page, fixture) {
   await releaseRank.tap()
   await expectReports(0, 1, 2, 3)
   await noOverflow(page, 'mobile service ranking')
+  await rows.nth(3).tap()
+  await page.getByText(/The loaded configuration differs/).waitFor()
+  assert.equal(await page.locator('#map-report').count(), 0)
+  await page.locator('#close').tap()
 
   await page.getByRole('link', {name: 'Pipelines', exact: true}).tap()
   await page.getByRole('button', {name: catalog, exact: true}).tap()
   await checkSizing(page)
+  await page.locator('#map-pipeline').tap()
+  const map = page.locator('#service-map')
+  const focus = map.getByLabel('Map focus')
+  assert.equal(await focus.inputValue(), 'all')
+  assert.equal(await map.locator('.map-node .pill').count(), 0)
+  assert.equal(await map.locator('.map-node').count(), 4)
+  await map.getByRole('button', {name: /search-visible/}).tap()
+  assert.deepEqual(await map.locator('.map-node strong').allTextContents(), ['published', 'search-visible'])
+  await focus.selectOption('all')
+  assert.equal(await map.locator('.map-node').count(), 4)
+  await map.getByRole('button', {name: 'Close service map'}).tap()
   const service = page.locator('.services li').filter({has: page.getByText('published', {exact: true})})
   await service.getByRole('button', {name: '2 loss reports', exact: true}).tap()
   await page.getByRole('heading', {name: 'Incomplete events'}).waitFor()
@@ -169,6 +195,38 @@ async function checkServiceLossReports(page, fixture) {
   assert.equal(await catalogRank.getAttribute('aria-pressed'), 'true')
   await expectReports(0, 1)
   await noOverflow(page, 'mobile service reports')
+}
+
+async function checkMapEdges(browser, origin, problems, demo) {
+  const state = structuredClone(demo)
+  state.selected = catalog
+  const {definition} = state.pipelines.find(p => p.name === catalog)
+  const services = Array.from({length: 32}, (_, i) => ({
+    name: 'worker ' + i, required: true, children: [],
+  }))
+  const long = '<input>' + 'a'.repeat(90)
+  services[31].name = long
+  services[0].children = ['worker 1', 'worker 1', long]
+  services[1].children = ['worker 0', 'worker 1']
+  services[2].children = [long]
+  definition.services = services
+  const {page} = await openPage(browser, origin, problems, {width: 320, height: 700}, {state})
+  await page.goto(origin + '/#pipelines?pipeline=' + catalog)
+  await page.locator('#map-pipeline').click()
+  const map = page.locator('#service-map')
+  const focus = map.getByLabel('Map focus')
+  assert.equal(await focus.locator('option').count(), 32)
+  assert.equal(await map.locator('input').count(), 0)
+  assert.equal(await map.locator('.map-group').last().locator('.map-node').count(), 2)
+  await focus.selectOption('31')
+  assert.deepEqual(await map.locator('.map-node strong').allTextContents(), ['worker 0', 'worker 2', long])
+  assert(await map.evaluate(e => e.scrollWidth <= e.clientWidth))
+  await focus.selectOption('1')
+  await map.getByText('Links to itself').waitFor()
+  assert.equal(await map.locator('.focused').count(), 1)
+  await focus.selectOption('3')
+  assert.equal(await map.locator('.map-edge').count(), 0)
+  await page.context().close()
 }
 
 async function checkSizing(page) {
@@ -402,7 +460,8 @@ async function main() {
     await inspectFromSearch(mobile, 'mobile')
     await checkServiceLossReports(mobile, serviceLosses)
     await mobile.context().close()
-    console.log('Mobile report search, exact service ranking and pipeline links passed without page overflow')
+    await checkMapEdges(browser, origin, problems, demo)
+    console.log('Mobile reports, capacity, service maps, cycles, merges and configuration mismatch passed')
 
     const fixture = quietState(demo)
     const {page: quiet, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, {state: fixture})

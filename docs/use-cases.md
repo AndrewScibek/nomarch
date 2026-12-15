@@ -38,6 +38,25 @@ deadlines. A service's report count takes you back to matching UUIDs.
 | [Kubernetes rollout](http://127.0.0.1:18082/#reports?pipeline=k8s-rollout&range=1h) | `rollout-ready` with no `route-verified` points to the version probe. Compare its response with the intended build and check where the Service routed it. |
 | [Scheduled backup](http://127.0.0.1:18082/#reports?pipeline=scheduled-backup&range=1h) | A missing `restore-verified` can mean the verification job failed. If `job-complete` is also missing, first check whether the backup Job ran. |
 
+## Trace an export on the service map
+
+1. Open [SaaS exports](http://127.0.0.1:18082/#reports?pipeline=saas-export&range=1h).
+   Pick a UUID missing both `stored` and `downloadable`, then open
+   **Service map**. The rendering worker reported success. The storage
+   worker never checked in, so start with the object write.
+2. Select `stored` on the map. Its parent is `rendered`. The probe
+   and the optional notification worker are both children. A notification
+   can be **Unseen** without causing a loss.
+3. Close the map and report. Pick an export missing only `downloadable`.
+   This time the storage check-in arrived. Look up the download route,
+   returned bytes and permissions for that UUID.
+
+![An export's map shows successful acceptance and rendering, two missing required check-ins, and one unseen optional notification.](service-map.png)
+
+The [runnable export example](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#saas-export)
+shows how a download can return HTTP 200 with the wrong month's CSV.
+The probe verifies the contents before reporting success.
+
 ## Read one GitHub Actions report
 
 ```mermaid
@@ -48,8 +67,8 @@ flowchart LR
     C -.-> E["Missing at expiry"]
 ```
 
-The diagram follows one attempt through two test jobs. The rightmost
-bit is the first service. A mask ending in `011` means Rust reported
+Open **Service map** from a report to see the two jobs for that UUID.
+The rightmost bit is the first service. A mask ending in `011` means Rust reported
 success and Python did not. A mask ending in `001` means neither
 test reported success. Both events match the `python-passed` filter.
 
