@@ -81,13 +81,17 @@ func (v *snapshot) validate(o options) error {
 	seen := make(map[string]bool, len(v.Pipelines))
 	filtered := v.Pipelines[:0]
 	for _, p := range v.Pipelines {
-		if p.Name == "" || seen[p.Name] || !p.valid() {
-			return errors.New("missing, duplicate or invalid dashboard row")
+		if p.Name == "" || seen[p.Name] {
+			return errors.New("missing or duplicate pipeline name")
 		}
 		seen[p.Name] = true
-		if o.pipeline == "" || p.Name == o.pipeline {
-			filtered = append(filtered, p)
+		if o.pipeline != "" && p.Name != o.pipeline {
+			continue
 		}
+		if !p.valid() {
+			return errors.New("invalid counters in dashboard row")
+		}
+		filtered = append(filtered, p)
 	}
 	if len(filtered) == 0 {
 		return errors.New("no matching pipeline in the current snapshot")

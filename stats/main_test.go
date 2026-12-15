@@ -209,3 +209,35 @@ func TestOutputError(t *testing.T) {
 		}
 	}
 }
+
+func TestPipelineErrorsAreScoped(t *testing.T) {
+	data := response("alpha")
+	data["pipelines"].([]map[string]interface{})[1]["updated"] = ^uint64(0)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/right/api/state":
+			if r.URL.Query().Get("pipeline") == "alpha" {
+				json.NewEncoder(w).Encode(data)
+			} else {
+				http.Error(w, `{"error":"Unknown pipeline"}`, http.StatusNotFound)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	for _, tc := range []struct {
+		path, pipeline string
+		code           int
+		message        string
+	}{
+		{"/right", "alpha", 0, ""},
+		{"/right", "absent", 1, "pipeline not found"},
+		{"/wrong", "alpha", 1, "HTTP 404"},
+	} {
+		code, out, diag := invoke("-ui", server.URL+tc.path, "-range", "5m", "-pipeline", tc.pipeline)
+		if code != tc.code || !strings.Contains(diag, tc.message) || (code == 0 && !strings.Contains(out, "alpha")) || strings.Contains(out, "beta") {
+			t.Errorf("bad result for %v: %d %q %q", tc, code, out, diag)
+		}
+	}
+}

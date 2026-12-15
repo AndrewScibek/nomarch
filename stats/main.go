@@ -61,7 +61,14 @@ func fetch(address string, o options) (*snapshot, error) {
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusNotFound && o.pipeline != "" {
-		return nil, errors.New("pipeline not found, omit -pipeline to list available names")
+		// A missing route at a proxy can also produce a 404.
+		var message struct {
+			Error string `json:"error"`
+		}
+		body, readErr := io.ReadAll(io.LimitReader(response.Body, 1024))
+		if readErr == nil && json.Unmarshal(body, &message) == nil && message.Error == "Unknown pipeline" {
+			return nil, errors.New("pipeline not found, omit -pipeline to list available names")
+		}
 	}
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("dashboard returned HTTP %d", response.StatusCode)
