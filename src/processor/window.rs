@@ -2,7 +2,7 @@
 //! sequence numbers. A resize moves those small numbers, never the records.
 //! Removing the oldest page leaves every surviving sequence number valid.
 use hashbrown::{hash_table::Entry, HashTable};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use uuid::Uuid;
 
@@ -45,8 +45,33 @@ impl Window {
         (position.wrapping_sub(origin) / PAGE, position % PAGE)
     }
 
-    pub(super) fn contains_key(&self, id: &Uuid) -> bool {
-        self.find(id, self.hashes.hash_one(id)).is_some()
+    // The sole consumer can check and apply without another producer
+    // changing the window in between. Count distinct new IDs only when
+    // the raw batch length exceeds the remaining room.
+    pub(super) fn fits(&self, ids: &[Uuid], limit: usize) -> bool {
+        let available = limit.saturating_sub(self.len());
+        if ids.len() <= available {
+            return true;
+        }
+        let end = self.first.wrapping_add(self.len());
+        let mut next = end;
+        let mut new = HashSet::new();
+        for id in ids {
+            // Ordered retries are especially common once a pipeline is full.
+            if next != end {
+                let (p, i) = Self::location(self.first, next);
+                if self.pages[p][i].id == *id {
+                    next = next.wrapping_add(1);
+                    continue;
+                }
+            }
+            if let Some(position) = self.find(id, self.hashes.hash_one(id)) {
+                next = position.wrapping_add(1);
+            } else if available == 0 || (new.insert(id) && new.len() > available) {
+                return false;
+            }
+        }
+        true
     }
 
     fn find(&self, id: &Uuid, hash: u64) -> Option<usize> {
@@ -217,14 +242,19 @@ mod tests {
         for i in 0..n {
             *window.mask_or_insert(id(i)).1 = i as u32 + 1;
         }
+        let mut replay: Vec<_> = (0..n).map(id).collect();
+        assert!(window.fits(&replay, n));
+        replay[PAGE] = id(n);
+        assert!(!window.fits(&replay, n));
+        assert!(window.fits(&replay, n + 1));
         let mut next = 0;
         for count in [81, PAGE, PAGE + 779] {
             window.drain(count, |uuid, mask| {
                 assert_eq!((uuid, mask), (id(next), next as u32 + 1));
                 next += 1;
             });
-            assert!(!window.contains_key(&id(next - 1)));
-            assert!(window.contains_key(&id(next)));
+            assert!(!window.fits(&[id(next - 1)], window.len()));
+            assert!(window.fits(&[id(next)], window.len()));
             assert_eq!(window.len(), n - next);
             for i in next..n {
                 assert_eq!(*window.mask_or_insert(id(i)).1, i as u32 + 1);

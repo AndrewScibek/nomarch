@@ -4,7 +4,7 @@ mod window;
 use crate::metrics::PipelineMetrics;
 use crate::pipeline::Pipeline;
 use crossbeam_channel::{bounded, tick, Receiver, Sender};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::thread;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -70,28 +70,6 @@ impl Tracker {
             warmup_remaining: WARMUP_COMPLETIONS,
             counts: Counts::default(),
         }
-    }
-
-    // The consumer owns the table, so checking and applying a batch cannot
-    // race another producer. Only count distinct new IDs near the limit.
-    fn fits(&self, ids: &[Uuid], limit: usize) -> bool {
-        let available = limit.saturating_sub(self.seen.len());
-        // The raw length is an upper bound on new IDs. In the common case
-        // this skips both a second pass over the batch and a temporary set.
-        if ids.len() <= available {
-            return true;
-        }
-        if available == 0 {
-            // At capacity the first unknown ID is enough to reject the batch.
-            return ids.iter().all(|id| self.seen.contains_key(id));
-        }
-        let mut new = HashSet::new();
-        for id in ids {
-            if !self.seen.contains_key(id) && new.insert(id) && new.len() > available {
-                return false;
-            }
-        }
-        true
     }
 
     fn observe_batch(
@@ -243,7 +221,7 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>, metrics: PipelineMetr
         reports.flush();
         if let Some(batch) = batch {
             if let Some(limit) = pipeline.max_tracked_events {
-                let accepted = tracker.fits(&batch.events, limit.get());
+                let accepted = tracker.seen.fits(&batch.events, limit.get());
                 // Sending the reply wakes the HTTP worker. Publish a rejection
                 // first so a scrape after its 503 cannot miss this decision.
                 if !accepted {

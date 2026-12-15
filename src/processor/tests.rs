@@ -1,4 +1,6 @@
 use super::*;
+use std::collections::HashSet;
+
 fn seconds(n: u64) -> Duration {
     Duration::from_secs(n)
 }
@@ -140,9 +142,9 @@ fn capacity_returns_at_expiry() {
     let mut tracker = Tracker::new(seconds(1), 1);
     tracker.observe(seconds(0), 1, 1);
     let next = [Uuid::from_u128(2)];
-    assert!(!tracker.fits(&next, 1));
+    assert!(!tracker.seen.fits(&next, 1));
     assert!(expired(&mut tracker, seconds(1)).is_empty());
-    assert!(tracker.fits(&next, 1));
+    assert!(tracker.seen.fits(&next, 1));
 }
 
 #[test]
@@ -261,9 +263,9 @@ fn sliding_window_matches_a_reference_map_through_churn() {
             .filter(|id| !reference.contains_key(id))
             .collect();
         let exact = reference.len() + new.len();
-        assert!(tracker.fits(&ids, exact));
+        assert!(tracker.seen.fits(&ids, exact));
         if !new.is_empty() {
-            assert!(!tracker.fits(&ids, exact - 1));
+            assert!(!tracker.seen.fits(&ids, exact - 1));
         }
         let mut expected = Vec::new();
         for &id in &ids {
