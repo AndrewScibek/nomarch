@@ -71,6 +71,13 @@ impl<'a, W: Write> Reports<'a, W> {
         }
     }
 
+    pub(super) fn completion(&mut self, id: Uuid, mask: u32) {
+        // Tracking and metrics are independent of the volume of success logs.
+        if self.pipeline.log_completions {
+            self.line(id, mask);
+        }
+    }
+
     pub(super) fn line(&mut self, id: Uuid, mask: u32) {
         // Timestamp a chunk when its first line is ready. Every flush,
         // including the last one in a batch, starts a fresh clock sample.
@@ -124,6 +131,7 @@ mod tests {
             ]}"#,
         )
         .unwrap();
+        assert!(pipeline.log_completions);
         let mut reports = Reports::new(&pipeline, Vec::new());
         // 1 and 8 collide, as do 3 and 10. Exercise eviction across chunks.
         let masks = [3, 3, 1, 2, 2, 7, 8, 10];
@@ -157,5 +165,39 @@ mod tests {
             };
             assert_eq!(record, expected);
         }
+    }
+
+    #[test]
+    fn quiet_successes_still_count_and_expired_losses_still_name_the_missing_service() {
+        use super::super::Tracker;
+        use std::time::Duration;
+        let pipeline: Pipeline = serde_json::from_str(
+            r#"{
+            "name":"p","max_seconds_to_reach_end":1,"log_completions":false,
+            "services":[
+                {"name":"a","required":true,"children":["b"]},
+                {"name":"b","required":true,"children":[]}
+            ]}"#,
+        )
+        .unwrap();
+        let mut reports = Reports::new(&pipeline, Vec::new());
+        let window = Duration::from_secs(1);
+        let mut tracker = Tracker::new(window, pipeline.required_services_mask());
+        let success = Uuid::from_u128(1);
+        let loss = Uuid::from_u128(2);
+        for (ids, service) in [(vec![success, loss], 1), (vec![success, success], 2)] {
+            tracker.observe_batch(window, ids, service, |id, mask| {
+                reports.completion(id, mask)
+            });
+        }
+        tracker.expire(window * 2, |id, mask| reports.line(id, mask));
+        reports.flush();
+        assert_eq!(tracker.counts.completed, 1);
+        assert_eq!(tracker.counts.incomplete, 1);
+        assert_eq!(tracker.counts.expired, 2);
+        let output = String::from_utf8(reports.sink).unwrap();
+        assert_eq!(output.lines().count(), 1);
+        assert!(output.contains(&format!("{loss} did not complete")));
+        assert!(output.contains(r#"missing ["b"]"#));
     }
 }

@@ -92,6 +92,7 @@ fn processor_exits_cleanly_when_senders_drop() {
             name: "demo".into(),
             max_seconds_to_reach_end: 1,
             max_tracked_events: None,
+            log_completions: true,
             services: vec![],
         },
         recv,

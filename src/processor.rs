@@ -261,7 +261,7 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>, metrics: PipelineMetr
                 info!("event ids {:?} meta {:?}", batch.events, batch.meta);
             }
             tracker.observe_batch(now, batch.events, batch.service_mask, |id, seen| {
-                reports.line(id, seen)
+                reports.completion(id, seen)
             });
             // Flush even a single completion before waiting for the next request.
             reports.flush();
