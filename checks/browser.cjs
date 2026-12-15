@@ -468,6 +468,51 @@ async function checkReportInterval(browser, origin, problems, demo) {
   await page.context().close()
 }
 
+async function checkTwoLogs(browser, origin, problems, demo) {
+  const state = {...demo, comparison: {enabled: true, count: 3, partial: true}}
+  const reportFixture = serviceLossFixture(demo)
+  const mask = '0b' + '1'.padStart(32, '0')
+  reportFixture[0].match = {primary: 1, other: 1, mask, at: demo.at - 4000,
+    missing: ['<second-log>', 'queue & "mail"']}
+  reportFixture[2].match = {primary: 2, other: 2}
+  reportFixture[3] = {...reportFixture[2]}
+  const {page} = await openPage(browser, origin, problems, {width: 320, height: 840},
+    {state, reportFixture, touch: true})
+  await page.goto(origin + '/#reports')
+  const matched = page.locator('#show-matches')
+  const rows = page.locator('.report-table tbody tr')
+  await page.getByText(/second log has limited history/).waitFor()
+  assert.equal(await rows.count(), 4)
+  assert.equal(await rows.evaluateAll(list => new Set(list.map(row => row.querySelector('button').id)).size), 4)
+  await matched.tap()
+  assert.equal(await rows.count(), 3)
+  assert.equal(await page.locator('.report-table .pill').count(), 3)
+  assert.equal(await page.locator('.rank-options .muted').innerText(), '3 retained reports')
+  await noOverflow(page, 'matched UUIDs')
+  await rows.first().getByRole('button').tap()
+  const other = page.locator('.other-log')
+  assert.equal(await other.locator('.mask').innerText(), mask)
+  assert.deepEqual(await other.locator('.pill').allTextContents(), ['<second-log>', 'queue & "mail"'])
+  assert.equal(await page.locator('second-log').count(), 0)
+  await page.locator('#close').tap()
+  await rows.last().getByRole('button').tap()
+  await page.getByText(/before pairing attempts/).waitFor()
+  assert.equal(await other.locator('.mask').count(), 0)
+  await page.locator('#close').tap()
+
+  // A broken comparison must never remove the primary reports.
+  state.comparison.problem = 'Cannot read the configured report file.'
+  for (const report of reportFixture) delete report.match
+  await page.locator('#refresh').tap()
+  await page.getByText('Comparison unavailable', {exact: true}).first().waitFor()
+  assert.equal(await rows.count(), 0)
+  await page.locator('#show-primary').tap()
+  assert.equal(await rows.count(), 4)
+  await rows.first().getByRole('button').tap()
+  assert.equal(await other.count(), 0)
+  await page.context().close()
+}
+
 async function checkReordering(page, fixture) {
   const rows = page.locator('table.pipelines .row-link')
   const last = rows.last()
@@ -649,8 +694,9 @@ async function main() {
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
     await checkReportInterval(browser, origin, problems, demo)
+    await checkTwoLogs(browser, origin, problems, demo)
     await checkMapEdges(browser, origin, problems, demo)
-    console.log('Mobile reports, combinations, capacity, service maps, cycles, merges and configuration mismatch passed')
+    console.log('Mobile reports, two-log matching, combinations, capacity, service maps, cycles, merges and configuration mismatch passed')
 
     const fixture = quietState(demo)
     const {page: quiet, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, {state: fixture})

@@ -20,7 +20,12 @@ type Report struct {
 	Pipeline string   `json:"pipeline"`
 	Missing  []string `json:"missing"`
 	Mask     string   `json:"mask"`
+	source   *reportFile
 }
+
+// Closed files can still have reports in the retained window. Keep one
+// identity per open, without holding on to the file descriptor.
+type reportFile struct{ info os.FileInfo }
 
 type LogInfo struct {
 	Enabled bool   `json:"enabled"`
@@ -99,15 +104,17 @@ func parseReport(line []byte) (Report, bool) {
 // Poll a local file in bounded reads. Keep a partial final line until the
 // writer finishes it. Rotation or truncation starts a fresh cursor.
 type ReportLog struct {
-	mu      sync.RWMutex
-	info    LogInfo
-	list    []Report
-	file    *os.File
-	anchor  []byte
-	offset  int64
-	partial []byte
-	skip    bool
-	path    string
+	mu       sync.RWMutex
+	info     LogInfo
+	list     []Report
+	file     *os.File
+	source   *reportFile
+	revision uint64
+	anchor   []byte
+	offset   int64
+	partial  []byte
+	skip     bool
+	path     string
 }
 
 func (l *ReportLog) infoSnapshot() LogInfo {
@@ -141,6 +148,7 @@ func (l *ReportLog) add(reports []Report) {
 		l.info.Partial = true
 	}
 	l.list = append(l.list, reports...)
+	l.revision++
 	l.info.Count = len(l.list)
 }
 
@@ -200,6 +208,7 @@ func (l *ReportLog) poll() {
 		l.close()
 	}
 	l.file, l.offset, l.anchor, l.partial, l.skip = f, 0, nil, nil, false
+	l.source = &reportFile{stat}
 	l.readTo(stat.Size())
 }
 
@@ -290,6 +299,7 @@ func (l *ReportLog) readTo(size int64) {
 		}
 		line, _, _ := bytes.Cut(data[positions[i]:], []byte{'\n'})
 		if report, ok := parseReport(line); ok {
+			report.source = l.source
 			newReports = append(newReports, report)
 		} else {
 			limited = true

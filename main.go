@@ -23,15 +23,19 @@ import (
 var assets embed.FS
 
 type dashboard struct {
-	history *History
-	reports *ReportLog
-	config  map[string]*Definition
-	demo    bool
-	grafana *url.URL
+	history    *History
+	reports    *ReportLog
+	comparison *comparison
+	config     map[string]*Definition
+	demo       bool
+	grafana    *url.URL
 }
 
 func (d *dashboard) collect(ctx context.Context, source Source) {
 	defer d.reports.close()
+	if d.comparison != nil {
+		defer func() { d.comparison.reader.close() }()
+	}
 	interval := d.history.interval
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
@@ -43,6 +47,9 @@ func (d *dashboard) collect(ctx context.Context, source Source) {
 		if ctx.Err() == nil {
 			d.history.record(at, value, err)
 			d.reports.poll()
+			if d.comparison != nil {
+				d.comparison.poll(d.reports)
+			}
 		}
 	}
 	// Demo history already includes the current sample.
@@ -93,6 +100,10 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 	v.Demo = d.demo
 	v.Grafana = grafanaLink(d.grafana, &v)
 	v.Log = d.reports.infoSnapshot()
+	if d.comparison != nil {
+		info, _ := d.comparison.snapshot()
+		v.Comparison = &info
+	}
 	writeJSON(w, http.StatusOK, v)
 }
 
@@ -100,6 +111,11 @@ func (d *dashboard) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", d.state)
 	mux.HandleFunc("GET /api/reports", func(w http.ResponseWriter, _ *http.Request) {
+		if d.comparison != nil {
+			_, rows := d.comparison.snapshot()
+			writeJSON(w, http.StatusOK, rows)
+			return
+		}
 		writeJSON(w, http.StatusOK, d.reports.recent())
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -139,9 +155,9 @@ func loopback(host string) bool {
 }
 
 type options struct {
-	listen, address, config, reports, grafana string
-	interval                                  time.Duration
-	demo                                      bool
+	listen, address, config, reports, compareReports, grafana string
+	interval                                                  time.Duration
+	demo                                                      bool
 }
 
 func run(ctx context.Context, opts options) error {
@@ -155,13 +171,19 @@ func run(ctx context.Context, opts options) error {
 	d := &dashboard{history: &History{interval: opts.interval}, reports: &ReportLog{path: opts.reports}, demo: opts.demo}
 	var source Source
 	if opts.demo {
-		if opts.config != "" || opts.reports != "" || opts.address != "" || opts.grafana != "" {
+		if opts.config != "" || opts.reports != "" || opts.compareReports != "" || opts.address != "" || opts.grafana != "" {
 			return errors.New("use -demo on its own without a live source, config, report file or Grafana dashboard")
 		}
 		demo := newDemo(time.Now(), d.history, d.reports)
 		d.config = demo.config
 		source = demo
 	} else {
+		if opts.compareReports != "" {
+			if opts.reports == "" || opts.reports == opts.compareReports {
+				return errors.New("use -compare-reports with a different -reports file")
+			}
+			d.comparison = &comparison{reader: &ReportLog{path: opts.compareReports}, rows: []comparedReport{}}
+		}
 		if opts.address == "" {
 			opts.address = os.Getenv("NOMARCH_URL")
 		}
@@ -220,6 +242,7 @@ func main() {
 	flag.StringVar(&opts.address, "nomarch", "", "Nomarch base URL (defaults to NOMARCH_URL)")
 	flag.StringVar(&opts.config, "config", "", "optional local Nomarch config.json for service names and limits")
 	flag.StringVar(&opts.reports, "reports", "", "optional local text file containing Nomarch stdout")
+	flag.StringVar(&opts.compareReports, "compare-reports", "", "optional stdout log from a second instance to match against -reports")
 	flag.StringVar(&opts.grafana, "grafana", "", "optional Grafana dashboard URL to open in the browser")
 	flag.DurationVar(&opts.interval, "interval", 5*time.Second, "time between scrapes, from 2s through 1m")
 	flag.BoolVar(&opts.demo, "demo", false, "show generated sample traffic without connecting to Nomarch")

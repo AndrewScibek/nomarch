@@ -44,6 +44,18 @@ to inspect all affected pipelines together.
 | [Kubernetes rollout](http://127.0.0.1:18082/#reports?pipeline=k8s-rollout&range=1h) | `rollout-ready` with no `route-verified` points to the version probe. Compare its response with the intended build and check where the Service routed it. |
 | [Scheduled backup](http://127.0.0.1:18082/#reports?pipeline=scheduled-backup&range=1h) | A missing `restore-verified` can mean the verification job failed. If `job-complete` is also missing, first check whether the backup Job ran. |
 
+## When a Kubernetes Service routes a signup to two pods
+
+Suppose the identity worker logged a successful check-in but the first
+Nomarch pod still lists `owner-access` as missing. Check the second pod's
+log for the same pipeline and UUID. If that pod saw only the owner grant,
+the signup reached two separate trackers. Make sure all workers use the
+same destination for that attempt before resending anything.
+
+Try the [two-instance walkthrough](walkthrough.md#compare-two-nomarch-instances)
+outside demo mode. It runs locally without a cluster and includes a
+second signup where the owner grant really was missing.
+
 ## Check a CI/CD release
 
 Select the `release-candidate` pipeline and choose **Combinations**.

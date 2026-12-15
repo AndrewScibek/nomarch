@@ -69,6 +69,51 @@ Open **Pipelines**. Expect 2 new IDs, 4 updates, 1 completion,
 1 incomplete ID and 1 batch under **ID limit reached**. The rejected
 UUIDs have no reports because they never entered the tracker.
 
+## Compare two Nomarch instances
+
+Two signups expired without `owner-access`. The identity worker says
+it sent one of the grants. Which one should you investigate first?
+
+From `nomarch-ui`, use the same binaries as above. This
+[check](../checks/two_instances.py) starts two Nomarch processes and
+one dashboard on temporary loopback ports. It uses two-second windows,
+a temporary SQLite database for each signup example and the server's
+[routing example](https://github.com/AndrewScibek/nomarch/blob/master/docs/routing.md).
+
+```sh
+(cd ../nomarch && cargo build --release --locked)
+go build -trimpath -o nomarch-ui .
+python3 -B checks/two_instances.py --keep-open
+```
+
+1. Open the printed link. **All** shows two signups missing the same
+   service. **Overview** counts three completed and two incomplete IDs
+   on the primary instance.
+2. Choose **Both logs**. One row remains. Open the UUID starting with
+   `c5e283c4`. The last four bits of the primary mask are `1011`.
+   The second instance recorded `0100`, the bit for `owner-access`.
+   The worker did report the grant, but each process saw only part of
+   the signup. Check the addresses the workers used for this UUID.
+3. Return to **All** and open the other row. It has no second report.
+   In this example, the signup code read back Garden's membership and
+   found a viewer where it expected an owner. Check the stored role
+   before retrying a grant.
+
+![Two signups lack owner access in the primary log. One UUID has a Both logs badge.](two-logs.png)
+
+<img src="matching-uuid.png" width="470" alt="The primary log lacks owner access. The second lacks workspace creation and schema readiness. Bit 2 appears only in the second mask.">
+
+The example deliberately routes one signup across two processes.
+For a real incident, confirm the UUID refers to the same attempt,
+both instances used the same service order and the files came from
+different processes. The UI keeps the two reports separate. It never
+credits a completion to either instance.
+
+Press Ctrl+C to stop all three processes and remove the temporary
+files. Omit `--keep-open` to run the verification once. Pass
+`--nomarch PATH` if the server checkout is elsewhere. To inspect your
+own files, see [Compare loss reports](operations.md#compare-loss-reports).
+
 ## Follow the duck race by hand
 
 To see how the pieces connect, use three terminals, a POSIX shell and

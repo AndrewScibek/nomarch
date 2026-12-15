@@ -72,6 +72,11 @@ Both files are optional.
   -config /path/to/config.json -reports /path/to/nomarch.log
 ```
 
+If workers report to multiple instances, [compare two logs](docs/walkthrough.md#compare-two-nomarch-instances)
+to find signups that reached both. Use
+[`-compare-reports`](docs/operations.md#compare-loss-reports) with
+a second instance's local stdout file.
+
 The UI listens on loopback and has no login. Other users with access to
 the local listener can see the configured pipeline names, metrics and
 enabled reports. Keep the listener, report file and configuration private.

@@ -113,16 +113,30 @@ let sizing = null
 let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
 let order = 'incomplete', descending = true, batch = 25
 let chartMetric = 'throughput'
-let reportWindow = null
+let reportWindow = null, matchedOnly = false
 let mode = 'light'
 const current = () => data.pipelines.find(row => row.name === selected)
-function relevant() {
+function primaryReports() {
   const {from, to} = reportWindow || {from: data.at - data.range, to: data.at}
   return reports.filter(r => (!selected || r.pipeline === selected) && r.at > from && r.at <= to)
 }
+function relevant() {
+  const list = primaryReports()
+  return matchedOnly && page === 'reports' ? list.filter(r => r.match) : list
+}
 const selectedRows = () => data.pipelines.filter(row => !selected || row.name === selected)
 // Rows can move between scrapes. Tie focus to the item, never to its rank.
-const reportKey = r => 'loss-' + r.at + '-' + r.id + '-' + encodeURIComponent(r.pipeline)
+function identifyReports(rows) {
+  // Log copies can repeat a UUID in the same millisecond. Distinguish
+  // occurrences without changing row keys when unrelated rows arrive.
+  const seen = new Map()
+  for (const r of rows) {
+    const key = r.at + '-' + r.id + '-' + r.pipeline
+    const occurrence = seen.get(key) || 0
+    r.rowKey = 'loss-' + occurrence + '-' + r.at + '-' + r.id + '-' + encodeURIComponent(r.pipeline)
+    seen.set(key, occurrence + 1)
+  }
+}
 
 function metric(label, value, hint, name, tone, unit = '') {
   return el('article', 'card metric',
@@ -181,6 +195,10 @@ function issueState() {
   if (reportProblem || data.log.problem) return empty('Reports unavailable', reportProblem || data.log.problem, 'alert')
   if (!data.log.enabled) return empty('Individual reports are off', 'Use -reports with a Nomarch stdout file to inspect missing services.')
   if (!relevant().length) {
+    if (matchedOnly && page === 'reports') {
+      if (data.comparison?.problem) return empty('Comparison unavailable', 'Select All to see the primary reports.', 'alert')
+      return empty('No shared IDs in this selection', 'Check the time range, both log files and their retention.', 'find')
+    }
     if (reportWindow) return empty('No retained reports in this interval', 'Check nearby times in the full range. A log entry can precede its scrape or fall outside retention.', 'find')
     if (data.summary.incomplete > 0) return empty('No matching log entries', 'Metrics show incomplete IDs. Check the file, its timestamps and retention.', 'alert')
     return empty('No reports in this range', 'Try another pipeline or a longer time range.', 'check')
@@ -202,7 +220,7 @@ function lossPreview() {
   if (!data.log.enabled) return totals()
   const view = button('View all', () => navigate('reports'), 'text-link', 'arrow', 'view-reports')
   const rows = relevant().slice(0, 3).map(r =>
-    el('button', {id: reportKey(r), class: 'recent-row', onclick: () => openReport(r)},
+    el('button', {id: r.rowKey, class: 'recent-row', onclick: () => openReport(r)},
       el('span', 'loss-indicator'), el('span', 'recent-label', rowName(r.missing.join(', ')), rowName(r.pipeline, 'muted')),
       el('time', {title: date(r.at)}, time(r.at)), icon('right')))
   const body = issueState() || el('div', 'recent-body', rows)
@@ -410,6 +428,20 @@ function grafanaURL(pipeline) {
   return link.href
 }
 
+function otherLog(match) {
+  const box = el('section', 'other-log', el('h3', '', 'Same pipeline and UUID in both logs'))
+  if (match.primary !== 1 || match.other !== 1) {
+    box.append(small('Primary log · ' + match.primary + '   /   Second log · ' + match.other),
+      small('This UUID appears more than once. Check the original timestamps before pairing attempts.'))
+    return box
+  }
+  box.append(small('Missing in the second log · ' + dateOf.format(match.at)),
+    el('div', 'chips', match.missing.map(name => pill(name, 'orange'))),
+    el('code', 'mask', match.mask),
+    small('Check whether the workers sent this attempt to different instances. Confirm the service order and timestamps on both.'))
+  return box
+}
+
 function openReport(r) {
   const copy = button('Copy UUID', async () => {
     try {
@@ -430,14 +462,15 @@ function openReport(r) {
   const body = [
     el('div', 'detail-name', rowName(r.pipeline), small(date(r.at))),
     el('div', 'id-line', el('code', {id: 'eventID'}, r.id), copy),
-    el('h3', '', 'Missing required services'), chips,
+    el('h3', '', r.match ? 'Missing in the primary log' : 'Missing required services'), chips,
     el('h3', '', 'Observed mask'), el('code', 'mask', r.mask),
+    ...(r.match ? [otherLog(r.match)] : []),
   ]
   if (def) {
     const mismatch = def.services.filter((s, i) => s.required && r.mask.at(-i-1) !== '1').map(s => s.name)
     if (mismatch.length === r.missing.length && mismatch.every(name => r.missing.includes(name)) &&
         !r.mask.slice(2, -def.services.length).includes('1')) {
-      body.push(el('div', 'map-action', small('Services at expiry'), mapButton(def, r)),
+      body.push(el('div', 'map-action', small(r.match ? 'Primary log at expiry' : 'Services at expiry'), mapButton(def, r)),
         serviceList(def, r), el('p', 'subhead', 'Bit names use the loaded config. Confirm the service order matched when this event expired.'))
     } else {
       body.push(notice('The loaded configuration differs from this report. Use the missing names in the original report.', 'warn'))
@@ -567,9 +600,9 @@ function reportTable() {
   const rows = list.slice(0, batch).map(r =>
     el('tr', '',
       el('td', '', el('time', {title: date(r.at)}, time(r.at))),
-      el('td', '', rowName(groupName(r.pipeline))),
+      el('td', '', rowName(groupName(r.pipeline)), r.match && pill('Both logs', 'indigo')),
       el('td', '', rowName(r.missing.map(groupName).join(', '), 'loss')),
-      el('td', '', el('button', {id: reportKey(r), class: 'row-link', onclick: () => openReport(r)},
+      el('td', '', el('button', {id: r.rowKey, class: 'row-link', onclick: () => openReport(r)},
         el('code', '', r.id), icon('right')))))
   const head = ['Reported', 'Pipeline', 'Missing services', 'Event UUID'].map(v => el('th', {scope: 'col'}, v))
   const showMore = button('Show 25 more', () => { batch += 25; updateReportList() }, 'secondary', null, 'show-more')
@@ -596,6 +629,31 @@ function intervalFilter() {
     button('Show full ' + range, () => navigate('reports'), 'text-link', 'arrow', 'clear-time'))
 }
 
+function logComparison() {
+  const info = data.comparison
+  if (!info || !data.log.enabled) return null
+  const primary = primaryReports()
+  const matches = primary.filter(r => r.match).length
+  const option = (active, label) => el('button', {id: active ? 'show-matches' : 'show-primary',
+    'aria-pressed': matchedOnly === active, onclick: () => {
+      if (matchedOnly === active) return
+      matchedOnly = active
+      serviceFilter = null
+      rankCount = 4
+      batch = 25
+      render()
+    }}, label)
+  const issue = reportProblem || data.log.problem || info.problem
+  const status = issue ? 'Comparison unavailable' : 'Compare loss reports'
+  const hint = issue ? info.problem || 'Check the primary report reader.' :
+    'Match on pipeline and UUID. The table uses times and counts from the primary log.' +
+      (info.partial ? ' The second log has limited history.' : '')
+  const controls = el('div', {class: 'segments', role: 'group', 'aria-label': 'Compare logs'},
+    option(false, 'All · ' + primary.length), option(true, issue ? 'Both logs' : 'Both logs · ' + matches))
+  return el('section', {class: 'card log-comparison', 'aria-label': 'Second log'},
+    el('div', 'compare-info', el('strong', '', status), small(hint)), controls)
+}
+
 function lossReports() {
   const search = el('input', {type: 'search', id: 'query', placeholder: 'Find a UUID, pipeline or service', 'aria-label': 'Find a UUID, pipeline or service', autocomplete: 'off'})
   search.value = query
@@ -609,15 +667,21 @@ function lossReports() {
   let note = 'Aggregate counts are available on Overview. Individual event IDs require a local report file.'
   if (data.log.enabled) {
     note = (groupBySet ? 'Each report belongs to one combination. ' : 'One report can name several missing services. ') +
-      'Counts use all retained reports in this range before search. Select a UUID to inspect its service mask.'
+      'Counts use the current selection before search. Select a UUID to inspect its service mask.'
   }
-  return [intervalFilter(), missingServices(), card('Incomplete events', [filter, result], header, 'report-panel'), el('p', 'muted', note)].filter(Boolean)
+  return [intervalFilter(), logComparison(), missingServices(), card('Incomplete events', [filter, result], header, 'report-panel'), el('p', 'muted', note)].filter(Boolean)
 }
 
 function connection() {
   const live = data.demo ? 'Generated sample data' : 'Nomarch HTTP API'
   const health = fault || data.problem ? 'Offline' : data.at ? 'Connected' : 'Starting'
   const fileStatus = data.log.enabled ? (data.log.problem || 'Enabled') : 'Disabled'
+  const logRows = [['Report reader', fileStatus], ['Reports retained', data.log.count + ' / 500'], ['History limited', data.log.partial ? 'Yes' : 'No']]
+  if (data.comparison) {
+    logRows.push(['Second log', data.comparison.problem || 'Enabled'],
+      ['Second log retained', data.comparison.count + ' / 500'],
+      ['Second log limited', data.comparison.partial ? 'Yes' : 'No'])
+  }
   return [
     el('div', 'pair',
       card('Collector', list([
@@ -633,7 +697,7 @@ function connection() {
       ]), icon('server'))),
     el('div', 'pair',
       data.at ? totals() : null,
-      card('Individual reports', list([['Report reader', fileStatus], ['Reports retained', data.log.count + ' / 500'], ['History limited', data.log.partial ? 'Yes' : 'No']]))),
+      card('Individual reports', list(logRows))),
       card('About these numbers', el('div', 'copy',
         el('p', '', 'Rates use the valid intervals in the selected range. A counter reset or missed scrape leaves a gap. Tracked IDs and queue depth use the latest sample. Startup totals include activity before the dashboard connected.'),
         el('p', '', 'Batch p95 estimates processor time from histogram buckets. It excludes queue wait and expiry. CPU and memory refer to the entire Nomarch process.'))),
@@ -752,12 +816,14 @@ async function load() {
         const response = await fetch('/api/reports', settings)
         if (!response.ok) throw new Error('Reports unavailable')
         rows = await response.json()
+        identifyReports(rows)
       } catch {
         issue = 'Could not read individual loss reports.'
       }
     }
     if (request !== pending) return
     data = next
+    if (!data.comparison) matchedOnly = false
     reports = rows
     reportProblem = issue
     fault = ''
@@ -825,7 +891,10 @@ function route() {
     serviceFilter = null
     rankCount = 4
   }
-  if (next !== 'reports') groupBySet = false
+  if (next !== 'reports') {
+    groupBySet = false
+    matchedOnly = false
+  }
   if (next !== 'pipelines' || pipeline !== selected) sizing = null
   const nextRange = ['5m', '15m', '1h'].includes(options.get('range')) ? options.get('range') : '15m'
   if (next !== page || selected !== pipeline || nextRange !== range || intervalChanged) {

@@ -95,6 +95,7 @@ type View struct {
 	Points     []Point  `json:"points"`
 	Gaps       int      `json:"gaps"`
 	Log        LogInfo  `json:"log"`
+	Comparison *LogInfo `json:"comparison,omitempty"`
 }
 
 func (a Counters) since(b Counters) (Counters, bool) {

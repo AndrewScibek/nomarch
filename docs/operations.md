@@ -13,6 +13,7 @@ flowchart LR
   F[Optional config.json] -->|Service order and limits| V[Read-only dashboard]
   H --> V
   R --> V
+  L2[Optional second stdout file] -->|Same pipeline and UUID| R
   V -->|Loopback HTTP| B[Browser tabs]
 ```
 
@@ -34,6 +35,7 @@ measurements behind the five-minute, fifteen-minute and one-hour views.
 | `-interval` | `5s` | Time between collection attempts, from `2s` to `1m`. Each attempt has at most five seconds or one interval, whichever is shorter. |
 | `-config` | Off | Read the matching server configuration at startup for pipeline limits, service order and dependencies. Restart the UI after changing the file. |
 | `-reports` | Off | Follow a regular local file containing Nomarch's plain stdout. Only recognized loss reports are served. |
+| `-compare-reports` | Off | Compare the primary `-reports` file with a second local Nomarch stdout file. Use a separate file per instance. |
 | `-grafana` | Off | Offer a browser link to a specific Grafana dashboard for this Nomarch instance. Only available in live mode. |
 | `-demo` | Off | Generate one hour of sample data and continue updating it. This mode ignores `NOMARCH_URL` and rejects live source or file flags. |
 
@@ -244,6 +246,45 @@ If the reported names or set bits contradict the configuration, the UI
 hides the map for that event. Even a matching mask can hide an old
 service order. Check which config the server used at expiry.
 
+### Compare loss reports
+
+When workers use a load balancer, one Nomarch process can miss a
+check-in that another process received. Collect plain stdout from
+each instance in a separate local file. Connect the UI to the one
+whose counters you want to investigate.
+
+```sh
+./nomarch-ui -nomarch http://127.0.0.1:8080 \
+  -config /path/to/primary/config.json \
+  -reports /path/to/primary/nomarch.log \
+  -compare-reports /path/to/second/nomarch.log
+```
+
+In **Loss reports**, select **Both logs** to show primary rows whose
+exact pipeline name and UUID also appear in the second file. The two
+buttons count primary rows in the selected range and pipeline before
+service filters and search. A pinned interval also uses primary times.
+The lookup checks the second reader's entire retained list, since
+each tracker starts its own deadline.
+
+| What you see | What to check |
+| --- | --- |
+| One report on each side | Open the UUID. Compare both timestamps, masks and missing lists. If the missing bit is present on the other instance, check how the workers chose their destinations. |
+| Repeated UUID | Only the counts are shown for the match. Use the original logs to separate attempts. The UI can't reliably pair them. |
+| No match | Check both readers on **Connection**, then check the client and worker logs. A completed attempt on the second instance has no loss report. |
+| Comparison unavailable | Return to **All** for primary reports. Check file permissions and confirm that both paths resolve to distinct regular files. |
+
+Each reader has its own [retention limits](#report-retention). If a
+rotated file moves between the two readers, the UI excludes repeated
+keys from that same file and indicates limited history. It cannot
+distinguish copied lines in separate files from independent observations.
+
+The service map, counters, search terms and Grafana link refer to
+the primary instance. The UI does not scrape the second server or
+combine masks into a completion. Try the
+[two-instance example](walkthrough.md#compare-two-nomarch-instances)
+to see the difference between a split signup and a missing role.
+
 ### Report retention
 
 The reader inspects up to 2 MiB of new data from a file at each poll.
@@ -317,6 +358,12 @@ is the process start time in Unix seconds. Durations in `seconds` and
 appears in `problem` while `at` remains the last good observation and
 `attempt` advances. The optional `grafana` link appears only after a
 successful live sample when `-grafana` is configured.
+
+With `-compare-reports`, `/api/state` includes the second reader's
+`comparison` status. A primary row in `/api/reports` can have a `match`
+with `primary` and `other` occurrence counts. Only a one-to-one match
+includes the second report's `at`, `mask` and `missing`. The response
+omits both file paths and UUIDs found only in the second log.
 
 If the dashboard stays empty, check `GET /` for `service_id` set to
 `nomarch` and `status` set to `pass`, then verify `GET /metrics` exposes
