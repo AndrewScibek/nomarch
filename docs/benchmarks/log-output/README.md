@@ -92,9 +92,9 @@ works out to just 3,400 bytes for the 500,000 observations in the
 ordered case, compared with 17,408 bytes for 512 observations sent
 one at a time. In every case the middle half of whole-process CPU
 changes for `losses` to `omit` included zero. Senders with larger
-metadata should measure their own payloads. The one-ID case did show
-a 3.85% median rise in accepted check-ins per second in ten of twelve
-pairs. No other batch size showed that clear a direction.
+metadata should measure their own payloads. In the one-ID case,
+acceptance rose in ten of twelve pairs. The median change was
++3.85%. No other batch size showed that clear a direction.
 
 ## What ran
 
