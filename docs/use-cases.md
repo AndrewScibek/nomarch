@@ -19,6 +19,8 @@ free loopback port with `-listen 127.0.0.1:0` and open the address
 printed at startup. Use the pipeline menu to follow the same steps.
 The demo generates an hour of visible history and keeps it moving.
 It makes no requests to your applications, cluster or CI provider.
+To follow real HTTP check-ins from a fresh Nomarch process into this UI,
+try the [live examples](walkthrough.md#run-the-application-examples).
 
 ## Pick a symptom
 
@@ -56,6 +58,11 @@ deadlines. A service's report count takes you back to matching UUIDs.
 The [runnable export example](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#saas-export)
 shows how a download can return HTTP 200 with the wrong month's CSV.
 The probe verifies the contents before reporting success.
+
+For a similar check after a Kubernetes Job, try the
+[backup example](https://github.com/AndrewScibek/nomarch/blob/master/docs/use-cases.md#scheduled-backup).
+Both databases pass their integrity checks. One backup leaves behind the
+attachment that the app needs to open the note.
 
 ## Read one GitHub Actions report
 

@@ -27,6 +27,10 @@ Try the [eight demo investigations](docs/use-cases.md) to follow a
 missed export, a delayed webhook, an incomplete CI run or a Kubernetes
 rollout from the pipeline list to a specific event.
 
+Have both repositories checked out? [Run those examples against a real
+server](docs/walkthrough.md#run-the-application-examples) in one terminal.
+The check starts a temporary Nomarch instance and a matching dashboard.
+
 - **Overview** plots check-ins and completed IDs per second. Hover over the
   chart or focus it and press the arrow keys. Use Home and End to jump.
   Without a report file, the panel beside the chart shows totals since
@@ -87,6 +91,8 @@ go vet ./...
 ```
 
 The tests use generated samples, temporary files and local test servers.
+With both binaries built, `python3 -B checks/live.py` runs all eight
+examples and exits after verifying the dashboard's counters and reports.
 Rebuild after editing `web/`. Follow the
 [manual checks](docs/walkthrough.md#check-the-dashboard) or run the
 optional [browser checks](checks/browser.cjs) with Node.js, Playwright

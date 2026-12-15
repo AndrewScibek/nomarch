@@ -1,18 +1,60 @@
-# Find the missing finish
+# Trace live check-ins from Nomarch to the dashboard
 
 [Dashboard](../README.md) · [Operator guide](operations.md)
 
-This walkthrough sends six check-ins to a local Nomarch process and
-checks how one missing service appears in the UI. The three checkpoints
+Use [Nomarch](https://github.com/AndrewScibek/nomarch) and this repository
+as sibling directories named `nomarch` and `nomarch-ui`. Start at the root
+of `nomarch-ui` with a stable Rust toolchain and Go 1.23 or later.
+
+## Run the application examples
+
+In a single terminal, build both binaries and run the
+[live check](../checks/live.py). It uses Python 3.9+ with `sqlite3` and
+the examples in your local Nomarch checkout.
+
+```sh
+(cd ../nomarch && cargo build --release --locked)
+go build -trimpath -o nomarch-ui .
+python3 -B checks/live.py --keep-open github-checks k8s-rollout scheduled-backup
+```
+
+The check starts a fresh server and dashboard on two free loopback
+ports. It copies the selected configuration, shortens the windows to
+two seconds, and waits for a baseline sample and startup suppression.
+The example workers send real HTTP requests using synthetic data. They
+never contact GitHub, a cluster or an existing Nomarch instance.
+
+Open the URL printed after verification. Each row in the terminal gives
+you a UUID to paste into the search box on **Loss reports**.
+
+| Pipeline | What you should see on the service map |
+| --- | --- |
+| `github-checks` | The run started and Rust passed. `python-passed` is missing. |
+| `k8s-rollout` | The rollout became ready. The probe never reported `route-verified`. |
+| `scheduled-backup` | The Job finished. The restore lacked an attachment and never reported `restore-verified`. |
+
+For these three examples, **Overview** shows 18 observations,
+3 completions and 3 incomplete events. Open **Pipelines** and find
+**Event counts** to see 6 new IDs and 12 updates. The retries brought each
+checkpoint's count to two without filling the other UUID's gap.
+The run sends traffic once. If you leave the dashboard open for longer
+than the selected time range, switch to a longer range to see it again.
+
+Press Ctrl+C to stop both processes and remove the temporary files.
+Omit `--keep-open` for an automated check. With no pipeline names,
+`python3 -B checks/live.py` verifies all eight examples. It compares the
+dashboard's service order, windows, limits, per-pipeline counters, UUIDs,
+masks and missing names with the server examples. Use `--nomarch PATH`
+if the server checkout is elsewhere.
+
+## Follow the duck race by hand
+
+To see how the pieces connect, use three terminals, a POSIX shell and
+curl. Start each terminal at the root of `nomarch-ui`. Three checkpoints
 each report two observations, but the finish sensor reports the same
 UUID twice.
 
-Use the [Nomarch repository](https://github.com/AndrewScibek/nomarch)
-and this repository as sibling directories named `nomarch` and
-`nomarch-ui`. Start each terminal at the root of `nomarch-ui`. You need
-a stable Rust toolchain, Go 1.23+, a POSIX shell and curl.
-
-## 1. Start Nomarch
+### 1. Start Nomarch
 
 Build the server and give it a new, private directory for this run.
 The command prints the temporary path. Keep this terminal open.
@@ -27,7 +69,7 @@ cd "$run"
 NOMARCH_BIND=127.0.0.1:18080 "$server" >nomarch.log
 ```
 
-## 2. Start the dashboard
+### 2. Start the dashboard
 
 In another terminal, set `run` to the path printed above. The UI will
 sample every two seconds. Wait until **Connection** shows a valid sample
@@ -43,7 +85,7 @@ go build -trimpath -o nomarch-ui .
 Open [the five-minute view](http://127.0.0.1:18082/#overview?range=5m).
 This is live mode. A new chart has only a few seconds of data.
 
-## 3. Run the race
+### 3. Run the race
 
 In the third terminal, run the server repository's example.
 

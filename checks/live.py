@@ -1,0 +1,183 @@
+"""Check the live dashboard with the server's examples on two disposable ports."""
+
+import argparse
+from contextlib import contextmanager
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+from urllib.parse import urlencode
+
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL = "127.0.0.1:0"
+WINDOW = 2
+
+
+@contextmanager
+def listener(command, log):
+    # Each process binds a free loopback port. Only direct children started
+    # here are signalled, including when a test or the other process fails.
+    with log.open("wb") as output:
+        child = subprocess.Popen(command, cwd=log.parent, start_new_session=True,
+                                 env=dict(os.environ, NOMARCH_BIND=LOCAL),
+                                 stdout=output, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and child.poll() is None:
+                match = re.search(r"listening on (?:http://)?(127\.0\.0\.1:\d+)", log.read_text())
+                if match:
+                    yield child, match[1]
+                    return
+                time.sleep(0.05)
+            raise RuntimeError(f"{command[0]} did not start\n{log.read_text()[:1000]}")
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+                    raise
+
+
+def get(address, path):
+    # No proxy or redirects. The address comes from the UI we just started.
+    conn = HTTPConnection(address, timeout=3)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        if response.status != 200:
+            raise RuntimeError(f"{path} returned HTTP {response.status}")
+        return json.loads(response.read())
+    finally:
+        conn.close()
+
+
+def sample(address, expired):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        state = get(address, "/api/state")
+        if state["at"] and not state.get("problem") and state["lifetime"]["expired"] >= expired:
+            # Metrics and the report file are sampled separately.
+            if state["log"]["count"] >= expired // 2:
+                return state
+        time.sleep(0.15)
+    raise RuntimeError(f"Timed out waiting for {expired} expiries, saw {state['lifetime']} and {state['log']}")
+
+
+def check(state, pipelines, reports, expected):
+    log = state["log"]
+    if state["demo"] or state["gaps"] or not log["enabled"] or log.get("problem") or log["partial"]:
+        raise RuntimeError("Expected uninterrupted live samples and a complete report file")
+    rows = {row["name"]: row for row in state["pipelines"]}
+    if set(rows) != {p["name"] for p in pipelines}:
+        raise RuntimeError(f"Wrong pipelines: {sorted(rows)}")
+    for pipeline in pipelines:
+        row = rows[pipeline["name"]]
+        counts = dict(added=2, updated=2 * len(pipeline["services"]) - 2, expired=2,
+                      completed=1, incomplete=1, tracked=0, queued=0, suppressed=0,
+                      limitRejected=0, queueFull=0, unavailable=0)
+        definition = row.get("definition", {})
+        if definition.get("services") != pipeline["services"]:
+            raise RuntimeError(f"Service order or flags differ for {row['name']}")
+        for key in ("max_seconds_to_reach_end", "max_tracked_events"):
+            if definition.get(key) != pipeline.get(key):
+                raise RuntimeError(f"{key} differs for {row['name']}")
+        for name, count in counts.items():
+            if row[name] != count:
+                raise RuntimeError(f"{row['name']} expected {name}={count}, saw {row[name]}")
+    actual = []
+    for report in reports:
+        if not state["at"] - state["range"] < report["at"] <= state["at"]:
+            raise RuntimeError("Report outside the displayed time range")
+        actual.append(f'event id {report["id"]} did not complete pipeline "{report["pipeline"]}" : '
+                      f'{report["mask"]} missing {json.dumps(report["missing"])}')
+    if sorted(actual) != sorted(expected):
+        raise RuntimeError(f"Expected {expected}\nReceived {actual}")
+
+
+def run(directory, args, config, exercise):
+    path = directory / "config.json"
+    path.write_text(json.dumps(config))
+    log = directory / "nomarch.log"
+    with listener([args.server], log) as (server, target):
+        started = time.monotonic()
+        dashboard = [args.ui, "-listen", LOCAL, "-nomarch", "http://" + target,
+                     "-interval", "2s", "-config", path, "-reports", log]
+        with listener(dashboard, directory / "ui.log") as (ui, address):
+            sample(address, 0)  # Establish the baseline before any check-ins.
+            time.sleep(max(0, started + WINDOW + 0.1 - time.monotonic()))
+            expected = []
+            for pipeline in config["pipelines"]:
+                if server.poll() is not None:
+                    raise RuntimeError("Nomarch stopped before all checks were sent")
+                _, loss = exercise("http://" + target, pipeline)
+                expected.append(loss)
+            state = sample(address, 2 * len(expected))
+            reports = get(address, "/api/reports")
+            check(state, config["pipelines"], reports, expected)
+            for report in sorted(reports, key=lambda r: r["pipeline"]):
+                print(report["pipeline"], report["id"], "missing", ", ".join(report["missing"]))
+            count = len(reports)
+            plural = "" if count == 1 else "s"
+            print(f"Verified {count} completion{plural} and {count} loss report{plural} in live mode.")
+            if args.keep_open:
+                params = "?" + urlencode({"pipeline": reports[0]["pipeline"]}) if count == 1 else ""
+                print(f"Open http://{address}/#reports{params}")
+                print("Press Ctrl+C to stop both processes and remove the example files.", flush=True)
+                try:
+                    while server.poll() is None and ui.poll() is None:
+                        time.sleep(0.5)
+                except KeyboardInterrupt:
+                    return
+                raise RuntimeError("An example process exited early")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--nomarch", type=Path, default=ROOT.parent / "nomarch",
+                        help="path to the local Nomarch source checkout")
+    parser.add_argument("--keep-open", action="store_true", help="leave the verified dashboard open until Ctrl+C")
+    parser.add_argument("pipelines", nargs="*", help="example names, defaults to all eight")
+    args = parser.parse_args()
+    source = args.nomarch.resolve()
+    examples = source / "examples/use-cases"
+    args.server, args.ui = source / "target/release/nomarch", ROOT / "nomarch-ui"
+    for path in (args.server, args.ui, examples / "simulate.py", examples / "config.json"):
+        if not path.is_file():
+            parser.error(f"missing {path}, follow the build steps in docs/walkthrough.md")
+    config = json.loads((examples / "config.json").read_text())
+    names = {p["name"] for p in config["pipelines"]}
+    unknown = set(args.pipelines) - names
+    if unknown:
+        parser.error("unknown example(s) " + ", ".join(sorted(unknown)))
+    if args.pipelines:
+        config["pipelines"] = [p for p in config["pipelines"] if p["name"] in args.pipelines]
+    for pipeline in config["pipelines"]:
+        pipeline["max_seconds_to_reach_end"] = WINDOW
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(examples))
+    from simulate import exercise
+
+    try:
+        with TemporaryDirectory() as work:
+            run(Path(work), args, config, exercise)
+    except KeyboardInterrupt:
+        parser.exit(130, "Stopped before verification finished.\n")
+
+
+def terminate(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate)
+    main()
