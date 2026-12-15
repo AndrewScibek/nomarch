@@ -80,11 +80,14 @@ only metadata kept all the searchable success reports. Turning off
 both settings still kept every loss report. The CPU cost fell, while
 the HTTP acceptance rate varied across runs.
 
-When metadata logging is off, the HTTP worker validates the tags, then
-drops them before the batch enters the queue. A malformed `meta` still
-gets a `400` response, and tags still count against the 512 KiB body
-limit. If workers can omit unused tags, that also saves the network
-bytes and parsing work.
+A malformed `meta` still gets a `400` response and tags count against
+the 512 KiB body limit. With metadata logging off, the HTTP worker
+keeps tags out of the queue. If **all pipelines** discard them, it
+also validates the strings without building a map. In a
+[controlled HTTP test](benchmarks/tag-validation/README.md#does-it-also-save-cpu-over-http)
+this saved 57–58% of server CPU per request for a 1,200-key map.
+Two short values showed little change. If workers can omit unused
+tags, that also saves network bytes and parsing work.
 
 Stdout is best effort. A blocked writer can delay the processor and
 fill its [queue](operations.md#size-a-pipeline). A gauge shows what the

@@ -10,6 +10,7 @@ Choose the measurement that matches the decision you need to make.
 | Does JSON layout matter? | [Compact, spaced and indented requests](request-layouts/README.md) with metadata before or after the IDs |
 | Which log lines can I turn off? | [Four logging policies](log-output/README.md) on the same binary, including their effect on bytes sent to stdout |
 | Where does the cost of logging a tagged batch come from? | [Formatting UUIDs in isolation and over HTTP](metadata/README.md), including a second run with shuffled requests |
+| Do unused tags still cost CPU? | [String validation over HTTP and under Valgrind](tag-validation/README.md) with logging disabled, mixed and enabled |
 | What if a different worker misses each job? | [Report writer costs](reporting/README.md) and a [follow-up](reporting/follow-up/README.md) that separates tracking from expiry |
 | Why is the server still using memory after a burst? | [Live IDs, capacity and resident memory](../capacity.md) and the [glibc experiment](glibc/README.md) |
 | How much work does the dashboard do when nothing changes? | [Polling a quiet or busy server](../../ui/docs/collector.md) and [drawing the results in a browser](../../ui/docs/performance.md) |
