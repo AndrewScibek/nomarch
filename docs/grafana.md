@@ -153,7 +153,8 @@ The [UI capacity table](https://github.com/AndrewScibek/nomarch-ui/blob/master/d
 answers a different time question. Its **ID refusals** column counts
 batches refused during valid intervals in the selected range. Grafana
 can still show the earlier refusal after the UI's range has moved past
-it. Check that both dashboards follow the same server before comparing.
+it. [Compare both readings on one sample](investigation.md#why-can-one-dashboard-show-a-refusal-and-another-show-zero)
+before deciding that one of the collectors missed an event.
 
 To see a slot reopen, rerun the exercise without `--monitor-seconds 60`.
 It uses a short window on a temporary port and verifies that the same

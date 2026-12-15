@@ -77,6 +77,33 @@ numbers. Prometheus estimates rates across its scrape intervals.
 Nomarch UI uses counter changes between valid adjacent samples.
 A few requests can therefore fall into different intervals.
 
+### Why can one dashboard show a refusal and another show zero?
+
+Check the job, instance and pipeline first. Then match the **time
+basis**. Grafana's [pipeline snapshot](grafana.md#why-can-an-empty-queue-reject-a-rollout)
+reads the latest counter. The UI chart counts changes observed in
+its current range. In **Pipelines → Event counts**, choose
+[**Compare totals**](https://github.com/AndrewScibek/nomarch-ui/blob/master/docs/operations.md#compare-totals)
+to see both on the same sample.
+
+We started the UI after three pipelines each completed four IDs. A
+fifth rollout had already hit its ID limit. The next two tenant signups
+finished after the UI connected. For all pipelines together, the UI
+had two seconds of observations in its five-minute range.
+
+| What we checked | Observed in range | Since server start |
+| --- | ---: | ---: |
+| Check-ins | 8 | 49 |
+| Completed IDs | 2 | 14 |
+| Processed batches | 4 | 15 |
+| Batches refused at the ID limit | 0 | 1 |
+
+Filtering to `k8s-rollout` showed zero recent check-ins and thirteen
+since start. Four IDs reached all three services and one service
+retried a known ID. The refused batch added no check-ins. To time the
+refusal, use Prometheus samples that cover that earlier period or
+the sender's HTTP log. The startup counter alone cannot timestamp it.
+
 ## A gap in the chart
 
 Suppose the ticket team sees no check-ins on part of the chart even
