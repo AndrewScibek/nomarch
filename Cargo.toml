@@ -14,6 +14,7 @@ log = "0.4.8"
 env_logger = { version = "0.11", default-features = false, features = ["humantime"] }
 jiff = { version = "1", default-features = false, features = ["std"] }
 crossbeam-channel = "0.5"
+hashbrown = { version = "0.17", default-features = false }
 uuid = { version = "1", features = ["serde"] }
 tokio = { version = "1", features = ["sync"] }
 prometheus = { version = "0.14", default-features = false }

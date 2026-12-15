@@ -110,14 +110,12 @@ fn burst_capacity_is_released_even_with_survivors() {
     assert!(expired(&mut tracker, seconds(5)).is_empty());
     tracker.trim();
     assert_eq!(tracker.seen.len(), 1);
-    assert_eq!(tracker.ids.len(), 1);
     assert_eq!(tracker.expiry.len(), 1);
     assert!(tracker.seen.capacity() < 4096);
-    assert!(tracker.ids.capacity() < 4096);
     assert!(tracker.expiry.capacity() < 1024);
     assert_eq!(tracker.observe(seconds(6), 20_000, 2), Some(3));
     assert!(expired(&mut tracker, seconds(9)).is_empty());
-    assert!(tracker.seen.is_empty() && tracker.ids.is_empty() && tracker.expiry.is_empty());
+    assert!(tracker.seen.is_empty() && tracker.expiry.is_empty());
 }
 
 #[test]
@@ -131,7 +129,7 @@ fn mixed_batches_only_schedule_new_ids() {
         completed.push(id)
     });
     assert_eq!(completed, vec![a]);
-    assert_eq!(tracker.ids.len(), 2);
+    assert_eq!(tracker.seen.len(), 2);
     assert!(expired(&mut tracker, seconds(2)).is_empty());
     assert_eq!(expired(&mut tracker, seconds(3)), vec![(2, 2)]);
 }
@@ -163,7 +161,7 @@ fn compact_expiry_preserves_nanoseconds_and_large_internal_batches() {
     assert_eq!(losses.len(), n);
     assert!(losses.into_iter().eq((0..n).map(|i| (i as u128, 1))));
     assert_eq!(tracker.counts.expired, n);
-    assert!(tracker.ids.is_empty() && tracker.seen.is_empty());
+    assert!(tracker.seen.is_empty());
 }
 
 #[test]
@@ -194,7 +192,7 @@ fn fully_completed_expiry_respects_younger_ids_and_allows_reuse() {
     assert_eq!(tracker.counts.expired, 1);
     assert!(expired(&mut tracker, seconds(4)).is_empty());
     assert_eq!(tracker.counts.expired, 3);
-    assert!(tracker.ids.is_empty() && tracker.seen.is_empty() && tracker.expiry.is_empty());
+    assert!(tracker.seen.is_empty() && tracker.expiry.is_empty());
     assert_eq!(tracker.observe(seconds(4), 0, 1), None);
     assert_eq!(tracker.pending, 1);
     assert_eq!(expired(&mut tracker, seconds(6)), [(0, 1)]);

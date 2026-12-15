@@ -1,4 +1,5 @@
 mod reports;
+mod window;
 
 use crate::metrics::PipelineMetrics;
 use crate::pipeline::Pipeline;
@@ -7,6 +8,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::thread;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
+use window::Window;
 
 // Crossbeam reserves slots for EventBatch values up front, even when idle.
 // Each occupied slot also owns heap buffers for UUIDs and metadata. Limiting
@@ -41,20 +43,16 @@ struct Counts {
     suppressed: usize,
 }
 
-/// Each live UUID appears once in the lookup table and once in arrival order.
-/// This second copy buys ordered expiry without a scan of the lookup table.
-/// At batch boundaries, the sum of expiry counts equals ids.len() and seen.len().
-///
-/// For example, [A, B, A] followed by [B, C] stores [A, B, C] with counts
-/// [2, 1]. Only the first two IDs expire when the first group's window closes.
+/// Expiry groups count newly inserted IDs, never retries. For example,
+/// [A, B, A] followed by [B, C] stores [A, B, C] with counts [2, 1].
+/// At batch boundaries, the counts sum to the number of live records.
 struct Tracker {
     window: Duration,
     required: u32,
-    seen: HashMap<Uuid, u32>,
+    seen: Window,
     // The single consumer assigns monotonic times. Every ID has exactly one
     // entry and updates never extend its deadline, so only the front can be due.
     expiry: VecDeque<Expiry>,
-    ids: VecDeque<Uuid>,
     // IDs still waiting for required services, including warmup IDs.
     pending: usize,
     warmup_remaining: usize,
@@ -66,9 +64,8 @@ impl Tracker {
         Self {
             window,
             required,
-            seen: HashMap::new(),
+            seen: Window::default(),
             expiry: VecDeque::new(),
-            ids: VecDeque::new(),
             pending: 0,
             warmup_remaining: WARMUP_COMPLETIONS,
             counts: Counts::default(),
@@ -97,8 +94,6 @@ impl Tracker {
         true
     }
 
-    // Pack new IDs into one deque. Holding entire request vectors here
-    // would pin separate allocations from every HTTP worker for the full window.
     fn observe_batch(
         &mut self,
         now: Duration,
@@ -107,16 +102,14 @@ impl Tracker {
         mut report_complete: impl FnMut(Uuid, u32),
     ) {
         let warming_up = now < self.window && self.warmup_remaining > 0;
-        let before = self.ids.len();
+        let before = self.seen.len();
         let observations = ids.len();
         let mut completed = 0;
         for id in ids {
             // Each validated service sets one nonzero bit. Zero therefore
             // marks a fresh entry without a separate contains_key lookup.
-            let seen = self.seen.entry(id).or_default();
-            if *seen == 0 {
-                self.ids.push_back(id);
-            } else if *seen & self.required == self.required {
+            let seen = self.seen.mask_or_insert(id);
+            if *seen != 0 && *seen & self.required == self.required {
                 // Keep the completed mask until expiry. Removing it now would
                 // let a retry schedule the same ID again and report a false loss.
                 continue;
@@ -127,10 +120,10 @@ impl Tracker {
                 report_complete(id, *seen);
             }
         }
-        // Deque growth counts only new IDs. Every other check-in, including
+        // Index growth counts only new IDs. Every other check-in, including
         // a repeat inside this batch, is an update. Apply totals once after
         // the loop so every new ID shares the batch's warmup snapshot.
-        let count = self.ids.len() - before;
+        let count = self.seen.len() - before;
         self.counts.added += count;
         self.counts.updated += observations - count;
         self.counts.completed += completed;
@@ -160,55 +153,57 @@ impl Tracker {
             return;
         };
         let cutoff = (cutoff.as_secs(), cutoff.subsec_nanos());
-        // When a completed burst ages out in full, there are no loss reports
-        // to emit and no younger IDs to preserve. Clear the table in one pass
-        // instead of hashing every UUID again solely to remove it.
-        if self.pending == 0
-            && self
-                .expiry
-                .back()
-                .is_some_and(|last| (last.seconds, last.nanos) <= cutoff)
-        {
-            self.counts.expired += self.ids.len();
+        let Some(oldest) = self.expiry.front() else {
+            return;
+        };
+        if (oldest.seconds, oldest.nanos) > cutoff {
+            return;
+        }
+        let last = self.expiry.back().unwrap();
+        // Startup is a prefix of the stream. If even the newest group is
+        // warming up, every remaining loss is suppressed, so no scan is needed.
+        if (last.seconds, last.nanos) <= cutoff && (self.pending == 0 || last.warming_up) {
+            self.counts.expired += self.seen.len();
+            self.counts.suppressed += self.pending;
+            self.pending = 0;
             self.seen.clear();
-            self.ids.clear();
             self.expiry.clear();
             return;
         }
+        let mut count = 0;
+        let mut warmup = 0;
         while let Some(batch) = self.expiry.front() {
             if (batch.seconds, batch.nanos) > cutoff {
                 break;
             }
-            let batch = self.expiry.pop_front().unwrap();
-            let count = usize::from(batch.count);
-            self.counts.expired += count;
-            // Draining a deque prefix advances its head without copying the
-            // survivors. Each ID pays for one removal over its entire window.
-            for id in self.ids.drain(..count) {
-                let seen = self.seen.remove(&id).unwrap();
-                if seen & self.required != self.required {
-                    self.pending -= 1;
-                    if batch.warming_up {
-                        self.counts.suppressed += 1;
-                    } else {
-                        self.counts.incomplete += 1;
-                        report_missing(id, seen);
-                    }
+            count += usize::from(batch.count);
+            if batch.warming_up {
+                warmup = count;
+            }
+            self.expiry.pop_front();
+        }
+        self.counts.expired += count;
+        let required = self.required;
+        let mut suppressed = 0;
+        let mut incomplete = 0;
+        self.seen.drain(count, |id, seen| {
+            if seen & required != required {
+                if warmup > 0 {
+                    suppressed += 1;
+                } else {
+                    incomplete += 1;
+                    report_missing(id, seen);
                 }
             }
-        }
+            warmup = warmup.saturating_sub(1);
+        });
+        self.pending -= suppressed + incomplete;
+        self.counts.suppressed += suppressed;
+        self.counts.incomplete += incomplete;
     }
 
-    // Shrinking can rehash live IDs or move the deque, so check once per tick.
-    // Trigger above 4x occupancy and target 2x to avoid resizing on every
-    // small fluctuation. The absolute thresholds spare small collections.
     fn trim(&mut self) {
-        if self.seen.capacity() > 4096.max(self.seen.len() * 4) {
-            self.seen.shrink_to(self.seen.len() * 2);
-        }
-        if self.ids.capacity() > 4096.max(self.ids.len() * 4) {
-            self.ids.shrink_to(self.ids.len() * 2);
-        }
+        self.seen.trim();
         if self.expiry.capacity() > 1024.max(self.expiry.len() * 4) {
             self.expiry.shrink_to(self.expiry.len() * 2);
         }

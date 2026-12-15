@@ -932,6 +932,7 @@ dependencies = [
  "actix-web",
  "crossbeam-channel",
  "env_logger",
+ "hashbrown",
  "jiff",
  "log",
  "prometheus",
