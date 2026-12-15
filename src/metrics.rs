@@ -1,16 +1,68 @@
 use crate::Routes;
 use actix_web::{get, web, HttpResponse};
+use prometheus::core::Collector;
 use prometheus::{
     Encoder, Gauge, Histogram, HistogramOpts, IntCounter, IntGauge, Opts, Registry, TextEncoder,
 };
+use std::sync::{Arc, Mutex};
 
-pub fn registry() -> prometheus::Result<Registry> {
-    let registry = Registry::new();
+mod cache;
+use cache::{Cache, Input};
+
+pub struct Exporter {
+    cache: Mutex<Cache>,
     #[cfg(target_os = "linux")]
-    registry.register(Box::new(
-        prometheus::process_collector::ProcessCollector::for_self(),
-    ))?;
-    Ok(registry)
+    process: Registry,
+    registry: Registry,
+}
+
+impl Exporter {
+    pub fn new() -> prometheus::Result<Self> {
+        #[cfg(target_os = "linux")]
+        let process = Registry::new();
+        #[cfg(target_os = "linux")]
+        process.register(Box::new(
+            prometheus::process_collector::ProcessCollector::for_self(),
+        ))?;
+        Ok(Self {
+            cache: Mutex::default(),
+            #[cfg(target_os = "linux")]
+            process,
+            registry: Registry::new(),
+        })
+    }
+
+    fn add<M: Collector + Clone + 'static>(
+        &self,
+        pipeline: &Arc<str>,
+        metric: &M,
+        input: fn(M) -> Input,
+    ) -> prometheus::Result<()> {
+        // Keep the registry's duplicate and descriptor checks at startup.
+        self.registry.register(Box::new(metric.clone()))?;
+        self.cache
+            .lock()
+            .unwrap()
+            .insert(pipeline.clone(), input(metric.clone()));
+        Ok(())
+    }
+
+    fn pipeline_bytes(
+        &self,
+        routes: &Routes,
+        encoder: &TextEncoder,
+    ) -> prometheus::Result<Vec<u8>> {
+        // Only scrapes share this lock. Queue gauges belong to this scrape,
+        // and processors can keep publishing new samples throughout it.
+        let mut cache = self
+            .cache
+            .lock()
+            .map_err(|_| prometheus::Error::Msg("metrics cache unavailable".into()))?;
+        for route in routes.pipelines.values() {
+            route.metrics.queued.set(route.sender.len() as i64);
+        }
+        cache.render(encoder)
+    }
 }
 
 // Construct handles once for configured pipelines. Never create labels from
@@ -31,29 +83,37 @@ pub struct PipelineMetrics {
     queued: IntGauge,
 }
 
+#[cfg(test)]
 impl PipelineMetrics {
-    pub fn new(
-        registry: &Registry,
+    pub fn isolated(config: &crate::pipeline::Pipeline) -> Self {
+        Exporter::new().unwrap().register(config).unwrap()
+    }
+}
+
+impl Exporter {
+    pub fn register(
+        &mut self,
         config: &crate::pipeline::Pipeline,
-    ) -> prometheus::Result<Self> {
+    ) -> prometheus::Result<PipelineMetrics> {
         let pipeline = config.name.as_str();
+        let key = Arc::<str>::from(pipeline);
         let opts = |name: &str, help: &str| Opts::new(name, help).const_label("pipeline", pipeline);
         let counter = |name, help| -> prometheus::Result<IntCounter> {
             let metric = IntCounter::with_opts(opts(name, help))?;
-            registry.register(Box::new(metric.clone()))?;
+            self.add(&key, &metric, Input::Counter)?;
             Ok(metric)
         };
         let gauge = |name, help| -> prometheus::Result<IntGauge> {
             let metric = IntGauge::with_opts(opts(name, help))?;
-            registry.register(Box::new(metric.clone()))?;
+            self.add(&key, &metric, Input::Gauge)?;
             Ok(metric)
         };
-        // Only the registry needs these immutable settings. Gauge values
+        // Only the exporter needs these immutable settings. Gauge values
         // are f64, so even a u64 window above i64::MAX stays positive.
         let setting = |name, help, value| -> prometheus::Result<()> {
             let metric = Gauge::with_opts(opts(name, help))?;
             metric.set(value);
-            registry.register(Box::new(metric))
+            self.add(&key, &metric, Input::Setting)
         };
         setting(
             "nomarch_completion_logging_enabled",
@@ -83,8 +143,8 @@ impl PipelineMetrics {
             Histogram::with_opts(histogram.const_label("pipeline", pipeline).buckets(vec![
                 1e-6, 5e-6, 1e-5, 5e-5, 1e-4, 5e-4, 1e-3, 5e-3, 0.01, 0.05, 0.1, 0.5, 1.0,
             ]))?;
-        registry.register(Box::new(batch_time.clone()))?;
-        Ok(Self {
+        self.add(&key, &batch_time, Input::Histogram)?;
+        Ok(PipelineMetrics {
             added: counter(
                 "nomarch_events_added_total",
                 "New IDs admitted to the tracking window.",
@@ -155,22 +215,21 @@ fn precise_cpu(samples: &mut [prometheus::proto::MetricFamily]) {
 }
 
 #[get("/metrics")]
-async fn scrape(routes: web::Data<Routes>, registry: web::Data<Registry>) -> HttpResponse {
-    for route in routes.pipelines.values() {
-        route.metrics.queued.set(route.sender.len() as i64);
-    }
+async fn scrape(routes: web::Data<Routes>, exporter: web::Data<Exporter>) -> HttpResponse {
     let encoder = TextEncoder::new();
-    let mut body = Vec::new();
-    let samples = registry.gather();
-    #[cfg(target_os = "linux")]
-    let samples = {
-        let mut samples = samples;
-        precise_cpu(&mut samples);
-        samples
-    };
-    if encoder.encode(&samples, &mut body).is_err() {
+    let Ok(body) = exporter.pipeline_bytes(&routes, &encoder) else {
         return HttpResponse::InternalServerError().finish();
-    }
+    };
+    #[cfg(target_os = "linux")]
+    let body = {
+        let mut body = body;
+        let mut samples = exporter.process.gather();
+        precise_cpu(&mut samples);
+        if encoder.encode(&samples, &mut body).is_err() {
+            return HttpResponse::InternalServerError().finish();
+        }
+        body
+    };
     HttpResponse::Ok()
         .content_type(encoder.format_type())
         .body(body)
@@ -179,8 +238,8 @@ async fn scrape(routes: web::Data<Routes>, registry: web::Data<Registry>) -> Htt
 #[cfg(all(test, target_os = "linux"))]
 #[test]
 fn cpu_sample_includes_fractional_seconds() {
-    let registry = registry().unwrap();
-    let mut samples = registry.gather();
+    let exporter = Exporter::new().unwrap();
+    let mut samples = exporter.process.gather();
     let clock = || {
         let time = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
         time.tv_sec as f64 + time.tv_nsec as f64 * 1e-9
@@ -196,3 +255,6 @@ fn cpu_sample_includes_fractional_seconds() {
     let value = family.get_metric()[0].get_counter().get_value();
     assert!((before..=after).contains(&value));
 }
+
+#[cfg(test)]
+mod tests;

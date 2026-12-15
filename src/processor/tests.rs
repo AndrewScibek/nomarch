@@ -97,7 +97,7 @@ fn processor_exits_cleanly_when_senders_drop() {
         log_metadata: true,
         services: vec![],
     };
-    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap();
+    let metrics = PipelineMetrics::isolated(&pipeline);
     process(pipeline, recv, metrics);
 }
 
@@ -317,7 +317,7 @@ fn concurrent_batches_compete_for_whole_slots_and_can_retry_when_full() {
         ]
     }))
     .unwrap();
-    let metrics = PipelineMetrics::new(&prometheus::Registry::new(), &pipeline).unwrap();
+    let metrics = PipelineMetrics::isolated(&pipeline);
     let (sender, worker) = start(pipeline, metrics.clone());
     let submit = |service_mask, events| {
         let (reply, decision) = tokio::sync::oneshot::channel();

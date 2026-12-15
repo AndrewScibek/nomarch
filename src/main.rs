@@ -175,10 +175,12 @@ async fn serve(processors: &mut Vec<std::thread::JoinHandle<()>>) -> std::io::Re
     info!("loaded configuration version {}", config.version);
     let address = std::env::var("NOMARCH_BIND").unwrap_or_else(|_| "0.0.0.0:8080".into());
     let listener = std::net::TcpListener::bind(&address)?;
-    let registry = web::Data::new(metrics::registry().map_err(std::io::Error::other)?);
+    let mut exporter = metrics::Exporter::new().map_err(std::io::Error::other)?;
     let mut routes = HashMap::new();
     for pipeline in config.pipelines {
-        let metrics = PipelineMetrics::new(&registry, &pipeline).map_err(std::io::Error::other)?;
+        let metrics = exporter
+            .register(&pipeline)
+            .map_err(std::io::Error::other)?;
         let (sender, worker) = processor::start(pipeline.clone(), metrics.clone());
         processors.push(worker);
         routes.insert(
@@ -190,10 +192,11 @@ async fn serve(processors: &mut Vec<std::thread::JoinHandle<()>>) -> std::io::Re
     // Each worker clones a shared handle, keeping configuration copies and
     // service-name scans out of the request path.
     let routes = web::Data::new(Routes::new(routes));
+    let exporter = web::Data::new(exporter);
     info!("listening on {}", listener.local_addr()?);
     HttpServer::new(move || {
         App::new()
-            .app_data(registry.clone())
+            .app_data(exporter.clone())
             .app_data(routes.clone())
             .configure(api)
     })
