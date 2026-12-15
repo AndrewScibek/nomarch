@@ -16,6 +16,24 @@ def payload(pipeline, service, events):
     }, separators=(",", ":"))
 
 
+def admission_delay(conn, pipeline, service, attempts):
+    """Return a delay only for a known, rejected batch from the local server."""
+    if not attempts:
+        raise ValueError("no pending check-ins")
+    conn.request("POST", "/events", payload(pipeline, service, attempts),
+                 {"Content-Type": "application/json"})
+    response = conn.getresponse()
+    body = response.read()
+    if response.status == 200 and body == b"{}":
+        return 0
+    # This example owns the loopback server. Match its complete wire reply
+    # so even an ambiguous body with duplicate error fields stays pending.
+    if (response.status == 503 and response.getheader("Retry-After") == "1"
+            and body == b'{"error":"pipeline event limit reached"}'):
+        return 1
+    raise RuntimeError(f"Unexpected check-in response, HTTP {response.status}")
+
+
 def report(base_url, pipeline, service, events):
     url = urlsplit(base_url)
     if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None

@@ -12,7 +12,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from report import payload
+from report import admission_delay
 from simulate import DEFAULT_BINARY, HERE, WINDOW, report_lines, running_server, terminate
 from webhook import create_ticket, receive
 
@@ -50,19 +50,7 @@ def pending(db, service):
 
 
 def send(conn, service, attempts):
-    """Return a delay only for a known, rejected batch on this local server."""
-    if not attempts:
-        raise ValueError("no pending check-ins")
-    conn.request("POST", "/events", payload(PIPELINE, service, attempts),
-                 {"Content-Type": "application/json"})
-    response = conn.getresponse()
-    body = response.read()
-    if response.status == 200 and body == b"{}":
-        return 0
-    if (response.status == 503 and response.getheader("Retry-After") == "1"
-            and json.loads(body) == {"error": "pipeline event limit reached"}):
-        return 1
-    raise RuntimeError(f"Unexpected check-in response, HTTP {response.status}")
+    return admission_delay(conn, PIPELINE, service, attempts)
 
 
 def deliver(db, conn, service, retries=0):

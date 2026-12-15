@@ -112,6 +112,9 @@ class OutboxTests(unittest.TestCase):
         for reply in (response(400), response(503, b'{"error":"pipeline unavailable"}'),
                       response(503, b'{"error":"pipeline event limit reached"}'),
                       response(503, b'{"error":"pipeline queue full"}', "1"),
+                      response(503, b"<html>Unavailable</html>", "1"),
+                      response(503, b"\xff", "1"),
+                      response(503, b'{"error":"pipeline queue full","error":"pipeline event limit reached"}', "1"),
                       response(200, b"unexpected"), http.client.RemoteDisconnected()):
             with self.subTest(reply=reply):
                 self.sent.clear()

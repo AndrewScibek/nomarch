@@ -24,9 +24,16 @@ pass `--binary /path/to/nomarch`. You can also run selected scenarios.
 python3 -B examples/use-cases/simulate.py tenant-onboarding webhook-delivery github-checks
 python3 -B examples/use-cases/release_path.py
 python3 -B examples/use-cases/batching.py
+python3 -B examples/use-cases/capacity.py
 python3 -B examples/use-cases/outbox.py
 python3 -B examples/use-cases/routing.py
 ```
+
+The capacity exercise uses its own loopback server. With
+`--monitor-seconds 60`, it holds a full rollout window on port 18081
+for the [Grafana dashboard](examples/monitoring/nomarch.json).
+Open **Pipeline snapshot** to compare the three pipelines. The columns
+depend on the settings that the server exposes.
 
 The [walkthroughs](https://github.com/AndrewScibek/nomarch/blob/master/docs/README.md)
 start their commands from the sibling `nomarch` directory.
