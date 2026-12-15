@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 346" width="900" height="346" role="img" aria-labelledby="title desc">
+  <title id="title">Two check-ins at every service, one missing receipt</title>
+  <desc id="desc">Checkout and ledger each report orders A and B. Receipts reports A twice. Nomarch matches all six check-ins by UUID, completes A once and names receipts as missing for B after the four-second window.</desc>
+  <style>
+    text{font:18px system-ui,sans-serif;fill:#162c43}
+    .head{font-weight:650;font-size:21px}
+    .note{fill:#465e75;font-size:17px}
+    .panel{fill:#fff;stroke:#bdcddd;stroke-width:1.5}
+    .pass{fill:#d1f3e5}
+    .loss{fill:#ffe5c6}
+    .a{fill:#086449;font-weight:700}
+    .b{fill:#93400d;font-weight:700}
+    .white{fill:#fff}
+    .event{fill:none;stroke:#356ca7;stroke-width:2.5;stroke-dasharray:5 4}
+  </style>
+  <defs>
+    <marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3">
+      <path d="M0 0 6 3 0 6Z" fill="#356ca7"/>
+    </marker>
+    <g id="orderA"><circle r="17" class="pass"/><text class="a" y="6" text-anchor="middle">A</text></g>
+    <g id="orderB"><circle r="17" class="loss"/><text class="b" y="6" text-anchor="middle">B</text></g>
+  </defs>
+  <rect width="900" height="346" rx="14" fill="#f4f7fb"/>
+  <g class="panel">
+    <rect x="22" y="19" width="250" height="102" rx="10"/>
+    <rect x="325" y="19" width="250" height="102" rx="10"/>
+    <rect x="628" y="19" width="250" height="102" rx="10"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="head" x="147" y="54">Checkout</text>
+    <text class="head" x="450" y="54">Ledger</text>
+    <text class="head" x="753" y="54">Receipts</text>
+  </g>
+  <use href="#orderA" x="66" y="88"/><use href="#orderB" x="108" y="88"/>
+  <use href="#orderA" x="369" y="88"/><use href="#orderB" x="411" y="88"/>
+  <use href="#orderA" x="672" y="88"/><use href="#orderA" x="714" y="88"/>
+  <text class="note" x="142" y="94">2 check-ins</text>
+  <text class="note" x="445" y="94">2 check-ins</text>
+  <text class="note" x="748" y="94">2 check-ins</text>
+  <g stroke="#356ca7" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M281 70h34"/><path d="M584 70h34"/>
+    <path class="event" d="M147 122v37"/><path class="event" d="M450 122v37"/><path class="event" d="M753 122v37"/>
+    <path d="M232 217v30"/><path d="M668 217v30"/>
+  </g>
+  <rect x="22" y="164" width="856" height="54" rx="10" fill="#173e67"/>
+  <text x="46" y="198" class="white head">Nomarch</text>
+  <text x="450" y="197" class="white" text-anchor="middle">Match check-ins by pipeline and UUID</text>
+  <text x="854" y="197" class="white" text-anchor="end" style="font-family:monospace">POST /events</text>
+  <rect x="22" y="252" width="419" height="75" rx="10" class="panel"/>
+  <rect x="459" y="252" width="419" height="75" rx="10" class="panel"/>
+  <use href="#orderA" x="56" y="289"/>
+  <text class="a head" x="88" y="283">Complete</text>
+  <text class="note" x="88" y="309">One report, even after a retry.</text>
+  <use href="#orderB" x="493" y="289"/>
+  <text class="b head" x="526" y="283">Missing receipts</text>
+  <text class="note" x="526" y="309">Reported after the 4 s window.</text>
+</svg>
