@@ -1,6 +1,7 @@
 import { plot, cursorState, countPeriod, latestIntake } from './chart.js'
 import { serviceMap } from './map.js'
 import { openLookup } from './lookup.js'
+import { readReports } from './reports.js'
 import { processingTimes } from './timings.js'
 
 const $ = id => document.getElementById(id)
@@ -115,9 +116,7 @@ function list(entries) {
 let page = 'overview', range = '15m', selected = '', query = ''
 let serviceFilter = null, groupBySet = false, rankCount = 4
 let sizing = null
-let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
-const reportHeader = 'Nomarch-Report-Version'
-let reportVersion = null
+let data, reports, timer, pending, paused = false, fault = '', reportProblem = ''
 let batch = 25, pipelineView = 'events'
 const pipelineSort = {
   events: {order: 'incomplete', descending: true},
@@ -130,25 +129,13 @@ let mode = 'light'
 const current = () => data.pipelines.find(row => row.name === selected)
 function primaryReports() {
   const {from, to} = reportWindow || {from: data.at - data.range, to: data.at}
-  return reports.filter(r => (!selected || r.pipeline === selected) && r.at > from && r.at <= to)
+  return (reports?.rows || []).filter(r => (!selected || r.pipeline === selected) && r.at > from && r.at <= to)
 }
 function relevant() {
   const list = primaryReports()
   return matchedOnly && page === 'reports' ? list.filter(r => r.match) : list
 }
 const selectedRows = () => data.pipelines.filter(row => !selected || row.name === selected)
-// Rows can move between scrapes. Tie focus to the item, never to its rank.
-function identifyReports(rows) {
-  // Log copies can repeat a UUID in the same millisecond. Distinguish
-  // occurrences without changing row keys when unrelated rows arrive.
-  const seen = new Map()
-  for (const r of rows) {
-    const key = r.at + '-' + r.id + '-' + r.pipeline
-    const occurrence = seen.get(key) || 0
-    r.rowKey = 'loss-' + occurrence + '-' + r.at + '-' + r.id + '-' + encodeURIComponent(r.pipeline)
-    seen.set(key, occurrence + 1)
-  }
-}
 
 function metric(label, value, hint, name, tone, unit = '') {
   return el('article', 'card metric',
@@ -1213,32 +1200,18 @@ async function load({intakeFocus} = {}) {
     }
     if (!res.ok) throw new Error('State unavailable')
     const next = await res.json()
-    let rows = [], revision = null, issue = ''
+    let latest = null, issue = ''
     if (next.log.enabled && (charts || page === 'reports')) {
-      if (reportVersion && res.headers.get(reportHeader) === reportVersion) {
-        // Reapply the time and pipeline filters to the retained rows.
-        rows = reports
-        revision = reportVersion
-      } else {
-        try {
-          const response = await fetch('/api/reports', settings)
-          if (!response.ok) throw new Error('Reports unavailable')
-          const list = await response.json()
-          identifyReports(list)
-          rows = list
-          // A poll can finish between these requests. Only the second
-          // response knows the version of the rows we actually received.
-          revision = response.headers.get(reportHeader)
-        } catch {
-          issue = 'Could not read individual loss reports.'
-        }
+      try {
+        latest = await readReports(res, next.comparison, reports, settings)
+      } catch {
+        issue = 'Could not read individual loss reports.'
       }
     }
     if (request !== pending) return
     data = next
     if (!data.comparison) matchedOnly = false
-    reports = rows
-    reportVersion = revision
+    reports = latest
     reportProblem = issue
     fault = ''
   } catch {

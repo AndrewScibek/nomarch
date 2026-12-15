@@ -139,14 +139,23 @@ func (l *ReportLog) infoSnapshot() LogInfo {
 }
 
 func (l *ReportLog) recent() []Report {
-	_, rows := l.snapshot()
+	_, rows := l.snapshot(0)
 	return rows
 }
 
-func (l *ReportLog) snapshot() (LogInfo, []Report) {
+// Single-log rows are immutable. Every append advances the revision by
+// the number of rows inserted, even once the list is full. Send only the
+// new tail when the caller still has the rest. Zero requests a full list.
+func (l *ReportLog) snapshot(after uint64) (LogInfo, []Report) {
 	l.mu.RLock()
 	info := l.info
-	result := append([]Report{}, l.list...)
+	rows := l.list
+	if after > 0 && after < info.revision {
+		if added := info.revision - after; added < uint64(len(rows)) {
+			rows = rows[len(rows)-int(added):]
+		}
+	}
+	result := append([]Report{}, rows...)
 	l.mu.RUnlock()
 	slices.Reverse(result)
 	return info, result
@@ -169,7 +178,7 @@ func (l *ReportLog) add(reports []Report) {
 		l.info.Partial = true
 	}
 	l.list = append(l.list, reports...)
-	l.info.revision++
+	l.info.revision += uint64(len(reports))
 	l.info.Count = len(l.list)
 }
 

@@ -9,7 +9,7 @@ const {tmpdir} = require('node:os')
 const {join, resolve} = require('node:path')
 const {chromium} = require('playwright-core')
 
-const paths = new Set(['/', '/app.js', '/chart.js', '/lookup.js', '/map.js', '/timings.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
+const paths = new Set(['/', '/app.js', '/chart.js', '/lookup.js', '/map.js', '/reports.js', '/timings.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
 
 function listening(child) {
   return new Promise((ok, fail) => {
@@ -216,14 +216,15 @@ async function checkReportVersions(browser, origin, problems, demo) {
   const fixture = serviceLossFixture(data)
   fixture[3].at = data.at - data.range + 1
   data.log.count = fixture.length
-  let states = 'session-1', list = 'session-1', loads = 0
+  let states = 'session-1', list = 'session-1', loads = 0, payload = fixture, after
   const headers = id => id ? {'Nomarch-Report-Version': id} : {}
   await page.route(origin + '/api/state?*', route => route.fulfill({json: data, headers: headers(states)}))
   await page.route(origin + '/api/reports', route => {
     loads++
+    after = route.request().headers()['nomarch-report-after']
     // A broken response must never earn a reusable version.
     if (list === 'broken') return route.fulfill({body: '[', headers: headers(states)})
-    return route.fulfill({json: fixture, headers: headers(list)})
+    return route.fulfill({json: payload, headers: headers(list)})
   })
   await page.goto(origin + '/#reports')
   const rows = page.locator('.report-table tbody code')
@@ -238,37 +239,85 @@ async function checkReportVersions(browser, origin, problems, demo) {
   }
   await rows.first().waitFor()
   await expect(1, [0, 1, 2, 3])
+  assert.equal(after, undefined)
   data.at += 2
   await refresh()
   await expect(1, [0, 1, 2])
   // Another collection finishes between the state and list requests.
   states = 'session-2'
   list = 'session-3'
-  fixture[0].id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  const latest = {...fixture[0], id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'}
+  payload = {rows: [latest], keep: 3}
+  fixture.unshift(latest)
+  fixture.pop()
   await refresh()
-  await expect(2, [0, 1, 2])
+  assert.equal(after, 'session-1')
+  await expect(2, [0, 1, 2, 3])
   states = list
   await refresh()
-  await expect(2, [0, 1, 2])
+  await expect(2, [0, 1, 2, 3])
   states = 'next-session-3'
   list = 'broken'
   await refresh()
   await page.getByText('Reports unavailable', {exact: true}).waitFor()
   await expect(3, [])
   list = states
+  payload = fixture
   await refresh()
-  await expect(4, [0, 1, 2])
+  await expect(4, [0, 1, 2, 3])
+  assert.equal(after, undefined)
+  states = list = 'next-session-4'
+  payload = {rows: [latest], keep: 5}
+  await refresh()
+  await expect(5, [])
+  payload = fixture
+  await refresh()
+  await expect(6, [0, 1, 2, 3])
+  assert.equal(after, undefined)
   states = list = null
   await refresh()
   await refresh()
-  await expect(6, [0, 1, 2])
+  await expect(8, [0, 1, 2, 3])
+  assert.equal(after, undefined)
+
+  // A repeated UUID and timestamp can describe different missing workers.
+  // Keep Enter on the report the operator focused as new rows arrive.
+  const original = {...latest, missing: ['original worker']}
+  const newer = {...original, missing: ['later worker']}
+  const button = page.locator('.report-table tbody button')
+  for (const partial of [true, false]) {
+    states = list = 'restart-' + partial
+    payload = [original]
+    await refresh()
+    await button.first().focus()
+    states = list = 'duplicate-' + partial
+    payload = partial ? {rows: [newer], keep: 1} : [newer, original]
+    const old = await page.locator('.report-panel').elementHandle()
+    await page.evaluate(() => document.getElementById('refresh').click())
+    await old.waitForElementState('hidden')
+    assert.equal(await button.count(), 2)
+    assert.ok(await button.last().evaluate(el => el === document.activeElement))
+    await page.keyboard.press('Enter')
+    await page.locator('#detail').getByText('original worker', {exact: true}).waitFor()
+    await page.keyboard.press('Escape')
+    const malformed = {...original, missing: undefined}
+    states = list = 'invalid-' + partial
+    payload = partial ? {rows: [malformed], keep: 1} : [malformed]
+    await refresh()
+    assert.equal(await button.count(), 0)
+    await page.getByText('Reports unavailable', {exact: true}).waitFor()
+    payload = [original]
+    await refresh()
+    assert.equal(after, undefined)
+    assert.equal(await button.count(), 1)
+  }
   await page.context().close()
 }
 
 async function checkCombinations(browser, origin, problems, demo) {
   const names = [['a', 'b'], ['b', 'a'], ['a + b'], ['a'], ['b'], ['cache'], ['cache '], ['a', 'b']]
   const fixture = names.map((missing, i) => ({
-    pipeline: i === 7 ? release : catalog, missing, at: demo.at - i * 1000,
+    pipeline: i === 7 ? release : catalog, missing, mask: '0b' + '0'.repeat(32), at: demo.at - i * 1000,
     id: '00000000-0000-4000-8000-00000000000' + (i + 1),
   }))
   const {page} = await openPage(browser, origin, problems, {width: 320, height: 700},

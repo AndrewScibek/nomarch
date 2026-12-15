@@ -2,14 +2,68 @@ package main
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
 
 const versionHeader = "Nomarch-Report-Version"
+
+func reportAfter(h http.Handler, version string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/reports", nil)
+	req.Header.Set("Nomarch-Report-After", version)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestReportChangesRebuildTheRetainedList(t *testing.T) {
+	log := &ReportLog{}
+	log.status("", false)
+	d := dashboard{history: &History{interval: 5 * time.Second}, reports: log}
+	h := d.routes()
+	sequence := 0
+	appendRows := func(n int) {
+		newRows := make([]Report, n)
+		for i := range newRows {
+			sequence++
+			// Repeated UUIDs and timestamps are distinct lines.
+			newRows[i] = Report{At: 1234, ID: reportID(sequence / 2), Pipeline: "signup"}
+		}
+		log.add(newRows)
+	}
+	appendRows(2)
+	old, previous := readReportVersion(t, h)
+	for _, count := range []int{1, 20, 497, 1, 499} {
+		appendRows(count)
+		rec := reportAfter(h, old)
+		change := dashboardJSON[struct {
+			Keep int
+			Rows []comparedReport
+		}](t, rec)
+		version, full := readReportVersion(t, h)
+		if rec.Header().Get(versionHeader) != version || rec.Header().Get("Cache-Control") != "no-store" ||
+			change.Keep != len(full)-count || len(change.Rows) != count ||
+			!reflect.DeepEqual(append(change.Rows, previous[:change.Keep]...), full) {
+			t.Fatalf("could not reconstruct the full list after %d rows", count)
+		}
+		old, previous = version, full
+	}
+	appendRows(200)
+	appendRows(300)
+	current, full := readReportVersion(t, h)
+	restarted, _ := readReportVersion(t, d.routes())
+	for _, after := range []string{old, current, restarted, current + "0", current + "x", "foreign", "0"} {
+		rows := dashboardJSON[[]comparedReport](t, reportAfter(h, after))
+		if !reflect.DeepEqual(rows, full) {
+			t.Fatalf("expected a full snapshot after %q", after)
+		}
+	}
+}
 
 func readReportVersion(t *testing.T, h http.Handler) (string, []comparedReport) {
 	t.Helper()
@@ -91,6 +145,9 @@ func TestReportVersionIncludesComparisonUpdates(t *testing.T) {
 	joined, rows := readReportVersion(t, h)
 	if joined == initial || rows[0].Match == nil {
 		t.Fatal("missed a match from the other reader")
+	}
+	if fresh := dashboardJSON[[]comparedReport](t, reportAfter(h, initial)); !reflect.DeepEqual(rows, fresh) {
+		t.Fatal("a comparison must always refresh earlier rows")
 	}
 	c.poll(p)
 	if quiet, _ := readReportVersion(t, h); quiet != joined {
