@@ -443,8 +443,35 @@ function capacity(def, summary) {
   return card('ID capacity', content, limit ? pill(fmt(limit) + ' limit', used === limit ? 'orange' : 'gray') : null, 'sizing')
 }
 
+function logOutput(row) {
+  const file = row.definition
+  const live = !data.demo
+  const server = paused || fault || data.problem ? 'Last sample' : 'Server'
+  const label = value => value == null ? 'Unknown' : value ? 'On' : 'Off'
+  const header = name => el('th', {scope: 'col'}, name)
+  const columns = [header('Log output'), live && header(server), file && header(live ? 'File' : 'Demo')]
+  let conflict = false
+  function setting(name, value, configured) {
+    const expected = configured !== false
+    const differs = live && file && value != null && value !== expected
+    if (differs) conflict = true
+    return el('tr', '', el('th', {scope: 'row'}, name),
+      live && el('td', differs ? 'loss' : value == null ? 'muted' : '', label(value)),
+      file && el('td', '', label(expected)))
+  }
+  const table = el('table', {'aria-label': 'Logging settings'}, el('thead', '', el('tr', '', columns)),
+    el('tbody', '', setting('Completions', row.completionLogging, file?.log_completions),
+      setting('Batch metadata', row.metadataLogging, file?.log_metadata)))
+  const cautions = []
+  if (conflict) cautions.push('The server and file disagree. Check the instance and the files loaded at startup.')
+  if (live && row.metadataLogging == null && file?.log_metadata === false) {
+    cautions.push('Metadata logging is unconfirmed. Older servers can ignore this setting and still log tags and IDs.')
+  }
+  return el('div', 'log-output', table, cautions.length ? notice(cautions.join(' '), 'warn') : null)
+}
+
 function inspections() {
-  const s = data.summary, def = current()?.definition
+  const s = data.summary, row = current(), def = row?.definition
   const batches = card('Batch processing', list([
     ['Accepted batches processed', fmt(valid(s, s.batches))], ['Batches per second', perSecond(batchRate(s))],
     ['Check-ins per batch', fmt(valid(s, batchMean(s)))], ['Processing time · p95', p95(s)],
@@ -460,10 +487,10 @@ function inspections() {
   ]), icon('pulse'))
   const sections = [el('div', 'pair', movement, batches)]
   if (selected) {
-    const note = def ? 'Window ' + duration(def.max_seconds_to_reach_end) +
-      ' · Completion logs ' + (def.log_completions === false ? 'off' : 'on') : ''
+    const note = def ? 'Window ' + duration(def.max_seconds_to_reach_end) : ''
     const back = button('All pipelines', () => navigate('pipelines', ''), 'text-link', null, 'all-pipelines')
-    const services = card(selected, el('div', '', def && el('div', 'subhead map-action', note, mapButton(def)), serviceList(def)), back)
+    const services = card(selected, el('div', '', def && el('div', 'subhead map-action', note, mapButton(def)),
+      row && logOutput(row), serviceList(def)), back)
     sections.unshift(def ? el('div', 'pair', services, capacity(def, s)) : services)
     sections.push(el('div', 'split', activityChart(), lossPreview()))
   } else {

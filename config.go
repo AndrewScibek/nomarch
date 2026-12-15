@@ -18,6 +18,7 @@ type Definition struct {
 	Window         uint64    `json:"max_seconds_to_reach_end"`
 	MaxTracked     *uint64   `json:"max_tracked_events,omitempty"`
 	LogCompletions *bool     `json:"log_completions,omitempty"`
+	LogMetadata    *bool     `json:"log_metadata,omitempty"`
 	Services       []Service `json:"services"`
 }
 
@@ -109,10 +110,10 @@ func definitions(path string) (map[string]*Definition, error) {
 	for _, raw := range pipelines {
 		def := &Definition{}
 		var services []json.RawMessage
-		var completions json.RawMessage
+		var completions, metadata json.RawMessage
 		ok := configObject(raw, map[string]any{
 			"name": &def.Name, "max_seconds_to_reach_end": &def.Window, "max_tracked_events": &def.MaxTracked,
-			"log_completions": &completions, "services": &services,
+			"log_completions": &completions, "log_metadata": &metadata, "services": &services,
 		})
 		if !ok || strings.TrimSpace(def.Name) == "" || def.Window == 0 || names[def.Name] != nil ||
 			len(services) == 0 || len(services) > 32 || def.MaxTracked != nil && *def.MaxTracked == 0 {
@@ -121,6 +122,11 @@ func definitions(path string) (map[string]*Definition, error) {
 		if completions != nil {
 			if json.Unmarshal(completions, &def.LogCompletions) != nil || def.LogCompletions == nil {
 				return nil, errors.New("log_completions must be a boolean")
+			}
+		}
+		if metadata != nil {
+			if json.Unmarshal(metadata, &def.LogMetadata) != nil || def.LogMetadata == nil {
+				return nil, errors.New("log_metadata must be a boolean")
 			}
 		}
 		seen := map[string]bool{}

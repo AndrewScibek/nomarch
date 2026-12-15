@@ -11,7 +11,8 @@ export function openLookup(data, initial, {el, icon, pill, date, small, notice})
   const results = el('div', {class: 'lookup-results', role: 'status', 'aria-atomic': 'true'})
   const scope = data.demo ? 'Generated examples for recent demo losses. Try a UUID from k8s-rollout.' :
     'Across all pipelines in the primary log. Searches the latest 2 MiB, regardless of dashboard filters.'
-  const silent = data.pipelines.some(p => p.definition?.log_completions === false)
+  const silent = data.pipelines.some(p => p.completionLogging === false)
+  const unconfirmed = data.pipelines.some(p => p.completionLogging == null && p.definition?.log_completions === false)
   const form = el('form', 'lookup-form', el('label', {for: 'lookup-id'}, 'Event UUID'), input, submit)
   let request
 
@@ -46,7 +47,11 @@ export function openLookup(data, initial, {el, icon, pill, date, small, notice})
       results.append(el('h3', '', 'No matching reports'))
     }
     if (!data.demo || !count) results.append(small(note))
-    if (!data.demo && silent) results.append(notice('The loaded config turns off completion logging for at least one pipeline.'))
+    if (!data.demo && silent) {
+      results.append(notice('The last server sample showed completion logging off for at least one pipeline.'))
+    } else if (!data.demo && unconfirmed) {
+      results.append(notice('The file turns off completion logging for at least one pipeline. The server did not confirm that setting.'))
+    }
   }
 
   async function search() {

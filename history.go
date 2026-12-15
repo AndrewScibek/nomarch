@@ -62,6 +62,7 @@ type Stats struct {
 
 type Row struct {
 	Stats
+	OutputSettings
 	Name       string      `json:"name"`
 	Definition *Definition `json:"definition,omitempty"`
 }
@@ -326,7 +327,10 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	var bounds []float64
 	for name, current := range latest.Pipelines {
 		bounds = current.Batch.Bounds
-		v.Pipelines = append(v.Pipelines, Row{Name: name, Stats: Stats{Tracked: current.Tracked, Queued: current.Queued}, Definition: config[name]})
+		v.Pipelines = append(v.Pipelines, Row{
+			Name: name, Definition: config[name], OutputSettings: current.OutputSettings,
+			Stats: Stats{Tracked: current.Tracked, Queued: current.Queued},
+		})
 		if v.Selected == "" || v.Selected == name {
 			// Source counters include traffic before the UI's first scrape.
 			v.Lifetime.add(current.Counters)

@@ -48,8 +48,9 @@ The check starts a temporary Nomarch instance and a matching dashboard.
   to compare request rates with the number of check-ins each batch carries.
   Follow [Size history](docs/operations.md#see-when-batches-shrink) to
   see when that number changed.
-  Select a name to see its services and
-  [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
+  Select a name to see its services,
+  [check what the server logs](docs/operations.md#check-what-nomarch-logs)
+  and [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
 - **Loss reports** shows which services missed a check-in and
   [which ones missed it together](docs/use-cases.md#read-one-github-actions-report).
   Filter by service or exact combination, then search the matching UUIDs.

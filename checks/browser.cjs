@@ -519,6 +519,77 @@ async function checkBatchTouch(browser, origin, problems, demo) {
   await page.context().close()
 }
 
+async function checkLogging(browser, origin, problems, demo) {
+  const state = quietState(structuredClone(demo))
+  const row = state.pipelines.find(p => p.name === catalog)
+  state.selected = catalog
+  state.interval = 60000
+  row.definition.log_metadata = false
+  const {page} = await openPage(browser, origin, problems, {width: 320, height: 720}, {state})
+  await page.goto(origin + '/#pipelines?pipeline=' + catalog)
+  const table = page.getByRole('table', {name: 'Logging settings'})
+  const warning = page.locator('.log-output .notice')
+  async function inspect(headings, values) {
+    await table.waitFor()
+    assert.deepEqual(await table.getByRole('columnheader').allTextContents(), headings)
+    assert.deepEqual(await table.getByRole('cell').allTextContents(), values)
+    assert(await table.evaluate(t => t.scrollWidth <= t.parentElement.clientWidth))
+    await noOverflow(page, 'pipeline logging settings')
+  }
+  async function refresh() {
+    const old = await table.elementHandle()
+    await page.locator('#refresh').click()
+    await page.waitForFunction(node => !node.isConnected, old)
+  }
+  const headings = ['Log output', 'Server', 'File']
+  await inspect(headings, ['Unknown', 'On', 'Unknown', 'Off'])
+  assert.match(await warning.innerText(), /Older servers/)
+  row.metadataLogging = true
+  row.completionLogging = false
+  await refresh()
+  await inspect(headings, ['Off', 'On', 'On', 'Off'])
+  assert.equal(await table.locator('.loss').count(), 2)
+  assert.match(await warning.innerText(), /disagree/)
+  state.problem = 'Scrape failed'
+  row.completionLogging = true
+  row.metadataLogging = false
+  await refresh()
+  await inspect(['Log output', 'Last sample', 'File'], ['On', 'On', 'Off', 'Off'])
+  assert.equal(await warning.count(), 0)
+  delete state.problem
+  delete row.completionLogging
+  const definition = row.definition
+  delete row.definition
+  await page.setViewportSize({width: 1440, height: 1000})
+  await refresh()
+  await inspect(['Log output', 'Server'], ['Unknown', 'Off'])
+  assert.equal(await warning.count(), 0)
+  state.demo = true
+  row.definition = definition
+  await refresh()
+  await inspect(['Log output', 'Demo'], ['On', 'Off'])
+
+  state.demo = false
+  state.log = {enabled: true, lookup: true, count: 0}
+  definition.log_completions = false
+  await page.goto(origin + '/#reports?pipeline=' + catalog)
+  for (const value of [undefined, true, false]) {
+    row.completionLogging = value
+    await page.reload()
+    await page.locator('#lookup-open').click()
+    const input = page.locator('#lookup-id')
+    await input.fill('12345678-abcd-4123-8000-000000000000')
+    await input.press('Enter')
+    const dialog = page.locator('#lookup')
+    await dialog.getByText('No matching reports').waitFor()
+    const copy = await dialog.innerText()
+    assert.equal(copy.includes('The last server sample'), value === false)
+    assert.equal(copy.includes('The file turns off'), value === undefined)
+    await dialog.press('Escape')
+  }
+  await page.context().close()
+}
+
 async function checkSampleGaps(browser, origin, problems, demo) {
   const state = quietState(demo)
   const odd = 'exports & <img> / Δ ' + 'z'.repeat(55)
@@ -999,6 +1070,8 @@ async function main() {
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
     await checkBatchTouch(browser, origin, problems, demo)
+    await checkLogging(browser, origin, problems, demo)
+    console.log('Server and file logging settings, unconfirmed flags, refresh and lookup hints passed')
     await checkSampleGaps(browser, origin, problems, demo)
     await checkIntake(browser, origin, problems, demo)
     await checkReportInterval(browser, origin, problems, demo)

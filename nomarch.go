@@ -41,7 +41,15 @@ type Histogram struct {
 	Count      uint64
 }
 
+// Older servers omit these gauges. Keep a missing setting distinct from
+// an explicit zero and from the separate configuration file.
+type OutputSettings struct {
+	CompletionLogging *bool `json:"completionLogging,omitempty"`
+	MetadataLogging   *bool `json:"metadataLogging,omitempty"`
+}
+
 type Pipeline struct {
+	OutputSettings
 	Counters
 	Tracked uint64
 	Queued  uint64
@@ -206,12 +214,15 @@ func bucketData(h *dto.Histogram) (Histogram, error) {
 	return Histogram{}, errors.New("missing final processing bucket")
 }
 
-var metricNames = []string{
+var requiredMetrics = []string{
 	"nomarch_events_added_total", "nomarch_events_updated_total", "nomarch_events_completed_total",
 	"nomarch_events_expired_total", "nomarch_events_incomplete_total", "nomarch_events_suppressed_total",
 	"nomarch_queue_full_total", "nomarch_limit_rejected_total", "nomarch_unavailable_total",
 	"nomarch_tracked_events", "nomarch_queued_batches", "nomarch_batch_processing_seconds",
 }
+
+var metricNames = append(slices.Clone(requiredMetrics),
+	"nomarch_completion_logging_enabled", "nomarch_metadata_logging_enabled")
 
 func decodeMetrics(data []byte) (*Reading, error) {
 	if err := validateCounts(data); err != nil {
@@ -304,6 +315,16 @@ func decodeMetrics(data []byte) (*Reading, error) {
 				p.Tracked = value
 			case "nomarch_queued_batches":
 				p.Queued = value
+			case "nomarch_completion_logging_enabled", "nomarch_metadata_logging_enabled":
+				if sample.Gauge == nil || value > 1 {
+					return nil, errors.New("invalid pipeline logging setting")
+				}
+				enabled := value == 1
+				if name == "nomarch_completion_logging_enabled" {
+					p.CompletionLogging = &enabled
+				} else {
+					p.MetadataLogging = &enabled
+				}
 			default:
 				return nil, errors.New("unexpected processing histogram type")
 			}
@@ -312,8 +333,9 @@ func decodeMetrics(data []byte) (*Reading, error) {
 	if len(result.Pipelines) == 0 {
 		return nil, errors.New("no Nomarch pipeline metrics found")
 	}
+	required := uint16(1<<len(requiredMetrics)) - 1
 	for _, mask := range seen {
-		if mask != (1<<len(metricNames))-1 {
+		if mask&required != required {
 			return nil, errors.New("incomplete Nomarch metrics response")
 		}
 	}

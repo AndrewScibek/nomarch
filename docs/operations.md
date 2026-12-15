@@ -34,7 +34,7 @@ measurements behind the five-minute, fifteen-minute and one-hour views.
 | `-nomarch` | `NOMARCH_URL` | Fixed HTTP or HTTPS base URL. A path prefix is allowed. Omit credentials, query parameters and fragments. |
 | `-listen` | `127.0.0.1:18082` | Loopback host and port for the dashboard. Use port zero to choose a free port and read the address at startup. |
 | `-interval` | `5s` | Time between collection attempts, from `2s` to `1m`. Each attempt has at most five seconds or one interval, whichever is shorter. |
-| `-config` | Off | Read the matching server configuration at startup for pipeline limits, service order and dependencies. Restart the UI after changing the file. |
+| `-config` | Off | Read the matching server configuration at startup for pipeline limits, service order, dependencies and [logging settings](#check-what-nomarch-logs). Restart the UI after changing the file. |
 | `-reports` | Off | Follow a regular local file containing Nomarch's plain stdout for the loss list. |
 | `-lookup` | Off in live mode | Let local users look up completions and losses by exact UUID in the primary `-reports` file. |
 | `-compare-reports` | Off | Compare the primary `-reports` file with a second local Nomarch stdout file. Use a separate file per instance. |
@@ -51,6 +51,37 @@ names, required flags, child references and limits before it starts.
 It warns if the names in the file and in the metrics differ, or if an
 observed count exceeds a configured cap. Matching names alone cannot
 confirm service order. Keep the files in sync across deployments.
+
+## Check what Nomarch logs
+
+Open **Pipelines**, select a name and read **Log output**. The settings
+answer two different questions.
+
+| Row | What On enables | What Off keeps |
+| --- | --- | --- |
+| Completions | One success report per completed ID, available to UUID lookup when captured. | Completion counts and individual loss reports. |
+| Batch metadata | A line with the request's tags and its list of UUIDs when the sender supplies metadata. | The check-ins. Nomarch still validates the incoming metadata. |
+
+**Server** shows the last successful scrape for that pipeline. With
+`-config`, **File** shows what the UI read at startup. Both file settings
+default to On. The demo only shows its generated configuration. On a
+disconnected dashboard, **Last sample** can predate a restart.
+
+- If **Server** says **On** and **File** says **Off**, check the address
+  in **Connection** and the configuration paths used to start both
+  processes. A change on disk takes effect when each process reloads
+  its configuration at startup. Check the next successful sample.
+- **Unknown** means the server omitted that setting. Older servers
+  can ignore `log_metadata: false` and still write every tag and UUID.
+  Omit sensitive data at the sender. Check each instance before relying
+  on a change.
+- If **Completions** is **Off**, a successful event can be absent from
+  [UUID lookup](#look-up-a-uuid). A metadata line says that Nomarch
+  admitted a batch. It cannot prove that an event completed.
+
+These settings control what Nomarch tries to write. They cannot verify
+that a log collector stored a given line. Individual loss reports still
+contain event IDs, even with both settings off.
 
 ## Reading a time range
 
@@ -392,7 +423,7 @@ If a pipeline appears twice, check for a reused UUID or duplicate log
 lines before drawing a conclusion.
 
 **No matching reports** can mean the UUID never reached Nomarch,
-completion logging was disabled, or the relevant lines have rotated
+[completion logging](#check-what-nomarch-logs) was disabled, or the relevant lines have rotated
 out. The reader skips unfinished lines, lines over 32 KiB and a
 possible line fragment at the start of a clipped file. It displays
 **Limited history** when it detects a cut or a skipped candidate.
@@ -523,6 +554,13 @@ Omit `view` or request `view=full` to include chart data. Loss reports,
 Connection and the Pipelines list use the [smaller summary response](performance.md).
 Overview and selected pipeline details use the full response. The collector
 keeps sampling at the same interval for both views.
+
+Each pipeline row can include `completionLogging` and `metadataLogging`.
+The UI reads these optional booleans from `nomarch_completion_logging_enabled`
+and `nomarch_metadata_logging_enabled`. Zero means off, one means on.
+An absent gauge leaves that key out of both responses. The UI never
+substitutes the optional `definition.log_completions` or
+`definition.log_metadata` fields from the file for a missing measurement.
 
 Both views include `gaps`. When it is positive, `recentGaps` holds
 up to six [skipped intervals](#explain-a-gap) in descending time order.

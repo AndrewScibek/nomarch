@@ -262,6 +262,12 @@ progress::-moz-progress-bar {background:var(--accent-line);border-radius:4px}
 .facts div,.services li {border-top:1px solid var(--faint);display:flex;justify-content:space-between;gap:15px;padding:13px 0;align-items:center}
 .facts dt {color:var(--muted);font-size:13px}
 .facts dd {font-size:14px;font-weight:560;text-align:right;overflow-wrap:anywhere;max-width:60%}
+.log-output {padding:0 21px 14px}
+.log-output table {white-space:normal;overflow-wrap:anywhere}
+.log-output th,.log-output td {padding:7px 9px}
+.log-output tbody th {font-weight:450}
+.log-output th:not(:first-child),.log-output td {text-align:right}
+.log-output .notice {margin-top:6px}
 .services {list-style:none;padding:0 21px 10px}
 .service-name {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;font-size:14px;flex:1}
 .service-name strong {font-weight:570}
@@ -467,7 +473,7 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
   .legend span {gap:4px}
   .legend span:before {width:10px}
   .plot {flex-basis:193px;margin:3px 11px 15px 6px}
-  .facts,.services,.copy {padding-inline:15px}
+  .facts,.services,.copy,.log-output {padding-inline:15px}
   .capacity {padding:0 15px 15px}
   .sizing-fields {gap:8px}
   .sizing-fields label {font-size:12px;align-content:end}
@@ -479,9 +485,10 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
   .mobile-sort {display:flex;justify-content:space-between;align-items:center;padding:8px 15px 13px;font-size:12px;color:var(--muted)}
   .mobile-sort select {border:1px solid var(--border);padding:6px;border-radius:7px;background:var(--subtle);color:var(--ink)}
   .mobile-sort .text-link {font-size:12px}
-  table,tbody {display:block;white-space:normal;text-align:left}
-  thead {display:none}
-  tbody tr {display:grid;gap:11px 7px;padding:14px;border-top:1px solid var(--border);align-items:center}
+  .log-output th,.log-output td {padding:7px 4px}
+  :is(.pipelines,.report-table),:is(.pipelines,.report-table) tbody {display:block;white-space:normal;text-align:left}
+  :is(.pipelines,.report-table) thead {display:none}
+  :is(.pipelines,.report-table) tbody tr {display:grid;gap:11px 7px;padding:14px;border-top:1px solid var(--border);align-items:center}
   .pipelines tr {grid-template-columns:repeat(3,minmax(0,1fr))}
   .pipelines tr > *,.report-table tr > * {border:0;padding:0;min-width:0;text-align:left;font-size:13px;overflow-wrap:anywhere}
   .pipelines th {grid-column:1/3}
