@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"regexp"
@@ -14,60 +13,6 @@ import (
 	"time"
 	"unicode/utf8"
 )
-
-// Only public, operational configuration fields are sent to the browser.
-// The UI uses an explicit file path and never attempts to discover a config.
-type Definition struct {
-	Name           string    `json:"name"`
-	Window         uint64    `json:"max_seconds_to_reach_end"`
-	MaxTracked     *uint64   `json:"max_tracked_events,omitempty"`
-	LogCompletions *bool     `json:"log_completions,omitempty"`
-	Services       []Service `json:"services"`
-}
-
-type Service struct {
-	Name     string   `json:"name"`
-	Required bool     `json:"required"`
-	Children []string `json:"children"`
-}
-
-func definitions(path string) (map[string]*Definition, error) {
-	if path == "" {
-		return nil, nil
-	}
-	body, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var c struct {
-		Pipelines []*Definition `json:"pipelines"`
-	}
-	if json.Unmarshal(body, &c) != nil || len(c.Pipelines) == 0 {
-		return nil, errors.New("invalid Nomarch config")
-	}
-	names := map[string]*Definition{}
-	for _, p := range c.Pipelines {
-		if p == nil || strings.TrimSpace(p.Name) == "" || p.Window == 0 || names[p.Name] != nil || len(p.Services) == 0 || len(p.Services) > 32 || p.MaxTracked != nil && *p.MaxTracked == 0 {
-			return nil, errors.New("invalid or duplicate pipeline definition")
-		}
-		services := map[string]bool{}
-		for _, s := range p.Services {
-			if strings.TrimSpace(s.Name) == "" || services[s.Name] {
-				return nil, errors.New("invalid or duplicate service definition")
-			}
-			services[s.Name] = true
-		}
-		for _, s := range p.Services {
-			for _, child := range s.Children {
-				if !services[child] {
-					return nil, errors.New("unknown child service")
-				}
-			}
-		}
-		names[p.Name] = p
-	}
-	return names, nil
-}
 
 type Report struct {
 	At       int64    `json:"at"`

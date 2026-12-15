@@ -209,10 +209,20 @@ tbody td .name {max-width:270px}
 .rank .name {white-space:normal;overflow-wrap:anywhere}
 .rank .muted {grid-column:1/-1;font-size:12px}
 .rank:hover,.rank[aria-pressed=true] {border-color:var(--accent);background:var(--accent-bg)}
-.rank progress {grid-column:1/-1;width:100%;margin:7px 0 1px;appearance:none;border:0;height:5px;background:var(--border);border-radius:4px;overflow:hidden}
-.rank progress::-webkit-progress-bar {background:var(--border)}
-.rank progress::-webkit-progress-value {background:var(--accent-line);border-radius:4px}
-.rank progress::-moz-progress-bar {background:var(--accent-line);border-radius:4px}
+progress {grid-column:1/-1;width:100%;margin:7px 0 1px;appearance:none;border:0;height:5px;background:var(--border);border-radius:4px;overflow:hidden}
+progress::-webkit-progress-bar {background:var(--border)}
+progress::-webkit-progress-value {background:var(--accent-line);border-radius:4px}
+progress::-moz-progress-bar {background:var(--accent-line);border-radius:4px}
+.sizing .card-head {flex-wrap:wrap}
+.capacity {display:grid;grid-template-columns:minmax(0,1fr);padding:0 21px 19px;gap:12px}
+.usage,.sizing-head {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.capacity-bar {margin:0;height:8px}
+.sizing-head {border-top:1px solid var(--faint);padding-top:14px;margin-top:3px}
+.sizing-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.sizing-fields label {display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.sizing-fields input {width:100%;min-width:0;padding:9px 11px;color:var(--ink);border:1px solid var(--border);border-radius:7px;font-size:14px}
+.estimate {border-radius:8px;font-size:13px;padding:12px 13px;background:var(--accent-bg);color:var(--accent);overflow-wrap:anywhere}
+.estimate.over {background:var(--warning-bg);color:var(--warning)}
 .applied-filter {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:11px 21px;gap:8px;background:var(--accent-bg);color:var(--accent);overflow-wrap:anywhere;font-size:13px}
 .service-name .text-link {justify-self:start}
 .facts {padding:0 21px 8px}
@@ -330,6 +340,10 @@ dialog::backdrop {background:#0b203467;backdrop-filter:blur(2px)}
   .legend span:before {width:10px}
   .plot {flex-basis:193px;margin:3px 11px 15px 6px}
   .facts,.services,.copy {padding-inline:15px}
+  .capacity {padding:0 15px 15px}
+  .sizing-fields {gap:8px}
+  .sizing-fields label {font-size:12px;align-content:end}
+  .sizing-fields input {font-size:16px}
   .facts div,.services li {gap:9px}
   .facts dd {font-size:13px}
   .subhead {margin-inline:15px}

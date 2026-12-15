@@ -108,6 +108,7 @@ function list(entries) {
 
 let page = 'overview', range = '15m', selected = '', query = ''
 let serviceFilter = null
+let sizing = null
 let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
 let order = 'incomplete', descending = true, batch = 25
 let mode = 'light'
@@ -182,6 +183,9 @@ function lossPreview() {
 }
 
 function pipelineStatus(s) {
+  const cap = s.definition?.max_tracked_events
+  if (cap && s.tracked > cap) return pill('Check config', 'orange')
+  if (cap && s.tracked === cap) return pill('At limit', 'orange')
   if (!s.seconds) return pill('Waiting', 'gray')
   if (refused(s)) return pill('Check intake', 'orange')
   if (s.incomplete) return pill('Losses', 'orange')
@@ -265,6 +269,66 @@ function serviceList(def, report) {
   }))
 }
 
+// Use decimal arithmetic so, for example, 0.14 x 100 requires 14 slots.
+// The result is the steady arrival count rounded up to a whole ID.
+function neededSlots(rate, seconds) {
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(rate) || !/^\d+$/.test(seconds) || BigInt(seconds) === 0n) return null
+  const [whole, fraction = ''] = rate.split('.')
+  const scale = 10n ** BigInt(fraction.length)
+  return (BigInt(whole + fraction) * BigInt(seconds) + scale - 1n) / scale
+}
+
+function capacity(def, summary) {
+  const limit = def.max_tracked_events
+  const used = summary.tracked
+  const window = def.max_seconds_to_reach_end
+  if (!Number.isSafeInteger(window) || (limit && !Number.isSafeInteger(limit)) || used > limit) {
+    return card('ID capacity', empty('Check the configuration', 'The sample and configured limits cannot be compared reliably.', 'alert'))
+  }
+  const meter = limit ? el('progress', {class: 'capacity-bar', max: limit, value: used, 'aria-label': 'Tracked IDs as a share of the configured limit'}) : null
+  const current = el('div', 'usage',
+    el('strong', '', fmt(used) + ' tracked'), small(limit ? fmt(limit - used) + ' slots free' : 'No configured limit'))
+  const average = summary.seconds ? summary.added / summary.seconds : 0
+  const initialRate = average > 0 ? String(Number(average.toPrecision(5))) : ''
+  const input = (id, mode, value, placeholder) => el('input', {
+    id, type: 'text', inputmode: mode, value, placeholder, maxlength: 24,
+    autocomplete: 'off', spellcheck: false, 'aria-describedby': 'estimate',
+  })
+  const arrivals = input('new-rate', 'decimal', sizing?.rate ?? initialRate, 'e.g. 20')
+  const horizon = input('window-seconds', 'numeric', sizing?.seconds ?? window, 'e.g. 300')
+  const estimate = el('output', {id: 'estimate', for: 'new-rate window-seconds'})
+  const reset = button('Reset', () => { sizing = null; render() }, 'text-link', null, 'reset-estimate')
+  function update() {
+    const rate = arrivals.value.trim()
+    const slots = neededSlots(rate, horizon.value.trim())
+    estimate.className = 'estimate'
+    if (slots == null) {
+      estimate.textContent = rate ? 'Use a nonnegative rate and a positive whole number of seconds.' :
+        'Enter a peak rate to size the window.'
+      return
+    }
+    const difference = limit ? BigInt(limit) - slots : null
+    const detail = difference == null ? 'before burst allowance' : difference > 0n ? fmt(difference) + ' below the limit' :
+      difference === 0n ? 'at the configured limit' : fmt(-difference) + ' above the limit'
+    if (difference != null && difference <= 0n) estimate.classList.add('over')
+    estimate.replaceChildren(el('strong', '', fmt(slots) + (slots === 1n ? ' slot' : ' slots')), ' · ' + detail)
+  }
+  for (const field of [arrivals, horizon]) {
+    field.oninput = () => {
+      sizing = {rate: arrivals.value, seconds: horizon.value}
+      update()
+    }
+  }
+  update()
+  const fields = el('div', 'sizing-fields', el('label', '', 'New IDs / second', arrivals),
+    el('label', '', 'Window (seconds)', horizon))
+  const tip = small('Reset uses the recent average and configured window. Allow room for bursts. Estimates never change Nomarch.')
+  const content = el('div', 'capacity', current, meter,
+    el('div', 'sizing-head', el('h3', '', 'Estimate required slots'), reset),
+    fields, estimate, tip)
+  return card('ID capacity', content, limit ? pill(fmt(limit) + ' limit', used === limit ? 'orange' : 'gray') : null, 'sizing')
+}
+
 function inspections() {
   const s = data.summary, def = current()?.definition
   const batches = card('Batch processing', list([
@@ -279,11 +343,11 @@ function inspections() {
   ]), icon('pulse'))
   const sections = [el('div', 'pair', movement, batches)]
   if (selected) {
-    const note = def ? 'Window ' + duration(def.max_seconds_to_reach_end) + ' · ' +
-      (def.max_tracked_events ? fmt(def.max_tracked_events) + ' ID limit' : 'No ID limit') +
+    const note = def ? 'Window ' + duration(def.max_seconds_to_reach_end) +
       ' · Completion logs ' + (def.log_completions === false ? 'off' : 'on') : ''
     const back = button('All pipelines', () => navigate('pipelines', ''), 'text-link', null, 'all-pipelines')
-    sections.unshift(card(selected, el('div', '', note && el('p', 'subhead', note), serviceList(def)), back))
+    const services = card(selected, el('div', '', note && el('p', 'subhead', note), serviceList(def)), back)
+    sections.unshift(def ? el('div', 'pair', services, capacity(def, s)) : services)
     sections.push(el('div', 'split', throughput(), lossPreview()))
   } else {
     sections.unshift(pipelines())
@@ -456,6 +520,14 @@ function notices() {
     banners.push(notice((fault || data.problem) + '.' + stale, 'warn'))
   }
   if (paused) banners.push(notice('Automatic updates are paused in this tab. The collector is still running.'))
+  if (data?.configured) {
+    const matches = data.pipelines.filter(p => p.definition).length
+    if (matches !== data.configured || matches !== data.pipelines.length) {
+      banners.push(notice('The config and live pipeline names differ. Check the source and reload the matching config before using service details or limits.', 'warn'))
+    } else if (selectedRows().some(s => s.tracked > s.definition?.max_tracked_events)) {
+      banners.push(notice('Tracked IDs exceed a configured limit. Check that the config belongs to this Nomarch process.', 'warn'))
+    }
+  }
   if (data?.gaps) banners.push(notice('Skipped ' + data.gaps + ' interval(s) after a reset, missed scrape or incompatible sample.'))
   if (page === 'reports' && data?.log.partial) banners.push(notice('Report history is limited. Older entries may have rotated out or exceeded the read limit.'))
   if (page === 'reports' && (reportProblem || data?.log.problem)) banners.push(notice(reportProblem || data.log.problem, 'warn'))
@@ -499,7 +571,8 @@ function render() {
   }
   const focus = document.activeElement?.id
   const cursor = cursorState()
-  const activeSearch = focus === 'query' ? [$('query').selectionStart, $('query').selectionEnd] : null
+  const selection = ['query', 'new-rate', 'window-seconds'].includes(focus)
+    ? [$(focus).selectionStart, $(focus).selectionEnd] : null
   const scroll = document.querySelector('.scroll')?.scrollLeft || 0
   updateHeader()
   let contents
@@ -514,7 +587,7 @@ function render() {
   plot($('plot'), data, cursor)
   if (focus && $(focus) && $(focus) !== document.activeElement) {
     $(focus).focus({preventScroll: true})
-    if (activeSearch) $(focus).setSelectionRange(...activeSearch)
+    if (selection) $(focus).setSelectionRange(...selection)
   }
   const container = document.querySelector('.scroll')
   if (container) container.scrollLeft = scroll
@@ -599,6 +672,7 @@ function route() {
   const next = Object.hasOwn(titles, section) ? section : 'overview'
   const pipeline = options.get('pipeline') || ''
   if (next !== 'reports' || pipeline !== selected) serviceFilter = null
+  if (next !== 'pipelines' || pipeline !== selected) sizing = null
   const nextRange = ['5m', '15m', '1h'].includes(options.get('range')) ? options.get('range') : '15m'
   if (next !== page || selected !== pipeline || nextRange !== range) {
     if (page !== next) {

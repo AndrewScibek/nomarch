@@ -39,6 +39,12 @@ in memory and does not persist snapshots. Restarting the UI clears its
 metrics history. An enabled report reader can pick up older lines from
 the configured file on restart.
 
+Supply the same configuration that Nomarch loaded. The UI checks field
+names, required flags, child references and limits before it starts.
+It warns if the names in the file and in the metrics differ, or if an
+observed count exceeds a configured cap. Matching names alone cannot
+confirm service order. Keep the files in sync across deployments.
+
 ## Reading a time range
 
 The 5m, 15m and 1h views end at the last successful sample. The collector
@@ -81,6 +87,42 @@ activity from a measured zero.
 A dash means there isn't enough information. A zero means the measurement
 was available. Avoid computing a failure percentage by dividing incompletes
 by new IDs from a short range. Those groups may come from different windows.
+
+## Size a tracking window
+
+Open **Pipelines**, choose a pipeline and look at **ID capacity**.
+The top of the card shows the latest number of live IDs. When the
+configuration sets a limit, the bar shows how many slots they occupy
+and the text shows how many distinct new IDs would fit at that sample.
+The service can still accept updates to tracked IDs at the limit.
+
+The calculator below the bar answers a different question. How many
+slots would a steady stream of **new** IDs need for a given window?
+Multiply new attempts per second by the window in seconds, then round
+up. Updates and retries use existing slots. Completed IDs also keep
+their slots until expiry.
+
+For example, [open tenant onboarding in demo mode](http://127.0.0.1:18082/#pipelines?pipeline=tenant-onboarding).
+Its synthetic traffic has an 80,000-ID limit. The server's smaller
+example configuration uses a different cap.
+
+| New IDs per second | Window | Estimated slots | Compared with 80,000 |
+| ---: | ---: | ---: | ---: |
+| 200 | 300 s | 60,000 | 20,000 free |
+| 200 | 400 s | 80,000 | At the limit |
+| 300 | 300 s | 90,000 | 10,000 over |
+
+![The onboarding demo shows live usage above a separate estimate for 300 signups per second over five minutes.](capacity.png)
+
+**Reset** uses the selected range's recent average new-ID rate and
+the configured window. If there is no measured traffic, enter a rate
+yourself. Edits stay in this tab across refreshes and clear when you
+leave the pipeline. They never change the running server.
+
+Allow extra room for bursts and for the time between expiry checks.
+The measured average excludes attempts Nomarch rejected. Check client
+traffic and **ID limit reached** before sizing an overloaded pipeline.
+A shorter window can save space but report slow workers prematurely.
 
 ## Investigate a loss
 

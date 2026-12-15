@@ -253,11 +253,29 @@ func TestDefinitionsExposesOnlyOperationalFields(t *testing.T) {
 
 func TestDefinitionsRejectsInvalidConfiguration(t *testing.T) {
 	for name, content := range map[string]string{
-		"malformed json":    `{"pipelines":[`,
-		"blank pipeline":    strings.Replace(reportTestConfig, `"name":"orders"`, `"name":" "`, 1),
-		"zero cap":          strings.Replace(reportTestConfig, `"max_tracked_events":7`, `"max_tracked_events":0`, 1),
-		"duplicate service": strings.Replace(reportTestConfig, `"name":"review"`, `"name":"intake"`, 1),
-		"unknown child":     strings.Replace(reportTestConfig, `"children":["review"]`, `"children":["missing"]`, 1),
+		"malformed JSON":          `{"pipelines":[`,
+		"invalid UTF-8":           strings.Replace(reportTestConfig, "orders", "\xfforders", 1),
+		"unpaired surrogate":      strings.Replace(reportTestConfig, "orders", `orders\ud800`, 1),
+		"mismatched surrogate":    strings.Replace(reportTestConfig, "orders", `orders\ud800\u0061`, 1),
+		"empty pipelines":         `{"version":"valid-version","pipelines":[]}`,
+		"blank pipeline":          strings.Replace(reportTestConfig, `"name":"orders"`, `"name":" "`, 1),
+		"zero window":             strings.Replace(reportTestConfig, `"max_seconds_to_reach_end":15`, `"max_seconds_to_reach_end":0`, 1),
+		"zero cap":                strings.Replace(reportTestConfig, `"max_tracked_events":7`, `"max_tracked_events":0`, 1),
+		"duplicate service":       strings.Replace(reportTestConfig, `"name":"review"`, `"name":"intake"`, 1),
+		"unknown child":           strings.Replace(reportTestConfig, `"children":["review"]`, `"children":["missing"]`, 1),
+		"missing version":         strings.Replace(reportTestConfig, `"version":"synthetic-config",`, "", 1),
+		"null version":            strings.Replace(reportTestConfig, `"version":"synthetic-config"`, `"version":null`, 1),
+		"numeric version":         strings.Replace(reportTestConfig, `"version":"synthetic-config"`, `"version":1`, 1),
+		"missing required":        strings.Replace(reportTestConfig, `,"required":false`, "", 1),
+		"null required":           strings.Replace(reportTestConfig, `"required":false`, `"required":null`, 1),
+		"string required":         strings.Replace(reportTestConfig, `"required":false`, `"required":"false"`, 1),
+		"uppercase required only": strings.Replace(reportTestConfig, `"required":true`, `"REQUIRED":true`, 1),
+		"duplicate required":      strings.Replace(reportTestConfig, `"required":true`, `"required":true,"required":false`, 1),
+		"missing children":        strings.Replace(reportTestConfig, `,"children":[]`, "", 1),
+		"null children":           strings.Replace(reportTestConfig, `"children":[]`, `"children":null`, 1),
+		"string children":         strings.Replace(reportTestConfig, `"children":[]`, `"children":"review"`, 1),
+		"null log_completions":    strings.Replace(reportTestConfig, `"log_completions":false`, `"log_completions":null`, 1),
+		"string log_completions":  strings.Replace(reportTestConfig, `"log_completions":false`, `"log_completions":"false"`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.json")
@@ -266,5 +284,49 @@ func TestDefinitionsRejectsInvalidConfiguration(t *testing.T) {
 				t.Errorf("definitions() = %v, %v; want invalid config error", got, err)
 			}
 		})
+	}
+}
+
+func TestDefinitionsIgnoresCaseVariantsOfKnownFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	content := strings.Replace(reportTestConfig, `"required":true`, `"required":true,"REQUIRED":false`, 1)
+	writeReportFixture(t, path, content)
+	got, err := definitions(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := got["orders"]; p == nil || len(p.Services) != 2 || !p.Services[0].Required {
+		t.Fatalf("unknown uppercase field changed the service requirement: %+v", p)
+	}
+}
+
+func TestConfigEscapes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	writeReportFixture(t, path, strings.Replace(reportTestConfig, "orders", `\ud83d\udce6-\\ud800-\ufffd`, 1))
+	got, err := definitions(path)
+	if err != nil || got[`📦-\ud800-�`] == nil {
+		t.Fatalf("valid escaped pipeline name failed to round trip: %v, %v", got, err)
+	}
+}
+
+func TestDefinitionsDefaultsAndMissingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if got, err := definitions(path); got != nil || !os.IsNotExist(err) {
+		t.Fatalf("missing explicit config = %v, %v", got, err)
+	}
+	content := strings.NewReplacer(
+		`"version":"synthetic-config"`, `"version":""`,
+		`"max_tracked_events":7`, `"max_tracked_events":null`,
+		`"log_completions":false,`, "",
+	).Replace(reportTestConfig)
+	writeReportFixture(t, path, content)
+	got, err := definitions(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := got["orders"]
+	if p == nil || p.MaxTracked != nil || p.LogCompletions != nil || len(p.Services) != 2 ||
+		p.Services[1].Required || p.Services[1].Children == nil || len(p.Services[1].Children) != 0 {
+		t.Fatalf("expected omitted log/cap defaults and explicit optional terminal service: %+v", p)
 	}
 }

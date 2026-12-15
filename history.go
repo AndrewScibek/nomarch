@@ -75,24 +75,25 @@ type Point struct {
 }
 
 type View struct {
-	Demo      bool     `json:"demo"`
-	At        int64    `json:"at"`
-	Attempt   int64    `json:"attempt"`
-	Interval  int64    `json:"interval"`
-	Range     int64    `json:"range"`
-	Problem   string   `json:"problem,omitempty"`
-	Version   string   `json:"version"`
-	Grafana   string   `json:"grafana,omitempty"`
-	Cores     *float64 `json:"cores"`
-	RSS       *uint64  `json:"rss"`
-	Started   float64  `json:"started"`
-	Pipelines []Row    `json:"pipelines"`
-	Selected  string   `json:"selected"`
-	Summary   Stats    `json:"summary"`
-	Lifetime  Counters `json:"lifetime"`
-	Points    []Point  `json:"points"`
-	Gaps      int      `json:"gaps"`
-	Log       LogInfo  `json:"log"`
+	Demo       bool     `json:"demo"`
+	At         int64    `json:"at"`
+	Attempt    int64    `json:"attempt"`
+	Interval   int64    `json:"interval"`
+	Range      int64    `json:"range"`
+	Problem    string   `json:"problem,omitempty"`
+	Version    string   `json:"version"`
+	Grafana    string   `json:"grafana,omitempty"`
+	Configured int      `json:"configured,omitempty"`
+	Cores      *float64 `json:"cores"`
+	RSS        *uint64  `json:"rss"`
+	Started    float64  `json:"started"`
+	Pipelines  []Row    `json:"pipelines"`
+	Selected   string   `json:"selected"`
+	Summary    Stats    `json:"summary"`
+	Lifetime   Counters `json:"lifetime"`
+	Points     []Point  `json:"points"`
+	Gaps       int      `json:"gaps"`
+	Log        LogInfo  `json:"log"`
 }
 
 func (a Counters) since(b Counters) (Counters, bool) {
@@ -194,6 +195,7 @@ func (h *History) view(window time.Duration, selected string, config map[string]
 	v.Version = latest.Version
 	v.RSS = latest.RSS
 	v.Started = latest.Started
+	v.Configured = len(config)
 	if latest.Pipelines[selected] != nil {
 		v.Selected = selected
 	}

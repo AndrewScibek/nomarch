@@ -161,6 +161,7 @@ async function checkServiceLossReports(page, fixture) {
 
   await page.getByRole('link', {name: 'Pipelines', exact: true}).tap()
   await page.getByRole('button', {name: catalog, exact: true}).tap()
+  await checkSizing(page)
   const service = page.locator('.services li').filter({has: page.getByText('published', {exact: true})})
   await service.getByRole('button', {name: '2 loss reports', exact: true}).tap()
   await page.getByRole('heading', {name: 'Incomplete events'}).waitFor()
@@ -168,6 +169,35 @@ async function checkServiceLossReports(page, fixture) {
   assert.equal(await catalogRank.getAttribute('aria-pressed'), 'true')
   await expectReports(0, 1)
   await noOverflow(page, 'mobile service reports')
+}
+
+async function checkSizing(page) {
+  const rate = page.getByLabel('New IDs / second')
+  const seconds = page.getByLabel('Window (seconds)')
+  const result = page.locator('#estimate')
+  const meter = page.locator('.capacity-bar')
+  await meter.waitFor()
+  const limit = Number(await meter.getAttribute('max'))
+  assert(limit > 0)
+  await seconds.fill('100')
+  await rate.fill('0.14')
+  assert.match(await result.innerText(), /^14 slots /)
+  await seconds.fill('1')
+  await rate.fill(String(limit))
+  assert.match(await result.innerText(), /at the configured limit/)
+  await rate.fill(String(limit + 7))
+  assert.match(await result.innerText(), /7 above the limit/)
+  await noOverflow(page, 'mobile sizing')
+  const current = await rate.elementHandle()
+  await page.evaluate(() => document.getElementById('refresh').click())
+  await page.waitForFunction(input => !input.isConnected, current)
+  assert.equal(await rate.inputValue(), String(limit + 7))
+  assert.equal(await seconds.inputValue(), '1')
+  await seconds.fill('0')
+  assert.match(await result.innerText(), /positive whole number/)
+  await page.getByRole('button', {name: 'Reset', exact: true}).tap()
+  assert.equal(await seconds.inputValue(), '90')
+  assert.equal(Number(await meter.getAttribute('max')), limit)
 }
 
 function quietState(demo) {

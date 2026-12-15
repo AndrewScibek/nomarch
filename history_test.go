@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,6 +25,54 @@ func checkP95(t *testing.T, stats Stats, want float64, above bool) {
 	if got := *stats.P95; !(math.Abs(got-want) <= 1e-12) || stats.Above != above {
 		t.Fatalf("p95 = %g (above = %t), want %g (above = %t)", got, stats.Above, want, above)
 	}
+}
+
+func TestHistoryConfigMatchingDoesNotExposeUnseenDefinitions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "private-config.json")
+	content := strings.Replace(reportTestConfig, `"pipelines":[`, `"pipelines":[
+		{"name":"config-only-private","max_seconds_to_reach_end":8,
+		"services":[{"name":"config-only-secret-service","required":true,"children":[]}]},`, 1)
+	writeReportFixture(t, path, content)
+	config, err := definitions(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &History{interval: 5 * time.Second}
+	d := dashboard{history: h, reports: &ReportLog{}, config: config}
+	handler := d.routes()
+	assertNoConfigCount := func() {
+		t.Helper()
+		rec := dashboardRequest(handler, http.MethodGet, "/api/state")
+		v := dashboardJSON[map[string]json.RawMessage](t, rec)
+		if _, ok := v["configured"]; ok {
+			t.Errorf("unexpected config count without a comparable snapshot: %s", rec.Body)
+		}
+	}
+	assertNoConfigCount()
+	at := time.Unix(1700000000, 0)
+	h.record(at, &Reading{At: at, Version: "live-version", Pipelines: map[string]*Pipeline{
+		"orders": {}, "live-only": {},
+	}}, nil)
+	for _, pathAndFilter := range []string{"/api/state", "/api/state?pipeline=live-only", "/api/state?pipeline=orders"} {
+		rec := dashboardRequest(handler, http.MethodGet, pathAndFilter)
+		v := dashboardJSON[View](t, rec)
+		if v.Configured != 2 || v.Version != "live-version" || len(v.Pipelines) != 2 ||
+			v.Pipelines[0].Name != "live-only" || v.Pipelines[0].Definition != nil ||
+			v.Pipelines[1].Name != "orders" || v.Pipelines[1].Definition == nil || v.Pipelines[1].Definition.Window != 15 {
+			t.Fatalf("wrong configuration match counts or rows: configured=%d pipelines=%+v", v.Configured, v.Pipelines)
+		}
+		for _, private := range []string{"config-only-", "test-only-private", "synthetic-config", path} {
+			if strings.Contains(rec.Body.String(), private) {
+				t.Errorf("state leaked config data %q", private)
+			}
+		}
+	}
+	rec := dashboardRequest(handler, http.MethodGet, "/api/state?pipeline=config-only-private")
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "config-only-private") {
+		t.Errorf("an unmatched config name could be queried: %d %s", rec.Code, rec.Body)
+	}
+	d.config = nil
+	assertNoConfigCount()
 }
 
 func TestHistoryTotalsByWindowAndSelection(t *testing.T) {

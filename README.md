@@ -31,7 +31,8 @@ rollout from the pipeline list to a specific event.
   Without a report file, the panel beside the chart shows totals since
   Nomarch started. Pick a pipeline to narrow those totals.
 - **Pipelines** lists retries, expiries, queue pressure, rejected batches
-  and processing latency. Select a name to see its configured services.
+  and processing latency. Select a name to see its services and
+  [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
 - **Loss reports** ranks missing services. Select a service to see just
   that pipeline's matches. Narrow the results by UUID, pipeline or service
   and select an event to see its full mask.
