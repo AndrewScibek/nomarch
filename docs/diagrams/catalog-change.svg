@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="352" viewBox="0 0 920 352" role="img" aria-labelledby="title desc">
+  <title id="title">One mug, two revisions, three search deliveries</title>
+  <desc id="desc">Revision 42 reaches search first. The older revision 41 cannot replace it. A retry confirms 42 again. Nomarch completes 42 once and reports 41 missing search-visible.</desc>
+  <defs>
+    <marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3">
+      <path d="M0 0 6 3 0 6Z" fill="#526f89"/>
+    </marker>
+  </defs>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#17334d}
+    .label{font-weight:650;font-size:18px}
+    .detail{font-size:15px;fill:#49647e}
+    .flow{stroke:#526f89;stroke-width:2;fill:none;marker-end:url(#arrow)}
+    .card{fill:#fff;stroke:#bfcede;stroke-width:1.5}
+    .ok{fill:#006348}
+    .loss{fill:#93400d}
+  </style>
+  <rect width="920" height="352" rx="16" fill="#f4f7fb"/>
+  <g text-anchor="middle">
+    <text class="label" x="460" y="38">Search receives the newer revision first</text>
+    <rect class="card" x="24" y="62" width="250" height="130" rx="12"/>
+    <rect class="card" x="335" y="62" width="250" height="130" rx="12"/>
+    <rect class="card" x="646" y="62" width="250" height="130" rx="12"/>
+    <path class="flow" d="M274 127H330"/>
+    <path class="flow" d="M585 127H641"/>
+    <text class="label" x="149" y="96">42 · Teal mug</text>
+    <text x="149" y="133">Store revision 42</text>
+    <text x="149" y="166" class="ok">Report 42 as visible</text>
+    <text class="label" x="460" y="96">41 · Blue mug</text>
+    <text x="460" y="133">Keep revision 42</text>
+    <text x="460" y="166" class="loss">No check-in for 41</text>
+    <text class="label" x="771" y="96">42 · Retry</text>
+    <text x="771" y="133">Keep revision 42</text>
+    <text x="771" y="166" class="ok">Report 42 again</text>
+    <text class="detail" x="460" y="222">The cache and analytics workers reported both UUIDs.</text>
+    <rect x="24" y="245" width="425" height="82" rx="11" fill="#d8f5e9"/>
+    <rect x="471" y="245" width="425" height="82" rx="11" fill="#fff1df"/>
+    <text class="label ok" x="236" y="277">Revision 42 · 1111</text>
+    <text class="ok" x="236" y="306">Two confirmations, one completion</text>
+    <text class="label loss" x="683" y="277">Revision 41 · 1011</text>
+    <text class="loss" x="683" y="306">Missing search-visible at expiry</text>
+  </g>
+</svg>

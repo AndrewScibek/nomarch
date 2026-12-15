@@ -21,7 +21,8 @@ point you to the signup UUID that never checked in at `owner-access`.
 ## Run the examples
 
 From the repository root, use a stable Rust toolchain and Python 3.9+
-with its standard library. The webhook and backup examples use `sqlite3`.
+with its standard library. The webhook, catalog and backup examples
+use Python's `sqlite3` module.
 Run all eight cases or name the ones you want.
 
 ```sh
@@ -186,16 +187,38 @@ observations.
 
 ### catalog-change
 
-Publish a UUID per product revision. The publisher reports `published`.
-A cache worker reports `cache-invalidated` after eviction. A search worker
-reports `search-visible` when a query sees that revision. Either worker
-can finish first. `analytics` is optional.
+A shop changes a mug's title twice. The catalog publishes revision 41
+and then 42. Both updates reach the cache and analytics workers. The
+search worker receives 42 first, then 41, then a retry of 42.
+Should the older revision replace the newer listing?
 
-If the product page updates while search stays stale, use the UUID to
-check the indexer's offset and refresh delay. Two updates to one product
-need different IDs or a late result for the first can complete the second.
-If some products intentionally skip search, give them a separate pipeline
-with different requirements.
+![Search keeps the newer title. Two confirmations complete revision 42 once. Revision 41 expires without search-visible.](diagrams/catalog-change.svg)
+
+```sh
+python3 -B examples/use-cases/simulate.py catalog-change
+```
+
+The [search example](../examples/use-cases/catalog_change.py) uses a
+temporary SQLite table as a search index. A writer updates the listing
+only when the revision advances. A second connection queries the saved
+revision and title before reporting `search-visible`.
+
+| Delivery | What the query finds | What Nomarch sees |
+| --- | --- | --- |
+| 42 · Teal mug | 42 · Teal mug | The UUID for 42 completes. |
+| 41 · Blue mug | 42 · Teal mug | No check-in for 41. |
+| 42 · Retry | 42 · Teal mug | The same UUID checks in again. |
+
+Send `published` with one UUID per revision, `cache-invalidated` after
+eviction and `search-visible` after a matching query. Cache and search
+can finish in either order. `analytics` is optional. Reusing the product
+ID for both revisions would hide which update reached search.
+
+**Decide what customers need to see.** If every revision must be visible,
+use the missing UUID to check message ordering, the indexer's offset and
+refresh delays. If the product promises only the latest state, skipping
+41 is intentional here. Track the revision selected for publication after
+combining updates, or probe the latest version directly.
 
 ## CI/CD
 
