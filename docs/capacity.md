@@ -21,7 +21,7 @@ Completed attempts stay in memory until their original deadline.
 | [GitHub Actions](use-cases.md#github-checks) | 600 runs in 20 minutes, each with a start and two passing jobs | 600 |
 | [Kubernetes rollout](use-cases.md#k8s-rollout) | 40 distinct deployments in 10 minutes, even if probes retry | 40 |
 
-The [example configuration](../examples/use-cases/config.json) allows
+The [example configuration](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/config.json) allows
 10,000 IDs per pipeline. If 6,000 signups are still live, a single
 batch of 5,000 new UUIDs will get HTTP 503. Nomarch admits **none**
 of that batch. Retrying it immediately or splitting it into smaller
@@ -107,8 +107,11 @@ Other allocators can behave differently.
 
 ## Try the comparison locally
 
+Check out the [private examples repository](README.md#run-the-examples)
+next to `nomarch` for the glibc wrapper.
+
 Use a disposable Linux environment with glibc, Python 3.10+ and a
-release build. The [wrapper](../examples/monitoring/trim-128k.sh)
+release build. The [wrapper](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/monitoring/trim-128k.sh)
 changes the allocator setting only for the second executable. The
 [runner](../scripts/compare.py) starts both versions on loopback with
 temporary configs. It never targets an existing Nomarch listener.
@@ -118,7 +121,7 @@ cargo build --release --locked
 getconf GNU_LIBC_VERSION
 (
   unset MALLOC_TRIM_THRESHOLD_
-  python3 -B scripts/compare.py target/release/nomarch examples/monitoring/trim-128k.sh \
+  python3 -B scripts/compare.py target/release/nomarch ../nomarch-examples/examples/monitoring/trim-128k.sh \
     --mode missing --events 100000 --batch 5000 --window 2 --cycles 3 --trials 2
 )
 ```

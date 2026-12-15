@@ -1,6 +1,9 @@
 # How many webhook check-ins belong in one request?
 
-[Docs](README.md) · [Webhook example](use-cases.md#webhook-delivery) · [Run the code](../examples/use-cases/batching.py)
+[Docs](README.md) · [Webhook example](use-cases.md#webhook-delivery) · [Run the code](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/batching.py)
+
+The runnable files are in the [private examples checkout](README.md#run-the-examples).
+Start the commands below in the `nomarch` directory.
 
 A help desk has 4,096 alerts waiting. The inbox, broker and ticket worker
 each have one check-in per alert. Sending all 12,288 observations one at
@@ -18,7 +21,7 @@ with its standard library.
 
 ```sh
 cargo build --release --locked
-python3 -B examples/use-cases/batching.py
+python3 -B ../nomarch-examples/examples/use-cases/batching.py
 ```
 
 The script starts a temporary Nomarch process on loopback. Each of
@@ -49,7 +52,7 @@ for alert I could wait forever.
 
 ## What changes with traffic?
 
-The [benchmark](../examples/use-cases/measure_batches.py) uses the same
+The [benchmark](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/measure_batches.py) uses the same
 three services. This time every alert completes. It compares different
 batch sizes on the [same server build](https://github.com/AndrewScibek/nomarch/commit/7a885854f90a5d3d8e2b460c53991955ac2ce481).
 Each row below summarizes eight fresh processes. Times are in milliseconds.
@@ -129,7 +132,7 @@ repository root. The benchmark writes CSV to stdout and needs no running
 server.
 
 ```sh
-python3 -B examples/use-cases/measure_batches.py --trials 8 > trials.csv
+python3 -B ../nomarch-examples/examples/use-cases/measure_batches.py --trials 8 > trials.csv
 python3 -B docs/benchmarks/webhook-batches/summarize.py trials.csv
 ```
 
@@ -140,7 +143,7 @@ and Python 3.12.14. The client ran on CPU
 where those CPUs are available, run
 
 ```sh
-taskset -c 0,2,4,6,12 nice -n 14 python3 -B examples/use-cases/measure_batches.py \
+taskset -c 0,2,4,6,12 nice -n 14 python3 -B ../nomarch-examples/examples/use-cases/measure_batches.py \
   --client-cpu 12 --trials 8 > trials.csv
 ```
 

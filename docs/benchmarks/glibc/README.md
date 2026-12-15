@@ -65,6 +65,7 @@ with older builds and emits whole-process statistics.
 ## Cross-check with the public runner
 
 A second [six-pair run](public-runner.csv) used the command below.
+The wrapper is in the [private examples checkout](../../README.md#run-the-examples).
 Choose logical CPUs available on the test host. The chosen IDs keep
 the client on a different CPU from the four server CPUs.
 
@@ -72,7 +73,7 @@ the client on a different CPU from the four server CPUs.
 (
   unset MALLOC_TRIM_THRESHOLD_
   taskset -c 22 python3 -B scripts/compare.py \
-    target/release/nomarch examples/monitoring/trim-128k.sh \
+    target/release/nomarch ../nomarch-examples/examples/monitoring/trim-128k.sh \
     --server-cpus 14,16,18,20 --mode missing --events 1000000 \
     --batch 5000 --window 2 --cycles 3 --trials 6
 )

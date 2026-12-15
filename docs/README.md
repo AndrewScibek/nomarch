@@ -11,6 +11,28 @@ take the same idea into distributed applications and delivery systems.
 | CI/CD | [Find a missing file in a published ZIP](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |
 | Kubernetes | [Verify a rollout and the build it serves](use-cases.md#k8s-rollout) · [Catch a backup that omits attachments](use-cases.md#scheduled-backup) |
 
+## Run the examples
+
+The guides, diagrams and measurements live here in `nomarch`.
+Runnable code, sample configurations, alert rules and the Grafana
+dashboard live in [AndrewScibek/nomarch-examples](https://github.com/AndrewScibek/nomarch-examples).
+Access to that private repository is separate. You can
+[configure the server](operations.md#configure-the-process) and
+[connect a client](operations.md#http-api) independently.
+
+From the `nomarch` root, clone the private repository next to this one
+and build the server. Skip the clone if the checkout already exists.
+
+```sh
+git clone https://github.com/AndrewScibek/nomarch-examples.git ../nomarch-examples
+cargo build --release --locked
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py
+```
+
+Use Python 3.9+ with `sqlite3`. The simulator looks for the release
+binary in the sibling `nomarch` checkout. Pass `--binary /path/to/nomarch`
+if your working directories have different names.
+
 ## Guides
 
 - [Connect your own workers](use-cases.md#connect-your-own-workers) with a

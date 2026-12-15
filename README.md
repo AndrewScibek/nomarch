@@ -19,23 +19,36 @@ reached its destination.
 Want a real application example? [Try eight use cases](docs/use-cases.md)
 for SaaS, microservices, CI/CD, GitHub Actions and Kubernetes.
 
-## See it happen
+## Run the server
 
-Use a recent stable Rust toolchain. From the repository root, build the
-server and start it with the [four-second demo configuration](examples/duck-race/config.json).
-Nomarch reads `config.json` from its working directory.
+Use a recent stable Rust toolchain. Create your own
+[`config.json`](docs/operations.md#configure-the-process) in the working
+directory. The repository ignores this local file. Build and start
+Nomarch from the repository root.
 
 ```sh
 cargo build --release --locked
-cd examples/duck-race
-NOMARCH_BIND=127.0.0.1:18080 ../../target/release/nomarch
+NOMARCH_BIND=127.0.0.1:8080 target/release/nomarch
+```
+
+## See it happen
+
+For the race, use the [private examples checkout](docs/README.md#run-the-examples).
+The four-second configuration lives with the sender. Run the following
+from `nomarch` in a fresh terminal.
+
+```sh
+cargo build --release --locked
+server="$PWD/target/release/nomarch"
+cd ../nomarch-examples/examples/duck-race
+NOMARCH_BIND=127.0.0.1:18080 "$server"
 ```
 
 In a second terminal at the repository root, run the example with `curl`
 and a POSIX shell.
 
 ```sh
-./examples/duck-race/send.sh
+../nomarch-examples/examples/duck-race/send.sh
 ```
 
 The script waits for startup suppression to end, sends the six check-ins
@@ -93,15 +106,16 @@ deadlines and the speed of your log destination all affect the result.
 
 ## Learn more
 
-- [Documentation and examples](docs/README.md) includes a local simulator,
-  a Python client and a GitHub Actions workflow you can adapt.
+- [Documentation](docs/README.md) explains the use cases and how to run
+  the simulator, Python client and GitHub Actions workflow from the
+  [private examples repository](https://github.com/AndrewScibek/nomarch-examples).
 - [Configure and operate Nomarch](docs/operations.md) covers deadlines,
   optional services, memory limits, retry handling and PromQL.
-- [Monitor Nomarch in Grafana](docs/grafana.md) includes an importable
-  dashboard, a Prometheus scrape configuration and sample traffic.
+- [Monitor Nomarch in Grafana](docs/grafana.md) explains how to import
+  the dashboard, configure Prometheus and generate sample traffic.
 - [How the tracker works](docs/design.md) follows a batch through the index,
   expiry queue and report writer.
 - [Performance and upstream comparison](docs/performance.md) shows what
   changed from `badtuple/nomarch`, measured trade-offs and how to rerun the tests.
 - [Nomarch Bench](https://github.com/AndrewScibek/nomarch-bench) exercises
-  the two pipelines in the repository's [larger sample](config.json).
+  the two pipelines in the [benchmark configuration](https://github.com/AndrewScibek/nomarch-examples/blob/master/config.json).

@@ -1,6 +1,9 @@
 # Monitor Nomarch in Grafana
 
-[Docs](README.md) · [Dashboard JSON](../examples/monitoring/nomarch.json) · [Prometheus example](../examples/monitoring/prometheus.yml) · [Metric definitions](operations.md#metrics)
+[Docs](README.md) · [Dashboard JSON](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/monitoring/nomarch.json) · [Prometheus example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/monitoring/prometheus.yml) · [Metric definitions](operations.md#metrics)
+
+The runnable files are in the [private examples checkout](README.md#run-the-examples).
+Start the commands below in the `nomarch` directory.
 
 Use the dashboard to find **which pipeline** is losing check-ins and
 **when** it started. Then look in Nomarch's log for the affected UUIDs
@@ -26,8 +29,8 @@ If Prometheus already scrapes Nomarch, start here. Otherwise run the
 
 1. [Configure a Prometheus data source](https://grafana.com/docs/grafana/latest/datasources/prometheus/configure/)
    in Grafana. Set its scrape interval to match the actual target.
-2. Save [`nomarch.json`](../examples/monitoring/nomarch.json) from this
-   repository. In Grafana, open **Dashboards**, choose **New**, then
+2. Save [`nomarch.json`](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/monitoring/nomarch.json) from
+   `nomarch-examples`. In Grafana, open **Dashboards**, choose **New**, then
    **Import dashboard**. Upload the JSON and select the Prometheus data
    source. See [Grafana's import guide](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/import-dashboards/)
    for folder and UID options.
@@ -53,10 +56,10 @@ with a fresh data directory. The sample scrapes `127.0.0.1:18081` every
 15 seconds. The target will be down until the second command block starts.
 
 ```sh
-promtool check config examples/monitoring/prometheus.yml
+promtool check config ../nomarch-examples/examples/monitoring/prometheus.yml
 data=$(mktemp -d)
 echo "$data"
-prometheus --config.file=examples/monitoring/prometheus.yml \
+prometheus --config.file=../nomarch-examples/examples/monitoring/prometheus.yml \
   --storage.tsdb.path="$data" --web.listen-address=127.0.0.1:9090
 ```
 
@@ -67,7 +70,7 @@ viewing the dashboard.
 
 ```sh
 cargo build --release --locked
-python3 -B examples/use-cases/simulate.py --monitor-seconds 180 \
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py --monitor-seconds 180 \
   tenant-onboarding github-checks k8s-rollout
 ```
 

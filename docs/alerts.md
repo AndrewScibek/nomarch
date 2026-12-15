@@ -1,6 +1,9 @@
 # Alert on missed steps and rejected batches
 
-[Docs](README.md) · [Grafana](grafana.md) · [Rules](../examples/monitoring/alerts.yml) · [Rule tests](../examples/monitoring/alerts.test.yml)
+[Docs](README.md) · [Grafana](grafana.md) · [Rules](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/monitoring/alerts.yml) · [Rule tests](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/monitoring/alerts.test.yml)
+
+The runnable files are in the [private examples checkout](README.md#run-the-examples).
+Start the commands below in the `nomarch` directory.
 
 A release can be worth investigating after **one** missed smoke test.
 For a busy signup service, you might want to act on a sustained rise
@@ -37,8 +40,8 @@ target inventory separately.
 From the repository root, use `promtool` from the Prometheus distribution.
 
 ```sh
-promtool check rules examples/monitoring/alerts.yml
-promtool test rules examples/monitoring/alerts.test.yml
+promtool check rules ../nomarch-examples/examples/monitoring/alerts.yml
+promtool test rules ../nomarch-examples/examples/monitoring/alerts.test.yml
 ```
 
 The [rule tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
@@ -58,7 +61,7 @@ and 18081. Leave Prometheus running while you start the simulator.
 
 ```sh
 run=$(mktemp -d)
-cp examples/monitoring/alerts.yml examples/monitoring/prometheus.yml "$run/"
+cp ../nomarch-examples/examples/monitoring/alerts.yml ../nomarch-examples/examples/monitoring/prometheus.yml "$run/"
 printf '\nrule_files:\n  - alerts.yml\n' >> "$run/prometheus.yml"
 promtool check config "$run/prometheus.yml"
 prometheus --config.file="$run/prometheus.yml" \
@@ -72,7 +75,7 @@ to fire. Allow about eight minutes for the entire run.
 
 ```sh
 cargo build --release --locked
-python3 -B examples/use-cases/simulate.py --monitor-seconds 420 \
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py --monitor-seconds 420 \
   tenant-onboarding github-checks k8s-rollout
 ```
 

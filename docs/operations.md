@@ -23,10 +23,11 @@ all IPv4 interfaces. Use `127.0.0.1:8080` for a local run. The same listener
 serves health, events and metrics over HTTP. Restrict access to trusted
 callers. Provide authentication and TLS outside Nomarch if needed.
 
-The [duck race](../examples/duck-race/config.json) is a complete file.
-The repository's [root config](../config.json) defines two independent
-pipelines with different deadlines. Choose the window for your workload
-before using either example with real traffic.
+Create the file in your working directory. The root JSON object contains
+`version` and `pipelines`. Each entry in `pipelines` contains `name`,
+`max_seconds_to_reach_end` and `services`. Supply the optional settings
+on the pipeline where they apply. Each entry in `services` contains
+`name`, `required` and `children`.
 
 | Field | What to choose |
 | --- | --- |
@@ -36,6 +37,11 @@ before using either example with real traffic.
 | `max_tracked_events` | Optional positive limit on distinct live IDs **per pipeline**, including completed IDs. Omit it for time-based retention alone. |
 | `log_completions` | Defaults to `true`. Set it to `false` to keep success counts and individual loss reports while skipping lines for successful IDs. |
 | `services` | One to 32 services per pipeline. Each needs a unique nonblank `name`, a `required` boolean and a `children` array of names in the same pipeline. Use `[]` for a leaf. |
+
+The [private examples checkout](README.md#run-the-examples) includes a
+[four-second race](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/duck-race/config.json)
+and a [two-pipeline configuration](https://github.com/AndrewScibek/nomarch-examples/blob/master/config.json).
+Choose the window for your workload before using either with real traffic.
 
 The process validates the configuration before starting its workers.
 Restart to load changes. A restart begins a fresh window for every ID.

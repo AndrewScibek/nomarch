@@ -1,6 +1,9 @@
 # Where can Nomarch catch a missed step?
 
-[Docs](README.md) · [Example configuration](../examples/use-cases/config.json) · [Run the examples](#run-the-examples)
+[Docs](README.md) · [Example configuration](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/config.json) · [Run the examples](#run-the-examples)
+
+The runnable files are in the [private examples checkout](README.md#run-the-examples).
+Start the commands below in the `nomarch` directory.
 
 A new customer gets a welcome email. They can open their workspace, but
 they can't invite teammates. Which signup missed the owner role? A count of
@@ -27,11 +30,11 @@ Run all eight cases or name the ones you want.
 
 ```sh
 cargo build --release --locked
-python3 -B examples/use-cases/simulate.py
-python3 -B examples/use-cases/simulate.py tenant-onboarding github-checks k8s-rollout
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py tenant-onboarding github-checks k8s-rollout
 ```
 
-The [simulator](../examples/use-cases/simulate.py) starts a private
+The [simulator](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/simulate.py) starts a private
 loopback process on a free port. It copies the selected configuration
 into a temporary directory, shortens each window to two seconds, waits
 out startup suppression and sends real HTTP requests. It verifies every
@@ -60,21 +63,22 @@ pass it through job arguments, message headers or workflow outputs. Keep
 the UUID stable when retrying delivery. Give the next independent attempt
 a new UUID, even for the same customer, commit or deployment.
 
-To try individual steps, start the server in `examples/use-cases` using
+To try individual steps, start the server in `../nomarch-examples/examples/use-cases` using
 the original windows. Run each block in a separate terminal,
 starting at the repository root.
 
 ```sh
-cd examples/use-cases
-NOMARCH_BIND=127.0.0.1:18081 ../../target/release/nomarch
+server="$PWD/target/release/nomarch"
+cd ../nomarch-examples/examples/use-cases
+NOMARCH_BIND=127.0.0.1:18081 "$server"
 ```
 
 ```sh
 export NOMARCH_URL=http://127.0.0.1:18081
 id=$(python3 -c 'import uuid; print(uuid.uuid4())')
-python3 examples/use-cases/report.py tenant-onboarding workspace-created "$id"
-python3 examples/use-cases/report.py tenant-onboarding owner-access "$id"
-python3 examples/use-cases/report.py tenant-onboarding schema-ready "$id"
+python3 ../nomarch-examples/examples/use-cases/report.py tenant-onboarding workspace-created "$id"
+python3 ../nomarch-examples/examples/use-cases/report.py tenant-onboarding owner-access "$id"
+python3 ../nomarch-examples/examples/use-cases/report.py tenant-onboarding schema-ready "$id"
 ```
 
 The third request completes the attempt even if the email hasn't gone
@@ -82,7 +86,7 @@ out. On a fresh server, use the simulator to see an immediate example
 of a missing check-in. During [startup suppression](operations.md#deadlines-and-retries)
 Nomarch counts early incomplete expiries separately.
 
-The [small client](../examples/use-cases/report.py) sends one request
+The [small client](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/report.py) sends one request
 per invocation and accepts several UUIDs for the same step. For sustained
 traffic, batch IDs asynchronously, reuse connections and monitor
 [rejections](operations.md#responses). Keep customer data, credentials and
@@ -101,10 +105,10 @@ own a workspace?" passes for both signups. The check needs to ask
 ![Three workers share a signup UUID. The schema and welcome email succeed. At five minutes Nomarch reports the missing owner-access grant.](diagrams/tenant-onboarding.svg)
 
 ```sh
-python3 -B examples/use-cases/simulate.py tenant-onboarding
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py tenant-onboarding
 ```
 
-The [onboarding example](../examples/use-cases/tenant_onboarding.py)
+The [onboarding example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/tenant_onboarding.py)
 stores both workspaces and their membership rows in SQLite. It simulates
 the welcome messages and queries the role by workspace **and** user.
 
@@ -130,10 +134,10 @@ and both return HTTP 200. The customer opens June's file and sees May's
 numbers again.
 
 ```sh
-python3 -B examples/use-cases/simulate.py saas-export
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py saas-export
 ```
 
-The [export worker and probe](../examples/use-cases/saas_export.py)
+The [export worker and probe](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/saas_export.py)
 render two CSVs, save the expected digest for each UUID and serve the
 files on a temporary loopback port. A stale lookup points both links at
 the first object. The probe downloads May twice and June once.
@@ -164,10 +168,10 @@ twice. The consumer opens a ticket, loses the acknowledgement and receives
 the same message again. Meanwhile the next alert waits in the queue.
 
 ```sh
-python3 -B examples/use-cases/simulate.py webhook-delivery
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py webhook-delivery
 ```
 
-The [working example](../examples/use-cases/webhook.py) uses an in-memory
+The [working example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/webhook.py) uses an in-memory
 SQLite database and a queue. It checks both the application result and
 Nomarch's output. The two UUIDs change on every run.
 
@@ -221,10 +225,10 @@ Should the older revision replace the newer listing?
 ![Search keeps the newer title. Two confirmations complete revision 42 once. Revision 41 expires without search-visible.](diagrams/catalog-change.svg)
 
 ```sh
-python3 -B examples/use-cases/simulate.py catalog-change
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py catalog-change
 ```
 
-The [search example](../examples/use-cases/catalog_change.py) uses a
+The [search example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/catalog_change.py) uses a
 temporary SQLite table as a search index. A writer updates the listing
 only when the revision advances. A second connection queries the saved
 revision and title before reporting `search-visible`.
@@ -261,10 +265,10 @@ builder. How do you catch that before deploying the site?
 ![The v41 and v42 downloads both match their digests. Only v41 includes site.css. Nomarch reports smoke-passed missing for v42.](diagrams/release-candidate.svg)
 
 ```sh
-python3 -B examples/use-cases/simulate.py release-candidate
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py release-candidate
 ```
 
-The [release example](../examples/use-cases/release_candidate.py) builds
+The [release example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/release_candidate.py) builds
 two ZIPs in memory and saves each under its version in a mock registry.
 It models a successful `signed` callback from CI without using keys.
 The smoke test reads back each ZIP, checks the digest and looks for the
@@ -287,7 +291,7 @@ enforce signing or block a deployment.
 
 ![The start job and Rust job check in with one UUID. At 20 minutes, the mask ends in 011 and Python's pass is missing.](diagrams/github-checks.svg)
 
-The [GitHub Actions workflow](../examples/use-cases/github-actions.yml)
+The [GitHub Actions workflow](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/github-actions.yml)
 generates a UUID in a start job. Both test jobs use the same
 [job output](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs).
 The [matrix](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations)
@@ -301,12 +305,15 @@ because only `started` and `rust-passed` checked in. The simulator
 uses a two-second deadline and runs without a GitHub connection.
 
 ```sh
-python3 -B examples/use-cases/simulate.py github-checks
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py github-checks
 ```
 
-- To adapt it, keep `report.py` in the repository, set the `NOMARCH_URL`
-  variable to a trusted endpoint reachable from the runners, and review
-  the [checkout step](https://github.com/actions/checkout) and test commands.
+- To run the template from `nomarch-examples`, set `NOMARCH_URL` to a
+  trusted endpoint reachable from the runners. The workflow checks out
+  `nomarch` under `server/`. Supply `NOMARCH_READ_TOKEN` as an Actions
+  secret with read access to that repository's contents. Review the
+  [private checkout](https://github.com/actions/checkout#checkout-multiple-repos-private)
+  and pin the server revision when comparing runs.
   The example lives outside `.github/workflows` and runs only if installed
   and manually dispatched.
 - If `python-passed` is missing, look for a failed, skipped or cancelled
@@ -359,7 +366,7 @@ deployment tool. By default [`kubectl rollout status`](https://kubernetes.io/doc
 can follow a newer rollout. Pin the revision so a later deploy cannot
 satisfy the earlier check.
 
-Run the [rollout check](../examples/use-cases/k8s-rollout.sh) after the
+Run the [rollout check](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/k8s-rollout.sh) after the
 deployment tool accepts the change. It reads an existing Deployment and
 probes your application. It does not apply manifests. Use a POSIX shell,
 `kubectl`, curl and Python. Replace the example values with your target,
@@ -371,7 +378,7 @@ export NOMARCH_URL=http://127.0.0.1:18081
 export KUBE_CONTEXT=staging NS=notes NAME=editor REVISION=42
 export VERSION_URL=https://notes.example.invalid/version EXPECTED_BUILD=build-384
 export EVENT_ID=$(python3 -c 'import uuid; print(uuid.uuid4())')
-examples/use-cases/k8s-rollout.sh
+../nomarch-examples/examples/use-cases/k8s-rollout.sh
 ```
 
 | What happened | Last successful check-in if monitoring worked | Script result |
@@ -390,7 +397,7 @@ run the tests from the repository root. The rollout test uses a temporary
 `kubectl` stand-in and a loopback HTTP server. It needs curl and a POSIX shell.
 
 ```sh
-python3 -B -m unittest discover -s examples/use-cases
+python3 -B -m unittest discover -s ../nomarch-examples/examples/use-cases
 ```
 
 ### scheduled-backup
@@ -402,10 +409,10 @@ attachment. Which backup can you use?
 ![The first backup includes the database and attachment. The second contains a valid database alone. Only the first earns a restore check-in.](diagrams/scheduled-backup.svg)
 
 ```sh
-python3 -B examples/use-cases/simulate.py scheduled-backup
+python3 -B ../nomarch-examples/examples/use-cases/simulate.py scheduled-backup
 ```
 
-The [local example](../examples/use-cases/scheduled_backup.py) writes
+The [local example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/scheduled_backup.py) writes
 two snapshots to temporary directories and restores each into a fresh
 database. Both pass [SQLite's integrity check](https://www.sqlite.org/pragma.html#pragma_integrity_check).
 The verifier also checks the note's revision and compares the attachment's

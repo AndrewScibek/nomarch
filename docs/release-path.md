@@ -1,6 +1,9 @@
 # Which attempt actually shipped v42?
 
-[Docs](README.md) · [Run the example](../examples/use-cases/release_path.py) · [Check the configuration](../examples/use-cases/config.json)
+[Docs](README.md) · [Run the example](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/release_path.py) · [Check the configuration](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/config.json)
+
+The runnable files are in the [private examples checkout](README.md#run-the-examples).
+Start the commands below in the `nomarch` directory.
 
 A team tries to ship v42 four times. The tests eventually pass, the build
 is published and Kubernetes says the Deployment is ready. A customer
@@ -19,7 +22,7 @@ with the standard library.
 
 ```sh
 cargo build --release --locked
-python3 -B examples/use-cases/release_path.py
+python3 -B ../nomarch-examples/examples/use-cases/release_path.py
 ```
 
 The script runs Nomarch on a temporary loopback port, waits out startup
@@ -87,7 +90,7 @@ unclaimed request can expire with `build-started` missing.
 2. Pass the UUID as a job output alongside the digest of the bytes to deploy.
    Keep the digest, version and revision in your release records. A version
    label alone cannot distinguish two builds of v42.
-3. Send that UUID as `EVENT_ID` to the [rollout probe](../examples/use-cases/k8s-rollout.sh).
+3. Send that UUID as `EVENT_ID` to the [rollout probe](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/use-cases/k8s-rollout.sh).
    If several builds can share a version string, serve and check a unique
    build identifier. One successful request only proves what that request saw.
 4. For a retry of a check-in, keep the same UUID and

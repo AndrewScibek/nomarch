@@ -30,7 +30,7 @@ last available slot.
 
 ## A record for each distinct UUID
 
-In another [duck race](../examples/duck-race/config.json), the pond sensor
+In another [duck race](https://github.com/AndrewScibek/nomarch-examples/blob/master/examples/duck-race/config.json), the pond sensor
 reports `[A, B, A]` at time zero. One second later the bridge reports
 `[B, C]`. A and B keep their original deadlines. Only C needs a new record
 in the second batch.
