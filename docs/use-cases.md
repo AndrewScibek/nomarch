@@ -198,6 +198,10 @@ In a real service, retain the inbox, use a durable broker and report
 monitoring response so the test can catch it. In an application, keep
 monitoring retries separate from retries of the ticket write.
 
+[Try the outbox example](outbox.md) to stop a sender after its first
+successful POST. It reopens SQLite, resends the two UUIDs, then handles
+a real HTTP 503 when the next alerts need space in the tracker.
+
 If the broker acknowledged the message but the final check-in is missing,
 inspect redeliveries, the dead-letter queue and the consumer's transaction
 log. Use an idempotency key in the consumer itself. Nomarch only deduplicates

@@ -15,6 +15,9 @@ take the same idea into distributed applications and delivery systems.
 
 - [Connect your own workers](use-cases.md#connect-your-own-workers) with a
   small Python client and the [HTTP API](operations.md#http-api).
+- [Retry a check-in after a sender restart](outbox.md). Commit a ticket
+  and its pending report together, then resend a batch without opening
+  extra tickets.
 - [Route check-ins across Kubernetes Pods](routing.md). Reproduce two
   misleading losses for one signup, then group each batch by UUID.
 - [Operate Nomarch](operations.md) and choose deadlines, size the live

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="416" viewBox="0 0 900 416" role="img" aria-labelledby="title desc">
+  <title id="title">Two tickets, two completions and a repeated batch</title>
+  <desc id="desc">The help desk commits tickets A and B with their pending check-ins. The sender stops after Nomarch accepts the batch but before deleting the rows. It reads the same UUIDs again and sends them within the original tracking window. Nomarch records two updates and no further completions.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#17334a;text-anchor:middle}
+    .head{font-size:18px;font-weight:650}
+    .state{font-size:15px;fill:#08644e;font-weight:600}
+    .warn{fill:#8f420a;font-weight:600}
+    .ok{fill:#08644e;font-weight:600}
+    .lane{fill:none;stroke:#c4d2df;stroke-width:2;stroke-dasharray:4 4}
+    .path{stroke:#41617b;stroke-width:2;fill:none;marker-end:url(#arrow)}
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerWidth="6" markerHeight="6">
+      <path d="M0 0L9 4.5L0 9Z" fill="#41617b"/>
+    </marker>
+  </defs>
+  <rect width="900" height="416" rx="14" fill="#f4f7fb"/>
+  <path class="lane" d="M137 61V360M450 61V360M763 61V360"/>
+  <g fill="#fff" stroke="#bdcddd" stroke-width="1.5">
+    <rect x="24" y="17" width="226" height="46" rx="9"/>
+    <rect x="337" y="17" width="226" height="46" rx="9"/>
+    <rect x="650" y="17" width="226" height="46" rx="9"/>
+  </g>
+  <text x="137" y="46" class="head">SQLite outbox</text>
+  <text x="450" y="46" class="head">Reporting worker</text>
+  <text x="763" y="46" class="head">Nomarch</text>
+  <text x="293" y="95">Read A and B</text>
+  <path class="path" d="M137 105H446"/>
+  <text x="606" y="127">POST effect-committed</text>
+  <path class="path" d="M450 137H759"/>
+  <text x="606" y="160" class="ok">HTTP 200  {}</text>
+  <text x="825" y="146" class="state">2 IDs</text>
+  <text x="825" y="168" class="state">completed</text>
+  <path class="path" d="M763 170H454"/>
+  <rect x="24" y="187" width="852" height="43" rx="8" fill="#fff0d9" stroke="#e6b478"/>
+  <text x="450" y="214" class="warn">Worker stops before deleting either row, then restarts</text>
+  <text x="293" y="257">Read A and B again</text>
+  <path class="path" d="M137 267H446"/>
+  <text x="606" y="280">Resend the same UUIDs</text>
+  <path class="path" d="M450 290H759"/>
+  <text x="606" y="313" class="ok">HTTP 200  {}</text>
+  <text x="825" y="299" class="state">2 updates</text>
+  <text x="825" y="321" class="state">only</text>
+  <path class="path" d="M763 323H454"/>
+  <text x="293" y="335">Delete the pending rows</text>
+  <path class="path" d="M450 345H141"/>
+  <rect x="24" y="360" width="852" height="39" rx="8" fill="#e0f2ed"/>
+  <text class="ok" x="137" y="386">2 tickets</text>
+  <text class="ok" x="450" y="386">0 check-ins pending</text>
+  <text class="ok" x="763" y="386">2 completions total</text>
+</svg>

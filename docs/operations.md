@@ -110,6 +110,8 @@ Use bounded retries with backoff and jitter. Reuse the original UUIDs after
 a timeout or an uncertain response. Deduplication lasts only until the
 original deadline. A batch with more distinct new IDs than the configured
 limit can never fit in an empty window. Split it or change the limit.
+The [outbox example](outbox.md#c-and-d-hit-the-id-limit) shows how a
+sender can wait for capacity without repeating the application write.
 
 ## Size a pipeline
 
