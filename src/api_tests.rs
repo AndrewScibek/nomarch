@@ -31,6 +31,53 @@ fn post_events() -> test::TestRequest {
 }
 
 #[actix_web::test]
+async fn metadata_logging_is_a_per_pipeline_choice_after_full_validation() {
+    let mut routes = Routes::new();
+    let (sender, receiver) = bounded(1);
+    for (name, enabled) in [
+        ("default", None),
+        ("quiet", Some(false)),
+        ("verbose", Some(true)),
+    ] {
+        let mut value = json!({
+            "name":name,
+            "max_seconds_to_reach_end":10,
+            "services":[{"name":"worker","children":[],"required":true}],
+            "log_completions":false
+        });
+        if let Some(flag) = enabled {
+            value["log_metadata"] = json!(flag);
+        }
+        let pipeline = serde_json::from_value(value).unwrap();
+        let metrics = PipelineMetrics::new(&prometheus::Registry::new(), name).unwrap();
+        routes.insert(
+            name.to_owned(),
+            Route::new(&pipeline, sender.clone(), metrics),
+        );
+    }
+    let app = test::init_service(App::new().app_data(web::Data::new(routes)).configure(api)).await;
+    for (name, logged) in [("default", true), ("quiet", false), ("verbose", true)] {
+        for count in [1, 128] {
+            let mut payload = json!({"pipeline":name, "service":"worker", "events":vec![ID; count],
+                                    "meta":{"tags":["x","y"]}});
+            let accepted =
+                test::call_service(&app, post_events().set_json(&payload).to_request()).await;
+            assert_eq!(accepted.status(), StatusCode::OK);
+            let batch = receiver.try_recv().unwrap();
+            assert_eq!(batch.events.len(), count);
+            assert_eq!(batch.meta.is_some(), logged);
+            if let Some(meta) = batch.meta {
+                assert_eq!(meta["tags"], ["x", "y"]);
+            }
+            payload["meta"] = json!({"tags":["x",5]});
+            let bad = test::call_service(&app, post_events().set_json(&payload).to_request()).await;
+            assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+            assert!(receiver.is_empty());
+        }
+    }
+}
+
+#[actix_web::test]
 async fn accepts_batches_with_and_without_metadata() {
     let (routes, receiver) = fixture();
     let app = test::init_service(App::new().app_data(routes).configure(api)).await;
@@ -48,6 +95,7 @@ async fn accepts_batches_with_and_without_metadata() {
             batch.events,
             vec![Uuid::parse_str(ID).unwrap(), Uuid::nil()]
         );
+        assert_eq!(batch.meta.is_some(), body.get("meta").is_some());
         body["meta"] = json!({"source":["example"]});
     }
 }
@@ -160,6 +208,7 @@ async fn scrape_reports_queue_pressure_without_request_data() {
     let route = Route {
         metrics,
         limited: false,
+        log_metadata: true,
         sender,
         services: HashMap::from([("a".into(), 1)]),
     };
@@ -270,7 +319,7 @@ async fn preserves_metadata_and_validates_the_last_pretty_printed_id_before_admi
     );
     let batch = receiver.try_recv().unwrap();
     assert_eq!(batch.events, ids);
-    assert_eq!(batch.meta["tags"], ["branch[2]", "deploy"]);
+    assert_eq!(batch.meta.unwrap()["tags"], ["branch[2]", "deploy"]);
 
     payload["events"][ids.len() - 1] = json!("not-a-uuid");
     let body = serde_json::to_string_pretty(&payload).unwrap();

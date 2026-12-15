@@ -70,6 +70,22 @@ impl Config {
 mod tests {
     use super::*;
 
+    #[test]
+    fn metadata_logging_requires_a_boolean() {
+        for invalid in [
+            serde_json::json!(null),
+            serde_json::json!(1),
+            serde_json::json!("false"),
+        ] {
+            let bad = serde_json::json!({
+                "name":"demo", "max_seconds_to_reach_end":5,
+                "services":[{"name":"a","children":[],"required":true}],
+                "log_metadata":invalid
+            });
+            assert!(serde_json::from_value::<Pipeline>(bad).is_err());
+        }
+    }
+
     fn sample() -> Config {
         let pipeline = |name: &str| {
             serde_json::json!({

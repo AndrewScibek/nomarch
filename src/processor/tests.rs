@@ -95,6 +95,7 @@ fn processor_exits_cleanly_when_senders_drop() {
             max_seconds_to_reach_end: 1,
             max_tracked_events: None,
             log_completions: true,
+            log_metadata: true,
             services: vec![],
         },
         recv,
@@ -327,7 +328,7 @@ fn concurrent_batches_compete_for_whole_slots_and_can_retry_when_full() {
                 admission: Some(reply),
                 service_mask,
                 events,
-                meta: HashMap::new(),
+                meta: None,
             })
             .unwrap();
         decision.blocking_recv().unwrap()

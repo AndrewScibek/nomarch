@@ -30,6 +30,7 @@ async fn health_handler() -> HttpResponse {
 struct Route {
     metrics: PipelineMetrics,
     limited: bool,
+    log_metadata: bool,
     services: HashMap<String, u32>,
     sender: Sender<EventBatch>,
 }
@@ -51,6 +52,7 @@ impl Route {
             services,
             sender,
             limited: pipeline.max_tracked_events.is_some(),
+            log_metadata: pipeline.log_metadata,
         }
     }
 }
@@ -90,7 +92,9 @@ async fn event_handler(
         admission,
         service_mask,
         events: req.events,
-        meta: req.meta,
+        // The request was fully validated. Drop unused tags here so they
+        // occupy neither a queue slot's heap storage nor the admission wait.
+        meta: (route.log_metadata && !req.meta.is_empty()).then_some(req.meta),
     }) {
         Ok(()) => {
             if let Some(decision) = decision {
