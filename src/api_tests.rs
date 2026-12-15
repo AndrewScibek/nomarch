@@ -219,6 +219,70 @@ async fn capped_pipeline_accepts_retries_and_rejects_whole_overflow_batches() {
 }
 
 #[actix_web::test]
+async fn scrape_identifies_configured_limits_and_time_only_retention_before_traffic() {
+    let registry = web::Data::new(metrics::registry().unwrap());
+    let mut routes = Routes::new();
+    for (name, window, limit) in [
+        ("capped", 90, Some(123_456)),
+        ("uncapped", 3_600, None),
+        ("large", u64::MAX, Some(usize::MAX)),
+    ] {
+        let pipeline: pipeline::Pipeline = serde_json::from_value(json!({
+            "name":name,"max_seconds_to_reach_end":window,"max_tracked_events":limit,
+            "services":[{"name":"not-a-label","children":[],"required":true}]
+        }))
+        .unwrap();
+        let metrics = PipelineMetrics::new(&registry, &pipeline).unwrap();
+        routes.insert(name.into(), Route::new(&pipeline, bounded(1).0, metrics));
+    }
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(routes))
+            .app_data(registry)
+            .configure(api),
+    )
+    .await;
+    let request = test::TestRequest::get().uri("/metrics").to_request();
+    let body = test::call_and_read_body(&app, request).await;
+    let text = std::str::from_utf8(&body).unwrap();
+    assert!(!text.contains("not-a-label"));
+    for (metric, capped, uncapped, large) in [
+        (
+            "nomarch_tracking_limit_events",
+            123_456,
+            0,
+            usize::MAX as f64,
+        ),
+        (
+            "nomarch_tracking_window_seconds",
+            90,
+            3_600,
+            u64::MAX as f64,
+        ),
+    ] {
+        assert!(text
+            .lines()
+            .any(|line| line == format!("# TYPE {metric} gauge")));
+        assert_eq!(
+            text.lines().filter(|line| line.starts_with(metric)).count(),
+            3
+        );
+        for (pipeline, value) in [
+            ("capped", capped as f64),
+            ("uncapped", uncapped as f64),
+            ("large", large),
+        ] {
+            let sample = format!(r#"{metric}{{pipeline="{pipeline}"}} {value}"#);
+            assert!(
+                text.lines().any(|line| line == sample),
+                "missing {}",
+                sample
+            );
+        }
+    }
+}
+
+#[actix_web::test]
 async fn scrape_reports_queue_pressure_without_request_data() {
     let registry = web::Data::new(metrics::registry().unwrap());
     let config = |name: &str| {
