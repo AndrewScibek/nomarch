@@ -23,6 +23,24 @@ import uuid
 LAYOUTS = ("compact", "spaced", "pretty", "meta-first", "meta-last")
 
 
+# Explicit settings require a server that can confirm what it loaded.
+# Without --logging we preserve the original legacy comparison and CSV.
+LOGGING = {
+    "all": (True, True),
+    "completions": (True, False),
+    "metadata": (False, True),
+    "losses": (False, False),
+}
+
+
+def check_logging(policy, scrape):
+    for name, enabled in zip(("completion", "metadata"), LOGGING[policy]):
+        prefix = f'nomarch_{name}_logging_enabled{{pipeline="active"}} '.encode()
+        samples = [line for line in scrape.splitlines() if line.startswith(prefix)]
+        if samples != [prefix + (b"1" if enabled else b"0")]:
+            raise RuntimeError(f"server did not confirm {name} logging for --logging {policy}")
+
+
 def encode_batch(service, events, layout):
     payload = {"pipeline": "active", "service": service, "events": events}
     if layout == "pretty":
@@ -77,11 +95,13 @@ def metadata_record(body):
     return f'[{ids}] meta {json.dumps(data["meta"])}\n'.encode()
 
 
-def verify(log, mode, expected, end_offset, metadata=()):
+def verify(log, mode, expected, end_offset, metadata=(), *, log_completions=True):
     # Both generations print one summary per active tick. Legacy updates
     # coalesce on a tick, so only its added and expired totals are comparable.
-    remaining = expected.copy() if mode != "ingest" else set()
     missing = mode == "missing"
+    want_reports = missing or (log_completions and mode in ("complete", "shuffled"))
+    remaining = expected.copy() if want_reports else set()
+    event_bytes = metadata_bytes = 0
     added = updated = completed = expired = incomplete = suppressed = 0
     legacy = current = False
     unnamed = False
@@ -95,6 +115,7 @@ def verify(log, mode, expected, end_offset, metadata=()):
             if logged == len(metadata) or record != metadata_record(metadata[logged]):
                 raise RuntimeError(f"unexpected metadata record at batch {logged + 1}")
             logged += 1
+            metadata_bytes += len(line)
         elif b" event id " in line:
             record = line.split(b" event id ", 1)[1]
             key, description = record.split(b" ", 1)
@@ -109,6 +130,7 @@ def verify(log, mode, expected, end_offset, metadata=()):
                 raise RuntimeError(f"unexpected missing services {record!r}")
             unnamed |= missing and not suffix
             remaining.remove(key)
+            event_bytes += len(line)
         elif match := LEGACY_TICK.search(line):
             legacy = True
             expired += int(match[1])
@@ -135,6 +157,7 @@ def verify(log, mode, expected, end_offset, metadata=()):
         counts = updated, completed, incomplete, suppressed
         if unnamed or counts != (successes, successes, n if missing else 0, n if mode == "ingest" else 0):
             raise RuntimeError(f"incorrect per-pipeline counts or missing services {counts}")
+    return event_bytes, metadata_bytes
 
 
 def processor_sample(pid):
@@ -195,7 +218,8 @@ def send(conn, bodies, log, args):
     # A one-ID trial bounds time to visibility from sending its last step.
     deadline = finish / 1e9 + args.window + 2.5
     visible = None
-    if args.events == 1 and args.mode == "complete":
+    if (args.events == 1 and args.mode == "complete"
+            and (not args.logging or LOGGING[args.logging][0])):
         while b" completed pipeline " not in os.pread(log.fileno(), 4096, offset):
             if time.perf_counter() >= deadline:
                 raise RuntimeError("completion did not become visible")
@@ -219,6 +243,10 @@ def measure(args, binary, bodies, expected):
             for name in ("active", "idle")
         ],
     }
+    completions, metadata = True, True
+    if args.logging:
+        completions, metadata = LOGGING[args.logging]
+        config["pipelines"][0].update(log_completions=completions, log_metadata=metadata)
     command = [binary.resolve()]
     if args.server_cpus:
         command = ["taskset", "-c", args.server_cpus, *command]
@@ -243,6 +271,12 @@ def measure(args, binary, bodies, expected):
             conn.request("GET", "/")
             if json.loads(conn.getresponse().read())["service_id"] != "nomarch":
                 raise RuntimeError("unexpected health response")
+            if args.logging:
+                conn.request("GET", "/metrics")
+                response = conn.getresponse()
+                if response.status != 200:
+                    raise RuntimeError("cannot verify logging settings")
+                check_logging(args.logging, response.read())
             # Process CPU time includes every worker and processor thread.
             clock = ctypes.c_int()
             err = ctypes.CDLL(None).clock_getcpuclockid(server.pid, ctypes.byref(clock))
@@ -290,9 +324,13 @@ def measure(args, binary, bodies, expected):
             if binary not in args.allow_shutdown_stderr:
                 raise RuntimeError("unexpected diagnostics at shutdown")
         log.seek(0)
-        metadata = bodies if args.layout.startswith("meta-") else ()
+        tagged = bodies if metadata and args.layout.startswith("meta-") else ()
+        report_bytes = metadata_bytes = 0
         for offset in offsets:
-            verify(log, args.mode, expected, offset, metadata)
+            reports, tags = verify(log, args.mode, expected, offset, tagged,
+                                   log_completions=completions)
+            report_bytes += reports
+            metadata_bytes += tags
         trailing = log.read()
         if b" event id " in trailing or b" event ids " in trailing:
             raise RuntimeError("reports arrived outside the measurement interval")
@@ -313,6 +351,8 @@ def measure(args, binary, bodies, expected):
     }
     if args.processor_cpu:
         result["processor_ns_per_checkin"] = round(processor_ns / checkins, 2)
+    if args.logging:
+        result.update(report_bytes=report_bytes, metadata_bytes=metadata_bytes)
     if visibility:
         result["visible_ms"] = round(statistics.median(visibility), 4)
     return result
@@ -327,6 +367,8 @@ def main():
     parser.add_argument("--batch", type=int, default=2500)
     parser.add_argument("--layout", choices=LAYOUTS, default="compact",
                         help="JSON formatting or position of a nonempty metadata array")
+    parser.add_argument("--logging", choices=LOGGING,
+                        help="set and verify active pipeline outputs, count report and metadata bytes")
     parser.add_argument("--window", type=int, default=2)
     parser.add_argument("--trials", type=int, default=3, help="fresh processes per binary")
     parser.add_argument("--cycles", type=int, default=1, help="bursts per process")
