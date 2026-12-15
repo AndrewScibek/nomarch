@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="304" viewBox="0 0 920 304" role="img" aria-labelledby="title desc">
+  <title id="title">Two successful Jobs, one usable backup</title>
+  <desc id="desc">Both Jobs copy the database. Only A also copies the attachment. The application restores A successfully. Nomarch reports restore-verified missing for B at expiry.</desc>
+  <defs>
+    <marker id="end" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0 6 3 0 6Z" fill="#526f89"/>
+    </marker>
+  </defs>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#17334d}
+    .title{font-size:18px;font-weight:650}
+    .detail{font-size:15px;fill:#49647e}
+    .ok{fill:#006348}
+    .loss{fill:#93400d}
+    .step{fill:white;stroke:#bfcede;stroke-width:1.5}
+    .flow{fill:none;stroke:#526f89;stroke-width:2;marker-end:url(#end)}
+  </style>
+  <rect width="920" height="304" rx="16" fill="#f4f7fb"/>
+  <g text-anchor="middle">
+    <text class="title" x="138" y="38">Backup Job</text>
+    <text class="title" x="442" y="38">Restore the note</text>
+    <text class="title" x="761" y="38">Nomarch</text>
+    <rect class="step" x="24" y="62" width="228" height="94" rx="12"/>
+    <rect class="step" x="24" y="180" width="228" height="94" rx="12"/>
+    <text class="title" x="138" y="100">A · Succeeded</text>
+    <text class="detail" x="138" y="130">notes.db + note.txt</text>
+    <text class="title" x="138" y="218">B · Succeeded</text>
+    <text class="detail" x="138" y="248">notes.db only</text>
+    <path class="flow" d="M252 109H302"/>
+    <path class="flow" d="M252 227H302"/>
+    <rect class="step" x="306" y="62" width="272" height="94" rx="12"/>
+    <rect class="step" x="306" y="180" width="272" height="94" rx="12"/>
+    <text x="442" y="100">Database passes</text>
+    <text class="ok" x="442" y="130">Attachment matches</text>
+    <text x="442" y="218">Database passes</text>
+    <text class="loss" x="442" y="248">Attachment missing</text>
+    <path class="flow" d="M578 109H628"/>
+    <path class="flow" d="M578 227H628" stroke-dasharray="5 4"/>
+    <rect x="632" y="62" width="258" height="94" rx="12" fill="#d8f5e9"/>
+    <rect x="632" y="180" width="258" height="94" rx="12" fill="#fff1df"/>
+    <text class="title ok" x="761" y="100">111 · Complete</text>
+    <text class="ok" x="761" y="130">Restore verified</text>
+    <text class="title loss" x="761" y="218">011 · Incomplete</text>
+    <text class="loss" x="761" y="248">No restore-verified</text>
+  </g>
+</svg>

@@ -9,7 +9,7 @@ take the same idea into distributed applications and delivery systems.
 | SaaS | [New workspace access](use-cases.md#tenant-onboarding) · [Catch a download that serves last month's CSV](use-cases.md#saas-export) |
 | Microservices | [Redeliver a webhook without opening two tickets](use-cases.md#webhook-delivery) · [Cache and search updates](use-cases.md#catalog-change) |
 | CI/CD | [Signing and publishing a release](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |
-| Kubernetes | [Verify a rollout and the build it serves](use-cases.md#k8s-rollout) · [Scheduled backups and restores](use-cases.md#scheduled-backup) |
+| Kubernetes | [Verify a rollout and the build it serves](use-cases.md#k8s-rollout) · [Catch a backup that omits attachments](use-cases.md#scheduled-backup) |
 
 ## Guides
 

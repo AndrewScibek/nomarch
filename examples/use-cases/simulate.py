@@ -32,6 +32,9 @@ def exercise(base_url, pipeline):
     elif name == "saas-export":
         from saas_export import exercise_export
         a, b = exercise_export(base_url)
+    elif name == "scheduled-backup":
+        from scheduled_backup import exercise_backup
+        a, b = exercise_backup(base_url)
     else:
         a, b = str(uuid.uuid4()), str(uuid.uuid4())
         for i, service in enumerate(services):

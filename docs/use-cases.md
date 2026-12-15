@@ -21,7 +21,7 @@ point you to the signup UUID that never checked in at `owner-access`.
 ## Run the examples
 
 From the repository root, use a stable Rust toolchain and Python 3.9+
-with its standard library. The webhook case uses Python's `sqlite3` module.
+with its standard library. The webhook and backup examples use `sqlite3`.
 Run all eight cases or name the ones you want.
 
 ```sh
@@ -305,7 +305,7 @@ A failed monitoring request produces a warning. A ready rollout with
 ingress routing and probe response. A single successful probe confirms
 one response. Test additional routes or replicas separately when needed.
 
-To check both the rollout and webhook examples **without a cluster**,
+To check the examples **without a cluster**,
 run the tests from the repository root. The rollout test uses a temporary
 `kubectl` stand-in and a loopback HTTP server. It needs curl and a POSIX shell.
 
@@ -315,17 +315,46 @@ python3 -B -m unittest discover -s examples/use-cases
 
 ### scheduled-backup
 
-Have an independent scheduler record `expected` for each planned backup
-and give the [Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/)
-the same UUID. If the only observer runs inside the Pod, a missing Pod
-leaves no evidence in Nomarch.
+A notes app stores text in SQLite and attachments on another volume.
+Both backup Jobs finish. After a restore, one note opens with a broken
+attachment. Which backup can you use?
 
-Use [`kubectl wait`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/)
-or a controller to report `job-complete` after that specific Job succeeds.
-Restore its snapshot into an isolated environment and verify the contents
-before reporting `restore-verified`. If only `expected` appears, check
-scheduling and Job creation. If only verification is missing, inspect
-the restore and its validation logs.
+![The first backup includes the database and attachment. The second contains a valid database alone. Only the first earns a restore check-in.](diagrams/scheduled-backup.svg)
+
+```sh
+python3 -B examples/use-cases/simulate.py scheduled-backup
+```
+
+The [local example](../examples/use-cases/scheduled_backup.py) writes
+two snapshots to temporary directories and restores each into a fresh
+database. Both pass [SQLite's integrity check](https://www.sqlite.org/pragma.html#pragma_integrity_check).
+The verifier also checks the note's revision and compares the attachment's
+SHA-256 digest with the one stored in the note. Backup A passes twice
+under the same UUID. Backup B has no attachment. Its mask ends in `011`
+and Nomarch names `restore-verified` as missing.
+
+#### Connect the checks to a CronJob
+
+1. Have an independent observer record `expected` for each scheduled
+   time. If the only observer runs inside the Pod, a missing Pod leaves
+   no evidence in Nomarch.
+2. Associate the [Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/)
+   and its snapshot with the planned UUID. On Kubernetes 1.32 or later,
+   use the Job's [scheduled timestamp](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/#job-creation)
+   and its owning CronJob's UID to look up that schedule slot. Track
+   duplicate Jobs separately so a restore from one cannot validate another.
+3. Report `job-complete` after the specific Job succeeds. Restore its
+   snapshot in isolation and report `restore-verified` only after the
+   application can read the expected data.
+
+| Mask ends in | Start the investigation here |
+| --- | --- |
+| `001` | Check whether the controller created the Job, whether its Pods ran and whether the Job reported success. |
+| `011` | Find the exact snapshot and inspect the restore logs, included volumes and application checks. |
+| `111` | All three checks arrived for the UUID. Confirm the scope of the restore test before relying on it. |
+
+No check-ins at all means Nomarch has no timer for this attempt.
+Monitor the independent observer as well.
 
 ## Choose the window and capacity
 
