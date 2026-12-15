@@ -1,8 +1,10 @@
 import io
 import json
+from types import SimpleNamespace
 import unittest
 
-from compare import check_logging, encode_batch, LAYOUTS, LOGGING, processor_delta, verify
+from compare import (check_logging, counts, encode_batch, LAYOUTS, LOGGING, processor_delta,
+                     services, verify, workload)
 
 
 class ProcessorTests(unittest.TestCase):
@@ -265,6 +267,75 @@ class VerifyTests(unittest.TestCase):
         for offset in (len(log) - 1, len(log) + 1):
             with self.subTest(offset=offset), self.assertRaises(RuntimeError):
                 self.check_log("ingest", log, end_offset=offset)
+
+
+class VariedMaskTests(unittest.TestCase):
+    def test_onboarding_only_varies_the_optional_email(self):
+        bodies, expected = workload(SimpleNamespace(mode="onboarding", events=10, batch=4, layout="compact"))
+        self.assertCountEqual(expected.values(), [3, 11] * 5)
+        self.assertEqual(counts("onboarding", expected), (25, 0, 10, 0))
+        self.assertEqual([json.loads(body)["service"] for body in bodies],
+                         ["workspace-created"] * 3 + ["schema-ready"] * 3 + ["welcome-email"] * 2)
+
+    def test_observations_match_the_verified_masks(self):
+        for mode, successes, variants in (("onboarding", 0, 2), ("optional", 0, 256),
+                                         ("fanout", 0, 511), ("mixed", 7000, 512)):
+            with self.subTest(mode=mode):
+                args = SimpleNamespace(mode=mode, events=10001, batch=137, layout="compact")
+                bodies, expected = workload(args)
+                bits = {name: 1 << i for i, (name, _) in enumerate(services(mode))}
+                seen, total, committing = {}, 0, False
+                for body in bodies:
+                    data = json.loads(body)
+                    self.assertEqual(data["pipeline"], "active")
+                    name = data["service"]
+                    if name == "commit":
+                        committing = True
+                    self.assertFalse(committing and name != "commit")
+                    self.assertTrue(1 <= len(data["events"]) <= args.batch)
+                    for event in data["events"]:
+                        key = event.encode()
+                        self.assertFalse(seen.get(key, 0) & bits[name])
+                        self.assertTrue(bits[name] == 1 or key in seen)
+                        seen[key] = seen.get(key, 0) | bits[name]
+                        total += 1
+                self.assertEqual(seen, expected)
+                self.assertEqual(len(set(seen.values())), variants)
+                self.assertEqual(counts(mode, expected), (total, successes, args.events - successes, 0))
+
+    def test_mixed_requires_the_right_mask_for_each_uuid(self):
+        expected = {FIRST: 7, SECOND: 5}
+        a = report(FIRST).replace(f"{3:#034b}".encode(), f"{7:#034b}".encode())
+        b = report(SECOND, missing=True).replace(f"{1:#034b}".encode(), f"{5:#034b}".encode())
+        b = b.replace(b'["b"]', b'["commit"]')
+        summary = fork_summary(added=2, updated=3, completed=1, expired=2, incomplete=1)
+        valid = a + b + summary
+        self.assertEqual(verify(io.BytesIO(valid), "mixed", expected, len(valid)),
+                         (len(a) + len(b), 0))
+        quiet = b + summary
+        self.assertEqual(verify(io.BytesIO(quiet), "mixed", expected, len(quiet),
+                                log_completions=False), (len(b), 0))
+        for wrong in (valid, summary):
+            with self.subTest(quiet=wrong), self.assertRaises(RuntimeError):
+                verify(io.BytesIO(wrong), "mixed", expected, len(wrong), log_completions=False)
+        for log in (
+            b + b + summary, a + summary, a + b.replace(b'["commit"]', b'["trace"]') + summary,
+            a + b.replace(f"{5:#034b}".encode(), b"0b101") + summary,
+            valid.replace(b"updated 3", b"updated 2"),
+            a + b + upstream_summary(added=2, updated=3, expired=2),
+        ):
+            with self.subTest(log=log), self.assertRaises(RuntimeError):
+                verify(io.BytesIO(log), "mixed", expected, len(log))
+
+    def test_fanout_preserves_missing_service_order(self):
+        expected = {FIRST: 1023 ^ 2 ^ 512}
+        record = (PREFIX + b"event id " + FIRST + b' did not complete pipeline "active" : '
+                  + f"{expected[FIRST]:#034b}".encode() + b' missing ["validate", "dispatch"]\n')
+        log = record + fork_summary(added=1, updated=7, expired=1, incomplete=1)
+        verify(io.BytesIO(log), "fanout", expected, len(log))
+        swapped = log.replace(b'"validate", "dispatch"', b'"dispatch", "validate"')
+        with self.assertRaises(RuntimeError):
+            verify(io.BytesIO(swapped), "fanout", expected, len(swapped))
 
 
 if __name__ == "__main__":

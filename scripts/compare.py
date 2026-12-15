@@ -55,17 +55,64 @@ def encode_batch(service, events, layout):
     return json.dumps(payload, separators=(",", ":")).encode()
 
 
+VARIED = ("onboarding", "optional", "fanout", "mixed")
+OPTIONAL = ("enrich", "route", "trace", "archive", "segment", "annotate", "score", "replay")
+REQUIRED = ("validate", "authorize", "rate", "pack", "queue", "store", "index", "email", "dispatch")
+
+
+def services(mode):
+    if mode == "onboarding":
+        return [("workspace-created", True), ("schema-ready", True),
+                ("owner-access", True), ("welcome-email", False)]
+    if mode == "fanout":
+        return [("ingest", True)] + [(name, True) for name in REQUIRED]
+    if mode in ("optional", "mixed"):
+        return [("ingest", True), ("commit", True)] + [(name, False) for name in OPTIONAL]
+    return [("a", True), ("b", True)]
+
+
+def varied_masks(rng, mode, count):
+    if mode == "onboarding":
+        # The same owner grant is missing in both cases. Vary only the email.
+        masks = [0b0011] * (count // 2) + [0b1011] * (count - count // 2)
+        rng.shuffle(masks)
+        return masks
+    if mode == "fanout":
+        # The first bit is always set. Leave at least one of nine workers missing.
+        return [(rng.randrange((1 << len(REQUIRED)) - 1) << 1) | 1 for _ in range(count)]
+    # Send optional check-ins before the final required service.
+    masks = [(rng.getrandbits(len(OPTIONAL)) << 2) | 1 for _ in range(count)]
+    if mode == "mixed":
+        for i in rng.sample(range(count), 7 * count // 10):
+            masks[i] |= 2
+    return masks
+
+
 def workload(args):
-    rng = random.Random(42)
+    rng = random.Random(20261215 if args.mode in VARIED else 42)
     ids = [str(uuid.UUID(int=rng.getrandbits(128))) for _ in range(args.events)]
-    expected = {value.encode() for value in ids}
-    if len(expected) != args.events:
-        raise ValueError("duplicate input UUID")
 
     def body(service, batch):
         return encode_batch(service, batch, args.layout)
 
     bodies = []
+    if args.mode in VARIED:
+        masks = varied_masks(rng, args.mode, len(ids))
+        expected = {event.encode(): mask for event, mask in zip(ids, masks)}
+        if len(expected) != args.events:
+            raise ValueError("duplicate input UUID")
+        # A completion captures the mask when the last required step
+        # arrives. Send commit only after all the optional observations.
+        order = list(enumerate(services(args.mode)))
+        order.sort(key=lambda step: step[1][0] == "commit")
+        for bit, (name, _) in order:
+            seen = [event for event, mask in zip(ids, masks) if mask & (1 << bit)]
+            for start in range(0, len(seen), args.batch):
+                bodies.append(body(name, seen[start:start + args.batch]))
+        return bodies, expected
+    expected = {value.encode() for value in ids}
+    if len(expected) != args.events:
+        raise ValueError("duplicate input UUID")
     for start in range(0, len(ids), args.batch):
         batch = ids[start:start + args.batch]
         bodies.append(body("a", batch))
@@ -76,6 +123,30 @@ def workload(args):
         for start in range(0, len(ids), args.batch):
             bodies.append(body("b", ids[start:start + args.batch]))
     return bodies, expected
+
+
+def required_mask(mode):
+    return sum(1 << i for i, (_, flag) in enumerate(services(mode)) if flag)
+
+
+def counts(mode, expected):
+    """Total observations, completions, reported losses and suppressed losses per burst."""
+    n = len(expected)
+    if mode in VARIED:
+        observations = sum(mask.bit_count() for mask in expected.values())
+        required = required_mask(mode)
+        successes = sum(mask & required == required for mask in expected.values())
+        return observations, successes, n - successes, 0
+    successes = n if mode in ("complete", "shuffled") else 0
+    return n + successes, successes, n if mode == "missing" else 0, n if mode == "ingest" else 0
+
+
+def description_for(mode, mask):
+    names = [name for i, (name, required) in enumerate(services(mode))
+             if required and not mask & (1 << i)]
+    if names:
+        return f'did not complete pipeline "active" : {mask:#034b} missing {json.dumps(names)}\n'.encode()
+    return f'completed pipeline "active" : {mask:#034b}\n'.encode()
 
 
 LEGACY_TICK = re.compile(
@@ -98,9 +169,17 @@ def metadata_record(body):
 def verify(log, mode, expected, end_offset, metadata=(), *, log_completions=True):
     # Both generations print one summary per active tick. Legacy updates
     # coalesce on a tick, so only its added and expired totals are comparable.
+    descriptions = {}
     missing = mode == "missing"
-    want_reports = missing or (log_completions and mode in ("complete", "shuffled"))
-    remaining = expected.copy() if want_reports else set()
+    if mode == "ingest":
+        remaining = set()
+    elif missing or log_completions:
+        remaining = set(expected)
+    elif mode in VARIED:
+        required = required_mask(mode)
+        remaining = {event for event, mask in expected.items() if mask & required != required}
+    else:
+        remaining = set()
     event_bytes = metadata_bytes = 0
     added = updated = completed = expired = incomplete = suppressed = 0
     legacy = current = False
@@ -118,7 +197,18 @@ def verify(log, mode, expected, end_offset, metadata=(), *, log_completions=True
             metadata_bytes += len(line)
         elif b" event id " in line:
             record = line.split(b" event id ", 1)[1]
+            event_bytes += len(line)
             key, description = record.split(b" ", 1)
+            if mode in VARIED:
+                if key not in remaining:
+                    raise RuntimeError(f"unexpected report {record!r}")
+                remaining.remove(key)
+                bits = expected[key]
+                if bits not in descriptions:
+                    descriptions[bits] = description_for(mode, bits)
+                if description != descriptions[bits]:
+                    raise RuntimeError(f"wrong report {record!r}")
+                continue
             action = b"did not complete" if missing else b"completed"
             prefix = action + b' pipeline "active" : '
             if not description.startswith(prefix):
@@ -130,7 +220,6 @@ def verify(log, mode, expected, end_offset, metadata=(), *, log_completions=True
                 raise RuntimeError(f"unexpected missing services {record!r}")
             unnamed |= missing and not suffix
             remaining.remove(key)
-            event_bytes += len(line)
         elif match := LEGACY_TICK.search(line):
             legacy = True
             expired += int(match[1])
@@ -153,10 +242,12 @@ def verify(log, mode, expected, end_offset, metadata=(), *, log_completions=True
     if current:
         if logged != len(metadata):
             raise RuntimeError(f"{len(metadata) - logged} missing metadata records")
-        successes = n if mode in ("complete", "shuffled") else 0
-        counts = updated, completed, incomplete, suppressed
-        if unnamed or counts != (successes, successes, n if missing else 0, n if mode == "ingest" else 0):
-            raise RuntimeError(f"incorrect per-pipeline counts or missing services {counts}")
+        observations, successes, losses, hidden = counts(mode, expected)
+        actual = updated, completed, incomplete, suppressed
+        if unnamed or actual != (observations - n, successes, losses, hidden):
+            raise RuntimeError(f"incorrect per-pipeline counts or missing services {actual}")
+    elif mode in VARIED:
+        raise RuntimeError("varied masks require named reports and per-pipeline counters")
     return event_bytes, metadata_bytes
 
 
@@ -237,7 +328,8 @@ def measure(args, binary, bodies, expected):
                 "name": name,
                 "max_seconds_to_reach_end": args.window,
                 "services": [
-                    {"name": step, "required": True, "children": []} for step in "ab"
+                    {"name": step, "required": required, "children": []}
+                    for step, required in services(args.mode)
                 ],
             }
             for name in ("active", "idle")
@@ -335,7 +427,7 @@ def measure(args, binary, bodies, expected):
         if b" event id " in trailing or b" event ids " in trailing:
             raise RuntimeError("reports arrived outside the measurement interval")
 
-    checkins = args.events * args.cycles * (2 if args.mode in ("complete", "shuffled") else 1)
+    checkins = counts(args.mode, expected)[0] * args.cycles
     latencies.sort()
     result = {
         "checkins": checkins,
@@ -361,7 +453,7 @@ def measure(args, binary, bodies, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binaries", nargs="+", type=Path)
-    parser.add_argument("--mode", choices=("complete", "missing", "ingest", "shuffled"),
+    parser.add_argument("--mode", choices=("complete", "missing", "ingest", "shuffled", *VARIED),
                         default="complete")
     parser.add_argument("--events", type=int, default=100000)
     parser.add_argument("--batch", type=int, default=2500)
