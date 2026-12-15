@@ -16,17 +16,34 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       event: ${{ steps.attempt.outputs.event }}
+      attempt: ${{ steps.attempt.outputs.number }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - id: attempt
-        run: python3 -c 'import uuid; print(f"event={uuid.uuid4()}")' >> "$GITHUB_OUTPUT"
+      - name: Assign one UUID to this attempt
+        id: attempt
+        run: |
+          event=$(python3 -c 'import uuid; print(uuid.uuid4())')
+          printf 'event=%s\nnumber=%s\n' "$event" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Report start
+        id: checkin
         continue-on-error: true
         env:
           EVENT_ID: ${{ steps.attempt.outputs.event }}
         run: python3 examples/use-cases/report.py github-checks started "$EVENT_ID"
+      - name: Show the UUID in the run summary
+        continue-on-error: true
+        env:
+          EVENT_ID: ${{ steps.attempt.outputs.event }}
+          CHECK_IN: ${{ steps.checkin.outcome }}
+        run: |
+          {
+            printf '### Nomarch · github-checks\n\n'
+            printf '| Run | Attempt | UUID | Start check-in |\n'
+            printf '| --- | --- | --- | --- |\n'
+            printf '| %s | %s | `%s` | %s |\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EVENT_ID" "$CHECK_IN"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   test:
     needs: start
@@ -46,8 +63,16 @@ jobs:
           python3 -B -m unittest discover -s scripts
           python3 -B -m unittest discover -s examples/use-cases
       - name: Report a passing suite
+        if: success()
         continue-on-error: true
         env:
           EVENT_ID: ${{ needs.start.outputs.event }}
+          START_ATTEMPT: ${{ needs.start.outputs.attempt }}
           SUITE: ${{ matrix.suite }}
-        run: python3 examples/use-cases/report.py github-checks "$SUITE-passed" "$EVENT_ID"
+        run: |
+          # A partial rerun can inherit the start job's earlier outputs.
+          if [ -z "$EVENT_ID" ] || [ "$START_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "Skipped the Nomarch check-in. Rerun all jobs to track a fresh attempt." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 examples/use-cases/report.py github-checks "$SUITE-passed" "$EVENT_ID"

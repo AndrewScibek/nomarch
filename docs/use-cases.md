@@ -237,14 +237,37 @@ python3 -B examples/use-cases/simulate.py github-checks
   the [checkout step](https://github.com/actions/checkout) and test commands.
   The example lives outside `.github/workflows` and runs only if installed
   and manually dispatched.
-- Rerun the whole workflow for a fresh attempt. A partial rerun can reuse
-  the previous start job's UUID. Save the UUID alongside
-  [`GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
-  in your own logs to locate the exact run.
 - If `python-passed` is missing, look for a failed, skipped or cancelled
   job and check the reporting step. If the workflow never starts, no job
   can report `started`. Observe the expected dispatch separately to detect
   that case.
+
+#### Match the UUID to a workflow attempt
+
+Open the workflow run in GitHub and find **Nomarch · github-checks**
+in the [job summary](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-job-summary).
+A start job writes a row like this one.
+
+| Run | Attempt | UUID | Start check-in |
+| --- | --- | --- | --- |
+| 87540 | 1 | `3e00f16c-0655-434a-90e0-918abb951ff7` | success |
+
+Search Nomarch's stdout for the UUID. A successful start check-in means
+Nomarch accepted the initial observation. The summary records the
+[reporting step's outcome](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context)
+even when the workflow can continue after a monitoring failure.
+
+GitHub keeps [the run ID and increments the attempt number](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
+on a rerun. Suppose Rust passed in attempt 1 and Python failed.
+
+| Action | What the example reports |
+| --- | --- |
+| Rerun only Python in attempt 2 | If the start job still belongs to attempt 1, the suite skips its check-in and explains why in its summary. A later pass cannot fill the first attempt's gap. |
+| Rerun all jobs in attempt 3 | The start job generates a new UUID. Rust and Python can now complete this attempt together. |
+
+The example puts the run ID, attempt and UUID in GitHub's summary
+and sends only the pipeline, service and UUID to Nomarch. Keep the
+endpoint on a trusted network reachable from the runners.
 
 ## Kubernetes
 
