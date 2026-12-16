@@ -434,6 +434,11 @@ and Nomarch names `restore-verified` as missing.
 
 #### Connect the checks to a CronJob
 
+Try the [bike-map example](bike-map.md) to see four completed Jobs
+cover only three scheduled times and produce just two fresh updates.
+You can also [check a saved Job list](bike-map.md#check-a-saved-job-list)
+without starting Nomarch.
+
 1. Have an independent observer record `expected` for each scheduled
    time. If the only observer runs inside the Pod, a missing Pod leaves
    no evidence in Nomarch.

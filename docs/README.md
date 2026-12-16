@@ -38,6 +38,8 @@ and [connect an existing client](operations.md#http-api).
 
 ## Guides
 
+- [Find two missing bike-map updates behind four successful Jobs](bike-map.md).
+  Replay the hour locally or check a saved Kubernetes Job list.
 - [Send release notes to three workspaces](announcements.md). Compare
   three ways to track chat delivery across Python, Node.js and Go.
 - [Move a workshop and watch a late reply undo the change](incidents/room-change.md).

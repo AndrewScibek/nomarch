@@ -59,6 +59,8 @@ or pass several names in one command. To open the results in the
 
 | The question behind an incident | Where to put the last check |
 | --- | --- |
+| Did a scheduled job **ever start**? | [Track expected times independently](../bike-map.md) so an absent Job leaves a gap. |
+| Does **every recipient** need this step? | [Choose a pipeline per subscription](../announcements.md) when only some teams expect chat. |
 | Did a change **remove the old state**? | [Read the earlier revision's scheduled jobs](meeting-moved.md#try-the-repair) after committing the edit. |
 | Did **every item** reach the next system? | Compare against an [independent packing list](split-shipment.md#where-else-this-happens) or [test plan](ci-shards.md#why-keep-a-separate-record-in-nomarch). |
 | Did a later write **undo earlier work**? | Query the [published dataset after the last write](repeated-hour.md#apply-it-to-an-analytics-job). |

@@ -36,6 +36,17 @@ depend on the settings that the server exposes.
 Open the same scenarios in the [dashboard](../ui/docs/walkthrough.md)
 to match a UUID with the stage that missed it.
 
+## Check scheduled updates
+
+Run `make bike-map` with stable Rust, Python 3.9+ and Make. The
+[bike map](../docs/bike-map.md) replays four successful Kubernetes Jobs
+on loopback. Only two of four planned times have fresh station data.
+The [snapshot checker](bike-map/audit.py) works with Python alone.
+
+```sh
+python3 -B examples/bike-map/audit.py examples/bike-map/plan.json examples/bike-map/jobs.json
+```
+
 ## Send release notes across three services
 
 Run `make announcements` with stable Rust, Python 3.9+, Go 1.23+,
@@ -97,6 +108,7 @@ python3 -B examples/use-cases/incidents.py repeated-hour podcast-mix --fixed
 | --- | --- |
 | [Duck race](duck-race) | Four-second configuration and a POSIX sender. |
 | [Release notes](announcements) | Conditional delivery across Python, Node.js and Go. |
+| [Bike map](bike-map) | Scheduled updates, saved Kubernetes Jobs and HTTP freshness checks. |
 | [Room change](room-change) | A browser schedule and two live conference displays. |
 | [Application scenarios](use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes, backups, analytics and media. |
 | [Monitoring](monitoring) | Grafana dashboard, Prometheus scrape configuration and alert tests, and a glibc comparison wrapper. |
