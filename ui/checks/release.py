@@ -56,6 +56,7 @@ def verify(address, attempts, expected):
             or losses != get(address, "/api/reports")):
         raise RuntimeError("Expected an unchanged loss list with one report per incomplete attempt")
     print("Verified 27 check-ins, 6 completions and 3 losses across 4 UUIDs.")
+    return state
 
 
 def run(work, server, ui, examples, keep_open):

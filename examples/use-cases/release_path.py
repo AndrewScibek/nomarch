@@ -50,14 +50,18 @@ def attempt(origin, event, *, python_passed=True, include_styles=True, serving=V
             seen(ROLLOUT, "route-verified")
 
 
+def iter_attempts(origin, delay=0):
+    outcomes = ({"python_passed": False}, {"include_styles": False}, {"serving": "v41"}, {})
+    for index, outcome in enumerate(outcomes):
+        if index and delay:
+            time.sleep(delay)
+        event = str(uuid.uuid4())
+        attempt(origin, event, **outcome)
+        yield event
+
+
 def exercise(origin):
-    attempts = [str(uuid.uuid4()) for _ in range(4)]
-    first, second, third, fourth = attempts
-    attempt(origin, first, python_passed=False)
-    attempt(origin, second, include_styles=False)
-    attempt(origin, third, serving="v41")
-    attempt(origin, fourth)
-    return attempts
+    return list(iter_attempts(origin))
 
 
 def expected_reports(attempts):

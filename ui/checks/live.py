@@ -22,12 +22,13 @@ WINDOW = 2
 
 
 @contextmanager
-def listener(command, log):
+def listener(command, log, *, environment=None):
     # Each process binds a free loopback port. Only direct children started
     # here are signalled, including when a test or the other process fails.
     with log.open("wb") as output:
+        env = os.environ if environment is None else environment
         child = subprocess.Popen(command, cwd=log.parent, start_new_session=True,
-                                 env=dict(os.environ, NOMARCH_BIND=LOCAL),
+                                 env=dict(env, NOMARCH_BIND=LOCAL),
                                  stdout=output, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 10
