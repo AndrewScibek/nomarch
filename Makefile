@@ -1,4 +1,4 @@
-.PHONY: build server dashboard bench test smoke demo incidents
+.PHONY: build server dashboard bench test smoke demo incidents room-change
 
 PYTHON ?= python3
 
@@ -20,6 +20,7 @@ test:
 	$(PYTHON) -B -m unittest discover -s scripts
 	$(PYTHON) -B -m unittest discover -s bench/scripts
 	$(PYTHON) -B -m unittest discover -s examples/use-cases
+	$(PYTHON) -B -m unittest discover -s examples/room-change
 
 smoke: build
 	$(PYTHON) -B ui/checks/live.py
@@ -29,3 +30,6 @@ demo: build
 
 incidents: build
 	$(PYTHON) -B ui/checks/live.py --incidents --keep-open
+
+room-change: build
+	$(PYTHON) -B examples/room-change/run.py

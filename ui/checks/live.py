@@ -49,6 +49,12 @@ def listener(command, log):
                     raise
 
 
+class DashboardError(RuntimeError):
+    def __init__(self, path, status):
+        super().__init__(f"{path} returned HTTP {status}")
+        self.status = status
+
+
 def get(address, path, headers=None):
     # No proxy or redirects. The address comes from the UI we just started.
     conn = HTTPConnection(address, timeout=3)
@@ -56,7 +62,7 @@ def get(address, path, headers=None):
         conn.request("GET", path, headers=headers or {})
         response = conn.getresponse()
         if response.status != 200:
-            raise RuntimeError(f"{path} returned HTTP {response.status}")
+            raise DashboardError(path, response.status)
         return json.loads(response.read())
     finally:
         conn.close()
