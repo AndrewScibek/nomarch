@@ -18,8 +18,8 @@ Completed attempts stay in memory until their original deadline.
 | --- | --- | ---: |
 | [SaaS onboarding](use-cases.md#tenant-onboarding) | 20 new signups per second for 5 minutes | 6,000 |
 | The same launch | The normal 6,000 plus a one-time import of 5,000 | 11,000 |
-| [GitHub Actions](use-cases.md#github-checks) | 600 runs in 20 minutes, each with a start and two passing jobs | 600 |
-| [Kubernetes rollout](use-cases.md#k8s-rollout) | 40 distinct deployments in 10 minutes, even if probes retry | 40 |
+| [GitHub Actions](release-path.md#github-checks) | 600 runs in 20 minutes, each with a start and two passing jobs | 600 |
+| [Kubernetes rollout](release-path.md#k8s-rollout) | 40 distinct deployments in 10 minutes, even if probes retry | 40 |
 
 The [example configuration](../examples/use-cases/config.json) allows
 10,000 IDs per pipeline. If 6,000 signups are still live, a single

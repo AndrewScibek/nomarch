@@ -1,101 +1,92 @@
-# Which attempt actually shipped v42?
+# Which attempt shipped v42?
 
-[Docs](README.md) · [Run the example](../examples/use-cases/release_path.py) · [Check the configuration](../examples/use-cases/config.json)
+[All examples](../examples/README.md) · [Replay](../examples/use-cases/release_path.py) · [Grafana](grafana-demo.md)
 
-A team tries to ship v42 four times. The tests eventually pass, the build
-is published and Kubernetes says the Deployment is ready. A customer
-still sees v41. Which attempt reached the customer-facing route?
-
-Give each **full release attempt** a UUID. Pass it from GitHub Actions to
-the package job and the deploy tool. Now you can look up one attempt
-across all three stages, even when the version string stays the same.
-
-![Attempt one stops at the Python suite, two at a missing stylesheet and three at a stale route. Attempt four serves v42.](diagrams/release-path.svg)
+Kubernetes says the Deployment is ready. Customers still see v41.
+Use **one UUID per release attempt** to follow the same build from
+GitHub Actions through packaging to the customer route.
 
 ## Try it locally
 
-Choose the [Nomarch UI](../ui/docs/walkthrough.md#follow-four-release-attempts)
-to look up each UUID or [Grafana and Prometheus](grafana-demo.md) to
-start with the three firing alerts. The terminal version below runs the
-same probes with just the server.
+```sh
+make release-demo
+```
 
-From the repository root, use a stable Rust toolchain and Python 3.9+
-with the standard library.
+Open the printed URL. In **Loss reports**, select the `k8s-rollout` UUID
+and choose **Look up this UUID**. Attempt 3 passed both earlier stages.
+Its version check is missing. Paste attempt 4's UUID from the terminal
+to see all three completions. Press Ctrl+C to stop.
+
+![Four attempts to ship v42. Python fails first, a stylesheet is missing next, and a stale route stops the third attempt. Only the fourth succeeds.](diagrams/release-path.svg)
+
+| Attempt | Missing check-in | Evidence |
+| --- | --- | --- |
+| 1 | `python-passed` | Rust passed. Python failed. |
+| 2 | `smoke-passed` | The ZIP matched its checksum but lacked `site.css`. |
+| 3 | `route-verified` | The Deployment was ready. The route returned v41. |
+| 4 | None | The route returned v42. |
+
+The replay downloads real ZIPs and checks a local HTTP route. It
+simulates the test jobs, signing and Kubernetes status. It needs
+[the local tools](../examples/README.md) and no cluster or GitHub account.
+
+<details>
+<summary>Run in a terminal with Rust and Python 3.9+</summary>
 
 ```sh
 cargo build --release --locked
 python3 -B examples/use-cases/release_path.py
 ```
 
-The script runs Nomarch on a temporary loopback port, waits out startup
-suppression and sends 27 check-ins. It builds ZIP files, downloads them
-over HTTP, checks their contents and probes a local `/version` route.
-It models the test results, signing, deployment and readiness signals.
-It needs no GitHub credentials, signing keys or cluster access.
+Four attempts reach tests, three reach packaging and two reach rollout.
+Nomarch verifies each stage separately. The script checks all nine reports.
 
-Look at the third UUID in the output. Two stages completed. The rollout
-has both `applied` and `rollout-ready`, but its last check-in is missing.
-
-```text
-did not complete pipeline "k8s-rollout" : 0b00000000000000000000000000000011 missing ["route-verified"]
-```
-
-The script checks all nine reports, including the exact UUIDs and masks,
-before printing them by attempt. You should see this final line.
-
-```text
-Verified 4 attempts, 6 completed stages and 3 incomplete stages.
-```
-
-## Find the first missing check-in
-
-| Attempt | Missing check-in | What happened here | Where to look in your release |
-| --- | --- | --- | --- |
-| 1 | `python-passed` | Rust passed. Python failed. Packaging never started. | Open the [matrix job and its reporting step](use-cases.md#github-checks). A cancellation or a failed POST can leave the same gap. |
-| 2 | `smoke-passed` | The downloaded ZIP matched the build digest but lacked `site.css`. | [Inspect the published bytes](use-cases.md#release-candidate) and the files selected by the build. |
-| 3 | `route-verified` | The Deployment was ready. The HTTP probe read `v41`. | [Check the pinned revision](use-cases.md#k8s-rollout), then probe through the same hostname and path as a customer. |
-| 4 | None | Both suites passed, the ZIP included the stylesheet and the probe read `v42`. | Keep this UUID with the release record. It leaves the other three attempts intact. |
-
-Nomarch tells you which check-ins it saw. The job logs, downloaded file
-and HTTP response explain why a check-in was missing. Keep the decision
-to continue or stop in your CI/CD system.
-
-## Why are there nine reports for four attempts?
-
-Nomarch tracks each UUID separately **within each pipeline**. Attempt 4
-has one UUID and three independent completions. Every stage gets its
-own clock, starting when its first check-in reaches the processor.
-
-| Pipeline | Attempts seen | Check-ins | Completed | Incomplete | Example deadline |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `github-checks` | 4 | 11 | 3 | 1 | 20 min |
-| `release-candidate` | 3 | 11 | 2 | 1 | 30 min |
-| `k8s-rollout` | 2 | 5 | 1 | 1 | 10 min |
-
-The local script shortens all three deadlines to two seconds. Choose
-your own [deadlines](operations.md#deadlines-and-retries) to include the
-time each stage spends waiting for workers and retries. Summing the
-completion counters here would count six stages. Only one full attempt
-reached the expected route.
-
-**What if packaging never starts?** For attempt 1 that was deliberate.
-A broken trigger after a passing test could also leave no build record.
-If every passing run should start a build, add a handoff check. Have
-the upstream job report `build-requested` when it queues work and the
-builder report `build-started` when it picks up the same UUID. Then an
-unclaimed request can expire with `build-started` missing.
+</details>
 
 ## Carry the UUID through your tools
 
-1. Record the [GitHub run ID, attempt and generated UUID](use-cases.md#match-the-uuid-to-a-workflow-attempt)
-   together. A full rerun gets a fresh UUID even for the same commit.
-2. Pass the UUID as a job output alongside the digest of the bytes to deploy.
-   Keep the digest, version and revision in your release records. A version
-   label alone cannot distinguish two builds of v42.
-3. Send that UUID as `EVENT_ID` to the [rollout probe](../examples/use-cases/k8s-rollout.sh).
-   If several builds can share a version string, serve and check a unique
-   build identifier. One successful request only proves what that request saw.
-4. For a retry of a check-in, keep the same UUID and
-   [route it to the same instance](routing.md) within that stage's window.
-   For a separate deployment of the same artifact, use a new deployment UUID
-   and keep its link to the build in your deployment tool.
+### github-checks
+
+Use the [workflow template](../examples/use-cases/github-actions.yml).
+It writes the UUID and attempt number to **Nomarch · github-checks** in
+the run summary. Each suite reports after it passes. A partial rerun
+skips reporting if it inherits an earlier attempt's ID. Rerun all jobs
+to get a fresh UUID.
+
+The template is inactive. Review it, set `NOMARCH_URL` to a trusted
+endpoint the runners can reach and copy the file into `.github/workflows/`
+to enable manual dispatch.
+
+### release-candidate
+
+Keep the UUID with the build digest. [Test the published ZIP](../examples/use-cases/release_candidate.py)
+before reporting `smoke-passed`. A checksum can confirm that a broken
+package arrived intact. Keep the deployment gate in CI.
+
+### k8s-rollout
+
+Pass the UUID as `EVENT_ID` to the [rollout probe](../examples/use-cases/k8s-rollout.sh).
+Pin the revision and compare the route's response with a unique build ID.
+A single probe confirms one response.
+
+<details>
+<summary>Probe an existing Deployment</summary>
+
+Run after the deployment tool accepts the change. Replace the sample
+values with your target and set `release_uuid` to the workflow UUID.
+The script uses kubectl, curl, Python and a
+POSIX shell. It reads the Deployment and contacts your version URL.
+
+```sh
+export NOMARCH_URL=http://127.0.0.1:8080
+export KUBE_CONTEXT=staging NS=notes NAME=editor REVISION=42
+export VERSION_URL=https://notes.example.invalid/version EXPECTED_BUILD=build-384
+export EVENT_ID="$release_uuid"
+examples/use-cases/k8s-rollout.sh
+```
+
+The [pinned rollout](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/)
+must succeed. The probe expects HTTP 200 and the exact build ID with
+an optional line ending. A monitoring error prints a warning.
+
+</details>

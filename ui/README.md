@@ -17,69 +17,25 @@ go build -trimpath -o nomarch-ui .
 ./nomarch-ui -demo
 ```
 
-Open [the dashboard](http://127.0.0.1:18082) and choose **Demo examples**
-beside the page title. Start with **Workspace signup**. The owner got
-the welcome email but can't invite anyone. Choose **Open loss report**
-and **Service map**. The mailer checked in for that UUID. The worker
-that grants owner access didn't.
+Open [the dashboard](http://127.0.0.1:18082) and choose
+[**Demo examples**](docs/use-cases.md). Pick **Workspace signup**,
+**Webhook delivery** or **Release**. Select **Open loss report** to
+inspect the UUID and missing steps.
 
-The [eight investigations](docs/use-cases.md) cover 15 reports. Try
-[two Kubernetes rollouts](docs/use-cases.md#compare-two-rollouts)
-to see when you would check the route and when you would start with
-the new replicas. All the data in `-demo` comes from the UI itself.
+To send real check-ins on loopback, use the [local commands](../examples/README.md).
 
-To [run the scenarios against a real server](docs/walkthrough.md#run-the-application-examples),
-use the [server](../README.md) and [examples](../examples/README.md) in this checkout.
-The check starts a temporary Nomarch instance and a matching dashboard.
-You can also [investigate missed work and replay a fix](docs/walkthrough.md#investigate-an-incident)
-with `make incidents` from the repository root.
+## Find a missed check-in
 
-- **Overview** plots check-ins and completed IDs per second. Open the
-  **Throughput** menu to [find a burst of incomplete IDs or intake
-  issues](docs/operations.md#find-when-a-problem-started). Hover over the
-  chart or focus it and press the arrow keys. Use Home and End to jump.
-  Select an **Incomplete IDs** bar to [inspect reports from those
-  seconds](docs/operations.md#open-the-reports-behind-a-spike).
-  Select an [Intake issues bar](docs/operations.md#explain-a-refused-batch)
-  to see which pipelines had a full queue, hit an ID limit or lacked
-  an admission decision. This works with metrics alone.
-  Without a report file, the panel beside the chart shows totals since
-  Nomarch started. Pick a pipeline to narrow those totals.
-- **Pipelines** lists retries, expiries, queue pressure, rejected batches
-  and processing latency. Switch to [**Batches**](docs/operations.md#compare-batch-sizes)
-  to compare request rates with the number of check-ins each batch carries.
-  Open [Time breakdown](docs/operations.md#count-batches-over-a-processing-time)
-  to count how many took longer than 1 ms or another measured threshold.
-  Follow [Size history](docs/operations.md#see-when-batches-shrink) to
-  see when that number changed.
-  Switch to [**Capacity**](docs/operations.md#compare-id-capacity) to
-  find a full ID window even when all queues are empty. Select an ID
-  refusal count to jump to the most recent affected bar.
-  Choose [**Compare totals**](docs/operations.md#compare-totals)
-  to check how much activity happened within the observed range.
-  Select a name to see its services,
-  [check what the server logs](docs/operations.md#check-what-nomarch-logs)
-  and [estimate how many IDs fit](docs/operations.md#size-a-tracking-window).
-  A server that reports its limit and window enables the calculator
-  [without a local config file](docs/operations.md#where-the-limit-comes-from).
-- **Loss reports** shows which services missed a check-in and
-  [which ones missed it together](docs/use-cases.md#read-one-github-actions-report).
-  Filter by service or exact combination, then search the matching UUIDs.
-  The tab [reuses unchanged reports](docs/report-refresh.md) and keeps
-  the time range moving as new samples arrive.
-  Select an event to see its full mask or
-  [trace a missing check-in](docs/use-cases.md#trace-an-export-on-the-service-map).
-  With [UUID lookup](docs/operations.md#look-up-a-uuid) enabled, check
-  which other stages completed under that same ID.
-- **Connection** shows the last successful scrape, server totals and
-  the report reader's status. [Compare CPU and memory](docs/operations.md#compare-cpu-and-memory)
-  over the same range as a burst of events. For a skipped interval, select [**See why**](docs/operations.md#explain-a-gap)
-  to check when it happened and what changed.
+| View | Use it to |
+| --- | --- |
+| **Overview** | [Select a spike](docs/operations.md#open-the-reports-behind-a-spike) in incomplete IDs or [explain a refused batch](docs/operations.md#explain-a-refused-batch). |
+| **Pipelines** | Compare [batch sizes](docs/operations.md#compare-batch-sizes), [processing times](docs/operations.md#count-batches-over-a-processing-time) and [tracking capacity](docs/operations.md#compare-id-capacity). |
+| **Loss reports** | Filter by [missing services](docs/operations.md#interpret-the-counts), open the [service map](docs/operations.md#read-the-service-map) or [look up a UUID](docs/operations.md#look-up-a-uuid). |
+| **Connection** | Check the collector, [CPU and memory](docs/operations.md#compare-cpu-and-memory) or [gaps in the chart](docs/operations.md#explain-a-gap). |
 
-The URL fragment keeps the pipeline, time range, table, chart selection and
-any pinned report interval. Search terms and individual IDs stay out of
-the address. Pause holds automatic updates in
-one tab. The collector continues sampling.
+The address keeps your view and time range. Search terms and UUIDs stay
+out of it. Pause stops automatic updates in one tab. The collector keeps
+sampling.
 
 ## Connect a running Nomarch
 
@@ -133,7 +89,7 @@ go vet ./...
 
 The tests use generated samples, temporary files and local test servers.
 With both binaries built, `python3 -B checks/live.py` runs all eight
-examples and exits after verifying the dashboard's counters and reports.
+configurations and exits after verifying the dashboard's counters and reports.
 Use `python3 -B checks/live.py --batches` to check the batch-size chart
 against 36 webhook observations and one missing alert. It also compares
 every processing threshold with the server's Prometheus histogram.

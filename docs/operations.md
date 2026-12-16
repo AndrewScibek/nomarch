@@ -4,13 +4,12 @@
 
 ## Choose what a check-in means
 
-Give each duck a UUID and keep it for the whole race. A sensor should
-report a duck **after it passes the checkpoint**. For a worker that writes
-a file, use the same rule and check in after the write succeeds. Checking
-in when the job arrives would tell you only that the worker received it.
+Give each attempt a UUID. A worker that grants workspace access should
+check the saved role before reporting `owner-access`. Receiving the job
+only confirms it reached the worker.
 
 For a fan-out, require each branch that every event must visit. When a step
-is required only for some events, [choose a pipeline for each path](announcements.md).
+is required only for some events, choose a pipeline for each path.
 Mark a step optional only if every event may complete without it.
 The `children` field documents relationships. Nomarch checks membership and
 accepts out-of-order arrivals. It cannot deduce which branch a specific
@@ -18,9 +17,8 @@ event should have taken.
 
 ## Configure the process
 
-To start from a working example, use the [offline check builder](check-builder/README.md).
-Edit the names, required services and deadline, then save the pipeline
-and replay its check-ins on a temporary server.
+Start with the [application configuration](../examples/use-cases/config.json).
+Keep the pipelines you need and edit their services and deadlines.
 
 Start the binary in a directory containing `config.json`. Set `NOMARCH_BIND`
 to choose the listener. The default `0.0.0.0:8080` accepts connections on
@@ -92,8 +90,8 @@ also work. `events` must be a nonempty array of UUID strings.
 
 ```json
 {
-  "pipeline": "duck-race",
-  "service": "bridge",
+  "pipeline": "tenant-onboarding",
+  "service": "schema-ready",
   "events": [
     "550e8400-e29b-41d4-a716-44665544000a",
     "550e8400-e29b-41d4-a716-44665544000b"
@@ -204,7 +202,7 @@ therefore coexist with a low processing time. Watch
 1. Check `nomarch_events_incomplete_total` and the rejection counters for
    the affected pipeline. `nomarch_events_expired_total` counts **all**
    expired IDs, including successes.
-2. Find the UUID in stdout. `missing ["finish"]` means no check-in for
+2. Find the UUID in stdout. `missing ["owner-access"]` means no check-in for
    that required service reached this window. Check its work queue, worker
    logs and check-in responses. A late report can start a new window.
 3. Check for a restart, a routing change, or a deadline shorter than normal

@@ -42,7 +42,7 @@ See [refresh costs](performance.md) for the work each browser tab adds.
 | `-grafana` | Off | Offer a browser link to a specific Grafana dashboard for this Nomarch instance. Only available in live mode. |
 | `-demo` | Off | Generate one hour of sample data and continue updating it. This mode ignores `NOMARCH_URL` and rejects live source or file flags. |
 
-Only `-demo` offers [**Demo examples**](use-cases.md#compare-two-rollouts).
+Only `-demo` offers [**Demo examples**](use-cases.md).
 Opening it loads the questions and matches them to retained reports.
 If the page has no reports yet, the picker requests them on demand.
 Closing it leaves the current search and time range intact. If the

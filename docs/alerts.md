@@ -31,7 +31,7 @@ duration for each application. A threshold of 0.1/s equals six per minute.
 
 Nomarch can report a missing step only if **some** service reported
 that UUID and the window expired. If a workflow never starts, use an
-[independent observer](use-cases.md#scheduled-backup) for the expected
+independent observer for the expected
 dispatch. Startup-suppressed losses have a separate counter. A target
 removed from discovery can also disappear from `up`. Check expected
 target inventory separately.

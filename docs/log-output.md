@@ -21,7 +21,7 @@ Keep secrets and customer data out of tags and restrict access to logs.
 
 ## Two CI runs, one missing check-in
 
-Take the [GitHub Actions pipeline](use-cases.md#github-checks) after
+Take the [GitHub Actions pipeline](release-path.md#github-checks) after
 [warmup](operations.md#deadlines-and-retries). A and B stand for two
 distinct run UUIDs. The first POST reports `started` for both and carries
 `{"suite":["nightly"]}` in `meta`. The next reports `rust-passed` for
