@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ import uuid
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "use-cases"))
 from report import report
-from simulate import DEFAULT_BINARY, report_lines, running_server
+from simulate import DEFAULT_BINARY, report_lines, running_server, terminate
 
 
 CONFIG = json.loads((HERE / "config.json").read_text())
@@ -126,4 +127,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
