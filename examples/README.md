@@ -7,7 +7,7 @@ inspect **Loss reports**, then press Ctrl+C in the terminal to stop.
 | Command | What to look for |
 | --- | --- |
 | `make signup` | [SaaS signup](../docs/use-cases.md#tenant-onboarding) — Alex is an owner in Studio but a viewer in Garden. |
-| `make webhook` | [Microservices](../docs/use-cases.md#webhook-delivery) — Two deliveries of one alert create one ticket. A second alert stays queued. |
+| `make webhook` | [Microservices](../docs/use-cases.md#webhook-delivery) — Retrying alert 41 creates no extra ticket. Alert 42 stays queued. |
 | `make release-demo` | [CI/CD](../docs/release-path.md) — Follow v42 from GitHub Actions to Kubernetes. Only the fourth attempt serves the right build. |
 | `make encore` | [Concert poll](../docs/encore/README.md) — Wait 251 ms to display the vote and a different song leads. |
 

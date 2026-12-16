@@ -43,11 +43,11 @@ count at one. The second alert stays in the queue.
 
 | Alert | Queue accepted | Ticket confirmations | Tickets |
 | --- | --- | ---: | ---: |
-| First | Yes | 2 | 1 |
-| Second | Yes | 0 | 0 |
+| `alert-41` | Yes | 2 | 1 |
+| `alert-42` | Yes | 0 | 0 |
 
-Nomarch flags the second ID with `effect-committed` missing. Look up that
-ID in the ticket database before retrying. If a ticket already exists,
+The terminal pairs `alert-42` with its UUID. Nomarch reports that UUID
+with `effect-committed` missing. Look it up before retrying. If a ticket exists,
 check the [reporting client](outbox.md).
 
 ## Connect your own workers

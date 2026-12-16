@@ -18,9 +18,9 @@ root with stable Rust, Go 1.23+, Python 3.9+ with SQLite and Make.
 make signup
 ```
 
-Open the printed URL and select the UUID under **Loss reports**.
-Garden is missing `owner-access`. Check Alex's role in that workspace.
-Press Ctrl+C to stop.
+The terminal shows `Garden · viewer · missing owner-access`.
+Open the printed URL, select the UUID under **Loss reports** and choose
+**Service map**. Press Ctrl+C to stop.
 
 [All four examples](examples/README.md) · [Webhook retries](docs/use-cases.md#webhook-delivery) · [GitHub Actions to Kubernetes](docs/release-path.md) · [Encore poll](docs/encore/README.md)
 

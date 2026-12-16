@@ -23,8 +23,9 @@ at 30.250 s, so it first appears at 30.251 s. Waiting never reopens voting.
 
 ![At close, tap 5 has only reached the app. The full log also shows storage and counting.](stage.png)
 
-Select **End of log**, then tap 6. It was for Comet. Tap 1 was counted
-twice, but tap 6 still has no count. **One unresolved tap could tie the poll.**
+Select **End of log**, then tap 6. It was for Comet. The log lists tap 1
+twice and the score counts it once. Tap 6 still has no count.
+**One unresolved tap could tie the poll.**
 
 ## Trace one tap through Nomarch
 
