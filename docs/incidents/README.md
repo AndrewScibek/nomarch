@@ -16,6 +16,16 @@ to see which bit changed. Each recording comes from a separate run.
 
 [![Offline guide showing three calendar edits and the two reminders queued for Design.](explore.png)](explore.html)
 
+## Watch a late reply undo an update
+
+Try the separate [live room change](room-change.md) with `make room-change`.
+Both conference screens receive the new room, but only one still displays
+it a second later. Look up one UUID to compare delivery and display,
+then try the revision check. This example runs in your browser against
+a temporary Nomarch process.
+
+## Pick a recorded incident
+
 | What looks fine? | What would you check? | Give a UUID to each… |
 | --- | --- | --- |
 | [Three meetings, three reminders](meeting-moved.md) | Did the old reminder go away **and** the new one appear? | Calendar edit |

@@ -79,6 +79,10 @@ UUIDs have no reports because they never entered the tracker.
 
 ## Investigate an incident
 
+For a browser example where you trigger the change yourself,
+[move a workshop to Studio B](../../docs/incidents/room-change.md).
+Compare a delivery completion with a display failure in **Look up UUID**.
+
 The [incident examples](../../docs/incidents/README.md) print application
 evidence beside each UUID. Use the dashboard to see what an operator can
 learn from the check-ins alone. In `ui/`, after building both binaries, run
