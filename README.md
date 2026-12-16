@@ -31,6 +31,7 @@ reached its destination.
 
 | What you hear | What to track |
 | --- | --- |
+| “Why did the lead change after voting closed?” | [Move the stage display time in an encore poll](docs/encore/README.md). Two taps arrive at the counter late. A third could still tie the score. |
 | “I moved the meeting. Why did I get two reminders?” | [One UUID per calendar edit](docs/incidents/meeting-moved.md) shows which old reminder stayed in the queue. |
 | “Why did only one team get the release notes?” | [Trace a delivery across Python, Node.js and Go](docs/announcements.md) and catch the workspace skipped as a duplicate. |
 | “The pass rate stayed the same. Can we ship search?” | [Compare two search versions](docs/search-upgrade.md). One finds Résumé clinic and breaks exact matches for C++. |

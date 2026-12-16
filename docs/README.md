@@ -17,6 +17,7 @@ running Nomarch server.
 | If you work on… | Try these examples |
 | --- | --- |
 | SaaS | [Check the owner role in the right workspace](use-cases.md#tenant-onboarding) · [Catch a download that serves last month's CSV](use-cases.md#saas-export) |
+| Live events | [Change when the stage shows an encore poll](encore/README.md) · [Replay a saved JSON Lines log with two cutoffs](encore/README.md#try-a-saved-log) |
 | Search | [Spot a regression hidden by equal pass rates](search-upgrade.md) · [Compare your own saved results](search-upgrade.md#try-saved-results-from-your-own-service) |
 | Microservices | [Redeliver a webhook without opening two tickets](use-cases.md#webhook-delivery) · [Index product changes that arrive out of order](use-cases.md#catalog-change) |
 | CI/CD | [Find a missing file in a published ZIP](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |

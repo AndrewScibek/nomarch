@@ -48,6 +48,18 @@ depend on the settings that the server exposes.
 Open the same scenarios in the [dashboard](../ui/docs/walkthrough.md)
 to match a UUID with the stage that missed it.
 
+## Find the late taps in a concert poll
+
+Use the [offline poll](../docs/encore/README.md) to move the time
+the band sees the score. Keep voting closed. Run `make encore` to
+compare six taps across two Nomarch pipelines in the dashboard.
+Or [read a saved log](../docs/encore/README.md#try-a-saved-log)
+with Python alone.
+
+```sh
+python3 -B examples/encore/audit.py --wait-ms 251
+```
+
 ## Compare two versions of search
 
 Run [`make search-upgrade`](../docs/search-upgrade.md) to find the query

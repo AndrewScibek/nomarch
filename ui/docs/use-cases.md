@@ -80,6 +80,11 @@ Check [batch size over time](operations.md#see-when-batches-shrink),
 the sender's acknowledgement times and the missing service for the
 affected UUID before changing the batch limit.
 
+For an example with timestamps from the application, run
+[`make encore`](../../docs/encore/README.md#trace-one-tap-through-nomarch).
+Two taps miss the same checks on the concert screen. Look up their
+UUIDs to see which one caught up before the log ended.
+
 ## When a Kubernetes Service routes a signup to two pods
 
 Suppose the identity worker logged a successful check-in but the first
