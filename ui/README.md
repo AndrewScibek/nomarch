@@ -17,15 +17,16 @@ go build -trimpath -o nomarch-ui .
 ./nomarch-ui -demo
 ```
 
-Open [the dashboard](http://127.0.0.1:18082). The **Demo** badge indicates
-generated traffic and loss reports. Select `tenant-onboarding`, open
-`owner-access` under **Recent losses**, and choose **Service map**.
-The map shows which workers checked in for that signup. Close it to
-copy the UUID from the report.
+Open [the dashboard](http://127.0.0.1:18082) and choose **Demo examples**
+beside the page title. Start with **Workspace signup**. The owner got
+the welcome email but can't invite anyone. Choose **Open loss report**
+and **Service map**. The mailer checked in for that UUID. The worker
+that grants owner access didn't.
 
-Try the [eight demo investigations](docs/use-cases.md) to follow a
-missed export, a delayed webhook, an incomplete CI run or a Kubernetes
-rollout from the pipeline list to a specific event.
+The [eight investigations](docs/use-cases.md) cover 15 reports. Try
+[two Kubernetes rollouts](docs/use-cases.md#compare-two-rollouts)
+to see when you would check the route and when you would start with
+the new replicas. All the data in `-demo` comes from the UI itself.
 
 To [run the scenarios against a real server](docs/walkthrough.md#run-the-application-examples),
 use the [server](../README.md) and [examples](../examples/README.md) in this checkout.

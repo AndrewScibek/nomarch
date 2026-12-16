@@ -49,6 +49,14 @@ microservices, CI/CD, GitHub Actions and Kubernetes.
 
 ## Open the dashboard
 
+With just Go 1.23+, run `(cd ui && go run . -demo)` and open
+[the dashboard](http://127.0.0.1:18082). Choose **Demo examples**
+to investigate 15 generated reports. Start with
+[two Kubernetes rollouts](ui/docs/use-cases.md#compare-two-rollouts)
+that call for different first checks.
+
+### Send real check-ins
+
 With stable Rust, Go 1.23+, Python 3.9+ with SQLite and Make, run this
 from the repository root.
 
@@ -61,7 +69,7 @@ check-ins for eight applications on loopback and prints a local URL.
 Open **Loss reports**, select `tenant-onboarding` and find the signup
 that missed `owner-access`. Press Ctrl+C in the terminal to stop both
 processes. The [walkthrough](ui/docs/walkthrough.md) includes the
-individual commands. You can also [try the UI on its own](ui/README.md#try-it-without-a-server).
+individual commands.
 
 Already have the Grafana and Prometheus binaries? Use
 [`make grafana-demo`](docs/grafana-demo.md) to investigate three alerts

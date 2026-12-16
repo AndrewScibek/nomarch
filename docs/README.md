@@ -9,6 +9,11 @@ To compare a failure with the repaired application, [explore six recorded
 incidents](incidents/README.md) offline or [reproduce one](incidents/README.md#try-one)
 on your own machine.
 
+With Go 1.23+, run `(cd ui && go run . -demo)` and choose
+**Demo examples** in [the dashboard](http://127.0.0.1:18082). Investigate
+[15 cases](../ui/docs/use-cases.md#compare-two-rollouts) without a
+running Nomarch server.
+
 | If you work on… | Try these examples |
 | --- | --- |
 | SaaS | [Check the owner role in the right workspace](use-cases.md#tenant-onboarding) · [Catch a download that serves last month's CSV](use-cases.md#saas-export) |

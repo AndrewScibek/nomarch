@@ -2,34 +2,54 @@
 
 [Quick start](../README.md) · [Operator guide](operations.md) · [Connect a live server](walkthrough.md)
 
-For a hands-on investigation with a repair to try, [start a temporary
-server and dashboard](walkthrough.md#investigate-an-incident). You can
-also [compare Kubernetes replicas by their missing checks](../../docs/incidents/config-reload.md#see-the-difference-in-the-dashboard).
-These extra exercises use their own data outside demo mode.
+The release passed CI, the package is in the registry and customers
+still see the old site. Where would you look first?
 
-A customer got the welcome email but can't invite teammates.
-Find their signup under [tenant onboarding](http://127.0.0.1:18082/#reports?pipeline=tenant-onboarding).
-Select any UUID and compare `owner-access` with `welcome-email`. Only
-the email worker reported back from that pair. In the
-[runnable signup](../../docs/use-cases.md#tenant-onboarding),
-the same person owns Studio but has only viewer access in Garden.
-
-The links on this page open a local dashboard. Start it from the
-`ui/` directory with Go 1.23 or later.
+Start the dashboard from `ui/` with Go 1.23 or later.
 
 ```sh
 go run . -demo
 ```
 
-Check for the **Demo** badge. If the default port is busy, choose a
-free loopback port with `-listen 127.0.0.1:0` and open the address
-printed at startup. Use the pipeline menu to follow the same steps.
-The demo generates an hour of visible history and keeps it moving.
-It makes no requests to your applications, cluster or CI provider.
-To follow real HTTP check-ins from a fresh Nomarch process into this UI,
-try the [live examples](walkthrough.md#run-the-application-examples).
+Open [the dashboard](http://127.0.0.1:18082) and choose **Demo examples**
+beside the page title. If that port is busy, add `-listen 127.0.0.1:0`
+and open the address printed at startup. The demo generates an hour of
+history and keeps it moving. It makes no requests to your applications,
+cluster or CI provider.
+
+## Compare two rollouts
+
+1. Choose **Kubernetes rollout** and **Ready**. The Deployment reported
+   readiness. The check for the version customers receive is missing.
+   Request the page through the customer route and compare its build ID
+   with the one you shipped.
+2. Choose **Open loss report**, then **Look up this UUID**. The same
+   release completed `github-checks` and `release-candidate`. Expand
+   **Observed mask** on either stage to check which workers reported.
+3. Press Escape twice to return to the examples. Select **Readiness
+   unconfirmed**. This is a different UUID. The rollout was applied,
+   but neither readiness nor the route check came back. First check
+   the new replicas. The route probe might never have run.
+
+![In the Ready example, applied and rollout-ready checked in. The route-verified check is missing.](demo-examples.png)
+
+The picker finds 15 patterns across eight pipelines in the retained
+demo reports. It starts with the selected pipeline and can show older
+reports even if the chart shows five minutes. Close the picker
+to return to your filters. **Inspect pipeline** takes you to the
+selected report's pipeline instead.
+
+To try a repair, [compare Kubernetes replicas](../../docs/incidents/config-reload.md#see-the-difference-in-the-dashboard)
+or [run the live examples](walkthrough.md#run-the-application-examples)
+against a temporary Nomarch process.
 
 ## Pick a symptom
+
+A customer got the welcome email but can't invite teammates. In
+**Workspace signup**, compare `owner-access` with `welcome-email`.
+Only the email worker reported back from that pair. In the
+[runnable signup](../../docs/use-cases.md#tenant-onboarding),
+the same person owns Studio but has only viewer access in Garden.
 
 Each link opens **Loss reports** for a single pipeline over one hour.
 Select a service in **Most missed services**, then select a UUID.
