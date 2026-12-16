@@ -18,6 +18,11 @@ reached its destination.
 
 ## Where would I use it?
 
+**[Try six incidents offline](docs/incidents/README.md)** in a single
+HTML file. Choose an item, switch to **After repair** and compare its
+check-ins. [Download the guide](docs/incidents/explore.html) and open it
+in a browser. No server or account is needed for the recordings.
+
 | What you hear | What to track |
 | --- | --- |
 | “I moved the meeting. Why did I get two reminders?” | [One UUID per calendar edit](docs/incidents/meeting-moved.md) shows which old reminder stayed in the queue. |

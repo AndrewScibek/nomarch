@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Incident examples · Nomarch</title>
+<style>
+:root {
+  --paper:#f4f7fa; --surface:#fff; --wash:#f8fafc; --ink:#10273a; --muted:#52677a;
+  --subtle:#526d84; --line:#dae3eb; --accent:#09695d; --selected:#e5f5f0; --rule:#168472;
+  --warn:#95410e; --warn-bg:#fff0da; --focus:#3368ce; --code:#10283b; --code-fg:#e3f5f2;
+  font:16px/1.48 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--paper);
+}
+@media(prefers-color-scheme:dark) {
+  :root {
+    --paper:#0c1927; --surface:#142638; --wash:#102031; --ink:#edf5fb; --muted:#b0c1cf;
+    --subtle:#aec4d5; --line:#304456; --accent:#76dfc7; --selected:#153e3b; --rule:#51c4a7;
+    --warn:#ffca89; --warn-bg:#472f20; --focus:#9ac7ff; --code:#091723;
+  }
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p,dl,dd {margin:0}
+body {min-height:100svh}
+button,select {color:inherit; font:inherit; cursor:pointer}
+button {background:none; border:0; padding:0}
+button:focus-visible,select:focus-visible,summary:focus-visible {outline:3px solid var(--focus); outline-offset:3px}
+svg {display:block; flex:none}
+code {font: .86rem/1.55 ui-monospace, "SFMono-Regular", Consolas, monospace; overflow-wrap:anywhere}
+.wrap {width:min(1190px,94%); margin:auto}
+header {color:#fff; background:#102536}
+header .wrap,.brand,.tag,.switch,.card-top,.detail-title,.command,.check {display:flex; align-items:center}
+header .wrap {min-height:70px; justify-content:space-between; gap:1rem}
+.brand {font-size:1.22rem; font-weight:670; letter-spacing:-.02em; gap:.56rem}
+.brand span {color:#ccdae6; margin-left:.55rem; padding-left:1.15rem; border-left:1px solid #45596a; font-size:.95rem; font-weight:500; letter-spacing:normal}
+.tag {gap:.5rem; color:#d3e3ef; font-size:.85rem}
+.tag svg {color:#94e8d5}
+main.wrap {display:grid; grid-template-columns:243px minmax(0,1fr); gap:clamp(1.5rem,4vw,3.5rem); padding:2.55rem 0}
+aside,.stage {min-width:0}
+.label {display:block; font-size:.73rem; color:var(--muted); font-weight:700; letter-spacing:.09em; text-transform:uppercase}
+aside .label {margin:0 0 .9rem .8rem}
+nav {display:grid; gap:.3rem}
+nav button {display:flex; gap:.9rem; border:1px solid transparent; border-radius:12px;
+  padding:.82rem .8rem; text-align:left; align-items:center; min-height:68px}
+nav strong {font-size:.96rem; font-weight:620; display:block; line-height:1.35}
+nav small {color:var(--muted); display:block; font-size:.8rem; margin-top:.12rem}
+nav svg {color:var(--muted)}
+nav button:hover {background:var(--surface)}
+nav button[aria-current] {background:var(--selected); color:var(--accent); border-color:color-mix(in srgb,var(--accent) 25%,transparent)}
+nav button[aria-current] svg {color:var(--accent)}
+aside p {margin:1.25rem .8rem 0; border-top:1px solid var(--line); padding-top:1.3rem; color:var(--muted); font-size:.84rem}
+#choose,.compact {display:none}
+h1 {font-size:clamp(1.62rem,2.55vw,2.04rem); line-height:1.19; letter-spacing:-.035em; text-wrap:balance}
+#intro {color:var(--muted); font-size:1.01rem; max-width:73ch; margin:.66rem 0 1.35rem; text-wrap:pretty}
+.card {border:1px solid var(--line); border-radius:16px; background:var(--surface); box-shadow:0 3px 7px #193b5b04}
+.card-top {justify-content:space-between; padding:1.1rem 1.4rem; gap:1rem; flex-wrap:wrap}
+h2,h3 {font-weight:630; letter-spacing:-.018em; font-size:1.04rem; line-height:1.36}
+.switch {gap:.15rem; padding:.24rem; border:1px solid var(--line); background:var(--wash); border-radius:10px}
+.switch button {display:flex; justify-content:center; align-items:center; gap:.45rem; color:var(--muted); border-radius:7px; font-weight:600; font-size:.86rem; min-height:34px; padding:.35rem .95rem}
+.switch button[aria-pressed="true"] {background:var(--ink); color:var(--surface)}
+.switch button:hover:not([aria-pressed="true"]) {background:var(--selected); color:var(--accent)}
+table {border-collapse:collapse; width:100%; table-layout:fixed; font-variant-numeric:tabular-nums}
+th,td {text-align:center; border-top:1px solid var(--line); font-size:.88rem; padding:.85rem .28rem; line-height:1.4}
+thead th {background:var(--wash); color:var(--muted); font-weight:570; font-size:.8rem; overflow-wrap:anywhere; padding:.68rem .25rem}
+th:first-child {text-align:left; width:25%; padding-left:1.4rem}
+tbody th:first-child {padding:0}
+tbody tr {cursor:pointer}
+tbody tr:hover {background:var(--wash)}
+tbody tr.active {background:var(--selected)}
+tbody th button {font-weight:620; width:100%; display:flex; align-items:center; text-align:left; min-height:54px;
+  padding:.78rem .5rem .78rem 1.4rem; gap:.5rem; overflow-wrap:anywhere}
+tbody th button:focus-visible {outline-offset:-4px}
+tbody th button svg {margin-left:auto; color:var(--subtle)}
+tr.active th {box-shadow:inset 4px 0 var(--rule)}
+tr.active th button,tr.active th button svg {color:var(--accent)}
+.check {display:inline-flex; justify-content:center; color:var(--accent); gap:.34rem; font-size:.8rem; font-weight:540; padding:.25rem .5rem; border-radius:7px}
+.miss {color:var(--warn); background:var(--warn-bg); font-weight:620}
+.focus {padding:1.25rem 1.4rem 1.15rem; border-top:1px solid var(--line)}
+.detail-title {gap:.65rem; flex-wrap:wrap}
+#outcome {color:var(--accent); font-weight:620; font-size:.86rem}
+#outcome.loss {color:var(--warn)}
+#evidence {color:var(--subtle); font-size:.88rem; line-height:1.55; margin-top:.35rem; font-variant-numeric:tabular-nums}
+#explain {font-size:.96rem; margin:.8rem 0 0; max-width:78ch; text-wrap:pretty}
+summary {cursor:pointer; width:fit-content; color:var(--accent); font-size:.84rem; font-weight:600; padding:.4rem 0}
+details {margin-top:.5rem}
+dl {display:grid; grid-template-columns:max-content 1fr; column-gap:1rem; margin-top:.35rem}
+.mask-note {margin:.5rem 0; color:var(--muted); font-size:.84rem; max-width:70ch}
+dt {color:var(--muted); font-size:.8rem; line-height:1.9}
+dd {min-width:0}
+.row-tip {display:none}
+.replay {margin-top:1.6rem}
+.replay h2 {margin-bottom:.55rem}
+.command {background:var(--code); color:var(--code-fg); padding:.8rem .9rem .8rem 1.1rem; border-radius:11px; gap:.9rem}
+.command code {flex:1; user-select:all}
+.command button {font-size:.8rem; font-weight:620; padding:.45rem .7rem; border-radius:6px; background:#253f53; display:flex; gap:.42rem; align-items:center}
+.command button:hover {background:#365668}
+.replay p {font-size:.84rem; margin-top:.6rem; color:var(--muted)}
+.replay p code {font-size:.81rem; color:var(--ink)}
+.sr {position:absolute; height:1px; width:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+</style>
+<style>
+@media(max-width:1000px){
+  main.wrap {grid-template-columns:203px minmax(0,1fr); gap:1.5rem}
+  nav button {padding:.75rem .55rem; gap:.6rem}
+  nav strong {font-size:.86rem}
+  nav small {font-size:.74rem}
+  th:first-child {width:24%}
+  .card-top,.focus {padding:1.1rem}
+  th:first-child,tbody th button {padding-left:1.1rem}
+}
+@media(max-width:840px){
+  .wrap {width:min(94%,740px)}
+  main.wrap {display:block; padding:1.25rem 0 2rem}
+  nav,aside .label,aside p {display:none}
+  aside {margin-bottom:1.4rem; display:flex; align-items:center; gap:1rem}
+  .compact {display:block; font-weight:570; font-size:.9rem; color:var(--muted)}
+  .row-tip {display:inline; font-size:.78rem; font-weight:450; color:var(--muted); margin-left:.6rem}
+  #choose {display:block; font-size:1rem; min-height:44px; min-width:0; flex:1; border:1px solid var(--line); background:var(--surface); border-radius:9px; padding:.5rem .8rem}
+  .switch button {min-height:42px}
+  .command button {min-height:44px}
+  summary {padding:.75rem 0}
+}
+@media(max-width:620px){
+  header .wrap {min-height:58px}
+  .wrap {width:92%}
+  .brand {font-size:1.08rem}
+  .brand svg {width:28px; height:28px}
+  .brand span,.tag svg {display:none}
+  .tag {font-size:.78rem}
+  aside {gap:.65rem; margin-bottom:1.2rem}
+  #choose {padding:.42rem .48rem}
+  #intro {font-size:.92rem; margin:.5rem 0 1rem}
+  .card-top {align-items:flex-start; flex-direction:column; gap:.65rem; padding:.95rem}
+  .switch {width:100%}
+  .switch button {flex:1; padding:.4rem .3rem}
+  .card {border-radius:12px}
+  th:first-child,tbody th button {padding-left:.7rem}
+  th:first-child {width:27%}
+  td,th,tbody th button {font-size:.79rem; line-height:1.35}
+  thead th {font-size:.7rem; padding:.75rem .15rem; font-weight:550}
+  tbody th button {padding-right:.12rem; min-height:52px}
+  tbody th button svg {display:none}
+  .check {padding:.26rem}
+  .check svg {height:17px; width:17px}
+  .check span {position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden}
+  .focus {padding:1rem .95rem .7rem}
+  #evidence {font-size:.82rem}
+  #explain {font-size:.91rem}
+  .detail-title {gap:.28rem .6rem}
+  dl {grid-template-columns:1fr; gap:0}
+  dd {margin-bottom:.55rem}
+  .command {align-items:flex-start; gap:.6rem; padding:.85rem}
+  .command code {font-size:.8rem}
+  .command button {padding:.6rem .55rem}
+  .command button svg {display:none}
+  #outcome {font-size:.8rem}
+  .replay {margin-top:1.25rem}
+}
+@media(max-width:390px) {
+  .switch button {font-size:.8rem}
+  thead th {font-size:.68rem; padding-inline:.06rem}
+  .four th:first-child {width:22%}
+  .four thead th:nth-child(4) {width:22%}
+  .four tbody th button {padding-left:.46rem}
+  .four thead th:first-child {padding-left:.46rem}
+  .compact {font-size:.84rem}
+}
+@media(max-width:360px) {
+  .command {flex-direction:column}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#0f7668"/>
+        <path d="M10 29V11l20 18V11" fill="none" stroke="#c4fae8" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.5"/>
+        <circle cx="10" cy="11" r="3.6" fill="#fff"/><circle cx="30" cy="29" r="3.6" fill="#fff"/>
+        <circle cx="10" cy="29" r="2.7" fill="#a1f5d5"/><circle cx="30" cy="11" r="2.7" fill="#a1f5d5"/>
+      </svg>
+      Nomarch <span>Incident guide</span>
+    </div>
+    <div class="tag">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3Z"/></svg>
+      Recorded examples
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <aside>
+    <div class="label">Investigations</div>
+    <nav aria-label="Choose an incident" id="cases"></nav>
+    <label for="choose" class="compact">Incident</label>
+    <select id="choose"></select>
+    <p>These are local test runs with synthetic data. Choose a row, then switch to the repair to see what changed.</p>
+  </aside>
+  <div class="stage">
+    <h1 id="title">Explore a Nomarch incident</h1>
+    <p id="intro"></p>
+    <noscript>Enable JavaScript to compare the recorded check-ins. The examples work offline.</noscript>
+    <section class="card" aria-labelledby="matrix-title">
+      <div class="card-top">
+        <h2><span id="matrix-title"></span><span class="row-tip">Select a row</span></h2>
+        <div class="switch" role="group" aria-label="Compare two recorded runs">
+          <button type="button" id="incident" aria-pressed="true">Incident</button>
+          <button type="button" id="repair" aria-pressed="false">After repair</button>
+        </div>
+      </div>
+      <table aria-labelledby="matrix-title" aria-describedby="instruction">
+        <thead id="head"></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <span class="sr" id="instruction">Select a row to inspect its missing checks and evidence.</span>
+      <section class="focus" aria-labelledby="item-title">
+        <div class="detail-title"><h3 id="item-title"></h3><span id="outcome"></span></div>
+        <p id="evidence"></p>
+        <p id="explain"></p>
+        <details id="record">
+          <summary>UUID and observed mask</summary>
+          <dl>
+            <dt>UUID</dt><dd><code id="uuid"></code></dd>
+            <dt>Mask</dt><dd><code id="mask"></code></dd>
+          </dl>
+          <p class="mask-note">Read the bits from the right, starting with the first check in the table. A 1 means the service checked in. Each run gets a fresh UUID.</p>
+        </details>
+      </section>
+    </section>
+    <div class="sr" role="status" id="announcement"></div>
+    <section class="replay" aria-labelledby="command-heading">
+      <h2 id="command-heading">Run this example</h2>
+      <div class="command">
+        <code id="command"></code>
+        <button type="button" id="copy" aria-label="Copy command">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1"/></svg>
+          <span id="copy-label">Copy</span>
+        </button>
+      </div>
+      <p>In the Nomarch checkout, build once with <code>cargo build --release --locked</code>. Each run uses new UUIDs.</p>
+    </section>
+  </div>
+</main>
+<script type="application/json" id="recordings">
+{
+  "meeting-moved": {
+    "services": [
+      "time-saved",
+      "old-cancelled",
+      "new-scheduled"
+    ],
+    "items": {
+      "Design": [
+        {
+          "id": "14f59906-f612-4e4d-8b7b-dec44d9c57d8",
+          "mask": "0b00000000000000000000000000000101",
+          "evidence": "meeting at 10:00 · pending reminders 08:45, 09:45"
+        },
+        {
+          "id": "b3e70fe3-5f43-433b-8cad-b659ba5d67c0",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "meeting at 10:00 · pending reminders 09:45"
+        }
+      ],
+      "Launch": [
+        {
+          "id": "2844682d-e244-4f6a-b1be-b1871b8634f5",
+          "mask": "0b00000000000000000000000000000011",
+          "evidence": "meeting at 10:00 · pending reminders none"
+        },
+        {
+          "id": "081c456e-c229-43dd-8daf-1607d945a89f",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "meeting at 10:00 · pending reminders 09:45"
+        }
+      ],
+      "Rehearsal": [
+        {
+          "id": "3e093bee-2617-4346-991a-effe244f9a21",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "meeting at 10:00 · pending reminders 09:45"
+        },
+        {
+          "id": "991b0379-dbd2-49f8-b26c-47d86e7c085e",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "meeting at 10:00 · pending reminders 09:45"
+        }
+      ]
+    }
+  },
+  "split-shipment": {
+    "services": [
+      "expected",
+      "packed",
+      "carrier-scan"
+    ],
+    "items": {
+      "Turntable": [
+        {
+          "id": "946cd884-f17b-4624-a89b-ec2d09938561",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "carrier rows 2 · imported 101, 102"
+        },
+        {
+          "id": "f09bb05c-db38-41f4-bf5c-29dd72adfc9b",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "carrier rows 2 · imported 101, 102"
+        }
+      ],
+      "Speakers": [
+        {
+          "id": "873ec4c6-7154-41ff-8274-3e3e3030dd1f",
+          "mask": "0b00000000000000000000000000000011",
+          "evidence": "carrier rows 1 · imported none"
+        },
+        {
+          "id": "bcfd2b41-b89e-4368-aad5-51e397b7fd20",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "carrier rows 1 · imported 103"
+        }
+      ]
+    }
+  },
+  "ci-shards": {
+    "services": [
+      "planned",
+      "started",
+      "command-passed",
+      "plan-matched"
+    ],
+    "items": {
+      "Catalog": [
+        {
+          "id": "7e05b4c0-d7ff-4ce6-9fd4-0fccc2b5a96b",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "planned 2 Catalog · passed 2 Catalog"
+        },
+        {
+          "id": "0e47d1f2-16cf-436a-9f59-50901a08337b",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "planned 2 Catalog · passed 2 Catalog"
+        }
+      ],
+      "Exports": [
+        {
+          "id": "0f323695-520a-495b-bffe-e9a410d24f4c",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "planned 2 Exports · passed 2 Catalog"
+        },
+        {
+          "id": "c82b75d8-651b-4674-9f22-5512506c1bc1",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "planned 2 Exports · passed 2 Exports"
+        }
+      ],
+      "Backup": [
+        {
+          "id": "0eb295c9-1a3f-4115-90a1-a79fd92cf44e",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "planned 3 Backup · passed 3 Backup"
+        },
+        {
+          "id": "b3bb9af8-3090-435d-949d-a2b8e5b0c4f8",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "planned 3 Backup · passed 3 Backup"
+        }
+      ]
+    }
+  },
+  "config-reload": {
+    "services": [
+      "targeted",
+      "ready",
+      "file-current",
+      "process-current"
+    ],
+    "items": {
+      "poster-a": [
+        {
+          "id": "15407922-2acd-44b8-85c0-62ab402875c9",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "ready True · file Moonrise · serving Moonrise"
+        },
+        {
+          "id": "d277584f-b8cd-4359-a8af-f75edaf75234",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "ready True · file Moonrise · serving Moonrise"
+        }
+      ],
+      "poster-b": [
+        {
+          "id": "4a9455a8-c100-4a89-996c-0d458a4b0a0e",
+          "mask": "0b00000000000000000000000000000011",
+          "evidence": "ready True · file Sunset · serving Sunset"
+        },
+        {
+          "id": "c4df96ce-486b-43a2-9030-37ff3245cf98",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "ready True · file Moonrise · serving Moonrise"
+        }
+      ],
+      "poster-c": [
+        {
+          "id": "a859b32d-991c-47b3-9f88-06004fd18048",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "ready True · file Moonrise · serving Sunset"
+        },
+        {
+          "id": "543e7e36-af7d-441d-a17c-5544aea21fb1",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "ready True · file Moonrise · serving Moonrise"
+        }
+      ]
+    }
+  },
+  "repeated-hour": {
+    "services": [
+      "expected",
+      "written",
+      "visible"
+    ],
+    "items": {
+      "01:00 -04:00": [
+        {
+          "id": "e274f2a5-e6a5-4bc1-b2f5-827bbee643f2",
+          "mask": "0b00000000000000000000000000000011",
+          "evidence": "wrote 14 · 21 in bucket · report total 28"
+        },
+        {
+          "id": "dcc61770-7a1b-4feb-a550-e53b2f805fc4",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "wrote 14 · 14 in bucket · report total 42"
+        }
+      ],
+      "01:00 -05:00": [
+        {
+          "id": "759f1512-3739-43e6-94b6-fe9241092088",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "wrote 21 · 21 in bucket · report total 28"
+        },
+        {
+          "id": "8cc9a68e-bbcb-49e5-8103-f63ff013dcfe",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "wrote 21 · 21 in bucket · report total 42"
+        }
+      ],
+      "02:00 -05:00": [
+        {
+          "id": "46aa5b2c-0020-4fbb-a72c-c99f41530248",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "wrote 7 · 7 in bucket · report total 28"
+        },
+        {
+          "id": "4c6234ad-8d61-474f-a359-62eb41489c5d",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "wrote 7 · 7 in bucket · report total 42"
+        }
+      ]
+    }
+  },
+  "podcast-mix": {
+    "services": [
+      "planned",
+      "rendered",
+      "download-verified",
+      "mono-signal"
+    ],
+    "items": {
+      "Theme": [
+        {
+          "id": "d3603bae-e648-4aea-943f-a5e89247dd76",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "RMS · left 2896 · right 2896 · mono 2896"
+        },
+        {
+          "id": "07923465-b7f4-4b3c-a232-9a2474bdbd74",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "RMS · left 2896 · right 2896 · mono 2896"
+        }
+      ],
+      "Guest": [
+        {
+          "id": "7177b43e-fc6c-4efe-812c-e67ed650ccb5",
+          "mask": "0b00000000000000000000000000000111",
+          "evidence": "RMS · left 2896 · right 2896 · mono 0"
+        },
+        {
+          "id": "756422a4-267b-4ac2-8a33-7242f45624ec",
+          "mask": "0b00000000000000000000000000001111",
+          "evidence": "RMS · left 2896 · right 2896 · mono 2896"
+        }
+      ]
+    }
+  }
+}
+</script>
+<script>
+'use strict'
+const byId = id => document.getElementById(id)
+const data = JSON.parse(byId('recordings').textContent)
+const cases = {
+  'meeting-moved': {
+    label:'Meeting reminders', industry:'SaaS', unit:'Meeting',
+    path:'M6 3v4m12-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 14h2m4 0h2m-8 3h2',
+    title:'Three meetings. Who has two reminders?',
+    intro:'Every meeting moved from 09:00 to 10:00. Three reminders are waiting. Each meeting should have just one at 09:45.',
+    findings:{
+      Design:'The new reminder is ready, but the old one is still queued. Check the cancellation job for the previous revision.',
+      Launch:'The scheduler removed the old job and never created its replacement. This meeting has no pending reminder.',
+      Rehearsal:'The previous reminder is gone and the replacement is due at 09:45. This edit accounts for one of the three pending jobs.'
+    },
+    fix:'The calendar now saves the edit, removes the old job and adds its replacement in one database transaction. All three meetings have exactly one reminder.'
+  },
+  'split-shipment': {
+    label:'Carrier scans', industry:'Fulfillment', unit:'Box',
+    path:'m12 2 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
+    title:'Where are the speakers?',
+    intro:'One order, two boxes, two imported scans. The carrier recorded a third scan during the same second as the first two.',
+    findings:{
+      Turntable:'The first page contains scans 101 and 102. Both belong to this box. A second scan cannot complete the speakers’ UUID.',
+      Speakers:'Scan 103 exists at the carrier. The importer asked for records after second 42 and skipped the rest of that second. Check the cursor before sending a replacement.'
+    },
+    fix:'The next page starts after the pair of values from the last row, second 42 and scan 102. That includes scan 103. Both boxes now have a confirmed scan.'
+  },
+  'ci-shards': {
+    label:'Test matrix', industry:'GitHub Actions', unit:'Job',
+    path:'M5 7v10M5 12h13M18 7v10M3 3h4v4H3ZM3 17h4v4H3ZM16 3h4v4h-4ZM16 17h4v4h-4Z',
+    title:'Seven passes. Did all seven tests run?',
+    intro:'Three test commands passed. Compare the tests assigned to each job with the ones it actually ran.',
+    findings:{
+      Catalog:'Both intended catalog tests passed. Look at Exports to see why this suite accounts for four of the seven successful test executions.',
+      Exports:'The Exports job ran the two Catalog tests again. Seven passes covered five distinct tests. Neither download test ran.',
+      Backup:'All three planned backup tests passed. Their results cannot tell us whether the download suite ran.'
+    },
+    fix:'Each job uses its own test selector. All seven passes now belong to distinct tests, and every job matches the plan that was recorded before dispatch.'
+  },
+  'config-reload': {
+    label:'Config reload', industry:'Kubernetes', unit:'Pod',
+    path:'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 21h8m-4-3v3M7 9h10M7 13h6',
+    title:'Why does the old poster keep coming back?',
+    intro:'The cinema changed the film from Sunset to Moonrise. All three replicas answer their readiness probes. Check what each one serves.',
+    findings:{
+      'poster-a':'Both the mounted file and the running application show Moonrise. A successful request through this replica can hide stale neighbors.',
+      'poster-b':'The file itself still says Sunset. Check whether the new configuration reached this Pod before asking the process to reload it.',
+      'poster-c':'The file says Moonrise, but the application serves Sunset from memory. Check the reload path in the running process.'
+    },
+    fix:'Each replica receives the new file and reloads it. The probe checks the title returned by each individual service. All three serve Moonrise.'
+  },
+  'repeated-hour': {
+    label:'Hourly plays', industry:'Data imports', unit:'Local hour',
+    path:'M12 7v5l3 2M21 12a9 9 0 1 1-9-9m4 0h5v5m0-5-5 5',
+    title:'The station lost 14 plays. Which hour vanished?',
+    intro:'The feed contains 14, 21 and 7 plays. All three writes committed. Two different hours share a local clock reading.',
+    findings:{
+      '01:00 -04:00':'This first 01:00 row was written correctly. The next write replaced it because the importer dropped the UTC offset. The final report shows 28 plays instead of 42.',
+      '01:00 -05:00':'This second 01:00 row survived by overwriting the first one. A successful write to the same key erased an earlier result.',
+      '02:00 -05:00':'The last hour has a distinct local label and its seven plays survived. Check the two rows that share the 01:00 label.'
+    },
+    fix:'Using UTC keys keeps 05:00, 06:00 and 07:00 distinct. The final read confirms the UUID and play count for every hour. The report now shows 42 plays.'
+  },
+  'podcast-mix': {
+    label:'Podcast mix', industry:'Media', unit:'Clip',
+    path:'M2 10v4m4-8v12m4-16v20m4-17v14m4-11v8m4-6v4',
+    title:'Why does the guest go silent in mono?',
+    intro:'Both clips downloaded byte for byte. The probe measures each stereo channel, then averages the channels and measures the mono signal.',
+    findings:{
+      Theme:'The two channels reinforce one another. The mono signal has the same level as either channel alone.',
+      Guest:'Every right sample is the negative of the left. Averaging the pair gives zero, even though both channels have a signal. Inspect the mix before uploading the same file again.'
+    },
+    fix:'Correcting the known reversed input restores the guest’s signal in mono. Both generated test clips now have a mono root mean square level of 2896.'
+  }
+}
+
+function element(tag, text, className) {
+  const el = document.createElement(tag)
+  if (className) el.className = className
+  if (text) el.textContent = text
+  return el
+}
+function icon(path, size = 20) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns,'svg')
+  for (const [attr, value] of Object.entries({
+    viewBox:'0 0 24 24', width:size, height:size, fill:'none', stroke:'currentColor',
+    'stroke-width':size < 18 ? 2.5 : 1.8, 'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true
+  })) svg.setAttribute(attr,value)
+  const p = document.createElementNS(ns,'path')
+  p.setAttribute('d',path)
+  svg.append(p)
+  return svg
+}
+const menu = new Map()
+const choose = byId('choose')
+let key, label, version
+let copyTimer
+for (const [name, item] of Object.entries(cases)) {
+  const button = element('button')
+  const words = element('span')
+  words.append(element('strong',item.label),element('small',item.industry))
+  button.append(icon(item.path,22),words)
+  button.onclick = () => location.hash = name
+  menu.set(name,button)
+  byId('cases').append(button)
+  choose.add(new Option(item.label,name))
+}
+choose.onchange = () => location.hash = choose.value
+function checks(record) {
+  return data[key].services.map((name,i) => ({name,seen:record.mask[record.mask.length - 1 - i] === '1'}))
+}
+function missing(record) {
+  return checks(record).filter(step => !step.seen).map(step => step.name)
+}
+function inspect(selected) {
+  label = selected
+  const r = data[key].items[label][version]
+  const gaps = missing(r)
+  for (const row of byId('rows').rows) {
+    const active = row.dataset.item === label
+    row.classList.toggle('active',active)
+    row.querySelector('button').setAttribute('aria-pressed',active)
+  }
+  byId('item-title').textContent = label
+  const outcome = byId('outcome')
+  outcome.textContent = gaps.length ? 'Missing ' + gaps.join(' and ') : 'Completed'
+  outcome.classList.toggle('loss',Boolean(gaps.length))
+  byId('evidence').textContent = r.evidence
+  byId('explain').textContent = version ? cases[key].fix : cases[key].findings[label]
+  byId('uuid').textContent = r.id
+  byId('mask').textContent = r.mask
+  byId('announcement').textContent = [cases[key].label, version ? 'After repair' : 'Incident',
+    label, outcome.textContent, r.evidence, byId('explain').textContent].join('. ')
+}
+function display(run) {
+  version = run
+  const item = cases[key]
+  const rec = data[key]
+  const group = Object.entries(rec.items)
+  const count = group.filter(([,runs]) => !missing(runs[version]).length).length
+  byId('matrix-title').textContent = count + ' of ' + group.length + ' complete'
+  byId('incident').setAttribute('aria-pressed', !version)
+  byId('repair').setAttribute('aria-pressed', Boolean(version))
+  byId('head').closest('table').classList.toggle('four', rec.services.length === 4)
+  const head = element('tr')
+  for (const name of [item.unit,...rec.services]) {
+    const column = element('th', name)
+    column.scope = 'col'
+    head.append(column)
+  }
+  byId('head').replaceChildren(head)
+  const body = byId('rows')
+  body.replaceChildren()
+  for (const [name,runs] of group) {
+    const row = body.insertRow()
+    row.dataset.item = name
+    const title = element('th')
+    title.scope = 'row'
+    const select = element('button',name)
+    select.append(icon('m9 6 6 6-6 6',15))
+    select.onclick = () => inspect(name)
+    title.append(select)
+    row.append(title)
+    row.onclick = event => {
+      if (event.target.closest('button')) return
+      select.focus({preventScroll:true})
+      inspect(name)
+    }
+    for (const {seen} of checks(runs[version])) {
+      const state = element('span',null,seen ? 'check' : 'check miss')
+      state.append(icon(seen ? 'm4 12 5 5L20 6' : 'm6 6 12 12M6 18 18 6',15),element('span',seen ? 'Seen' : 'Missing'))
+      row.insertCell().append(state)
+    }
+  }
+  byId('command').textContent = 'python3 -B examples/use-cases/incidents.py ' + key + (version ? ' --fixed' : '')
+  clearTimeout(copyTimer)
+  byId('copy-label').textContent = 'Copy'
+  inspect(label)
+}
+function openCase() {
+  const target = location.hash.slice(1)
+  key = menu.has(target) ? target : menu.keys().next().value
+  const item = cases[key]
+  document.title = item.label + ' · Nomarch'
+  byId('title').textContent = item.title
+  byId('intro').textContent = item.intro
+  choose.value = key
+  for (const [name,button] of menu) {
+    if (name === key) button.setAttribute('aria-current','page')
+    else button.removeAttribute('aria-current')
+  }
+  label = Object.keys(data[key].items).find(name => missing(data[key].items[name][0]).length)
+  byId('record').open = false
+  display(0)
+}
+byId('incident').onclick = () => display(0)
+byId('repair').onclick = () => display(1)
+byId('copy').onclick = async () => {
+  const node = byId('command')
+  const command = node.textContent
+  let copied = false
+  try {
+    await navigator.clipboard.writeText(command)
+    copied = true
+  } catch {
+    if (node.textContent !== command) return
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }
+  if (node.textContent !== command) return
+  byId('copy-label').textContent = copied ? 'Copied' : 'Selected'
+  byId('announcement').textContent = copied ? 'Copied command' : 'Command selected. Use your device’s copy action.'
+  clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => { byId('copy-label').textContent = 'Copy' },2500)
+}
+window.addEventListener('hashchange',openCase)
+openCase()
+</script>
+</body>
+</html>

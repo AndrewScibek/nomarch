@@ -5,8 +5,16 @@
 Three meetings move. Three reminders are waiting. Would you tell the
 customers everything went well?
 
-Try a failure, then run the repaired application. Nomarch uses the same
-checkpoints in both runs.
+**[Explore the recordings](explore.html)** without installing anything.
+Open `docs/incidents/explore.html` in a browser. On GitHub,
+[download the raw file](https://docs.github.com/en/repositories/working-with-files/using-files/viewing-and-understanding-files)
+first. The page works offline and contains only synthetic examples.
+
+Start with **Meeting reminders**. Select **Launch**, then **After repair**.
+The pending jobs change from none to one. Open **UUID and observed mask**
+to see which bit changed. Each recording comes from a separate run.
+
+[![Offline guide showing three calendar edits and the two reminders queued for Design.](explore.png)](explore.html)
 
 | What looks fine? | What would you check? | Give a UUID to each… |
 | --- | --- | --- |
@@ -74,3 +82,21 @@ the expected outcomes. A deliberate loss is a passing test of detection.
 Prefer a direct database constraint when a single transaction can enforce
 the whole rule. Nomarch is most useful when independent services can each
 finish their own work while an individual item still goes missing.
+
+## Verify the recordings
+
+With the server built, run this from the repository root.
+
+```sh
+python3 -B docs/incidents/check-explorer.py
+```
+
+The [check](check-explorer.py) reruns the incidents and their repairs.
+It verifies the server log on both runs and compares the recorded service
+order, item labels, masks and application evidence. The UUIDs must be
+valid and distinct. They change on each run.
+
+When changing an example, pass `--record` to replace the embedded
+recordings with new verified runs. Review the descriptions and the
+screenshot alongside the new data. This command uses the built example
+server and synthetic fixtures only.

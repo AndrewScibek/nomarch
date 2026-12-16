@@ -38,6 +38,10 @@ to match a UUID with the stage that missed it.
 
 ## Reproduce an incident and test the fix
 
+To see the before and after without a build, save the
+[offline guide](../docs/incidents/explore.html) and open it in a browser.
+Each row includes the application evidence, the UUID and the service mask.
+
 Build the server as above. Pick a case from the
 [incident guide](../docs/incidents/README.md) or try these two together.
 
