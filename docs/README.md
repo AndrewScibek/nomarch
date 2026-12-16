@@ -38,6 +38,8 @@ and [connect an existing client](operations.md#http-api).
 
 ## Guides
 
+- [Send release notes to three workspaces](announcements.md). Compare
+  three ways to track chat delivery across Python, Node.js and Go.
 - [Move a workshop and watch a late reply undo the change](incidents/room-change.md).
   Check delivery and the final display against the same UUID.
 - [Connect your own workers](use-cases.md#connect-your-own-workers) with a

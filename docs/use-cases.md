@@ -65,6 +65,11 @@ pass it through job arguments, message headers or workflow outputs. Keep
 the UUID stable when retrying delivery. Give the next independent attempt
 a new UUID, even for the same customer, commit or deployment.
 
+For a job with several recipients, decide which deliveries can fail
+independently. The [release notes example](announcements.md) follows
+three workspaces across Python, Node.js and Go. One workspace skips
+chat by choice and a second misses it by accident.
+
 To try individual steps, start the server in `examples/use-cases` using
 the original windows. Run each block in a separate terminal,
 starting at the repository root.

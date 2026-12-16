@@ -9,9 +9,10 @@ report a duck **after it passes the checkpoint**. For a worker that writes
 a file, use the same rule and check in after the write succeeds. Checking
 in when the job arrives would tell you only that the worker received it.
 
-For a fan-out, require each branch that every event must visit. Put mutually
-exclusive paths in separate pipelines or mark a branch optional. The
-`children` field documents relationships. Nomarch checks membership and
+For a fan-out, require each branch that every event must visit. When a step
+is required only for some events, [choose a pipeline for each path](announcements.md).
+Mark a step optional only if every event may complete without it.
+The `children` field documents relationships. Nomarch checks membership and
 accepts out-of-order arrivals. It cannot deduce which branch a specific
 event should have taken.
 

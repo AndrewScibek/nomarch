@@ -36,6 +36,15 @@ depend on the settings that the server exposes.
 Open the same scenarios in the [dashboard](../ui/docs/walkthrough.md)
 to match a UUID with the stage that missed it.
 
+## Send release notes across three services
+
+Run `make announcements` with stable Rust, Python 3.9+, Go 1.23+,
+Node.js 20+ and Make. The [scheduler](announcements/run.py) hands the
+same synthetic jobs to an [inbox worker](announcements/inbox.mjs) and
+a [chat worker](announcements/chat.go). Find the missing workspace and
+[compare three check-in policies](../docs/announcements.md) before
+and after the repair. All posts stay in a temporary directory.
+
 ## Reproduce an incident and test the fix
 
 To watch a client fall behind in your browser, run `make room-change`
@@ -87,6 +96,8 @@ python3 -B examples/use-cases/incidents.py repeated-hour podcast-mix --fixed
 | Directory or file | What it contains |
 | --- | --- |
 | [Duck race](duck-race) | Four-second configuration and a POSIX sender. |
+| [Release notes](announcements) | Conditional delivery across Python, Node.js and Go. |
+| [Room change](room-change) | A browser schedule and two live conference displays. |
 | [Application scenarios](use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes, backups, analytics and media. |
 | [Monitoring](monitoring) | Grafana dashboard, Prometheus scrape configuration and alert tests, and a glibc comparison wrapper. |
 | [config.json](config.json) | Two pipelines used with [Nomarch Bench](../bench/README.md). |
