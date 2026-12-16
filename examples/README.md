@@ -48,6 +48,13 @@ depend on the settings that the server exposes.
 Open the same scenarios in the [dashboard](../ui/docs/walkthrough.md)
 to match a UUID with the stage that missed it.
 
+## Compare two versions of search
+
+Run [`make search-upgrade`](../docs/search-upgrade.md) to find the query
+that regressed while the overall pass rate stayed flat. You can also
+[replay saved results](../docs/search-upgrade.md#try-saved-results-from-your-own-service)
+and require every candidate query to pass in CI.
+
 ## Investigate a release alert
 
 With local Grafana and Prometheus binaries, run [`make grafana-demo`](../docs/grafana-demo.md).
@@ -129,6 +136,7 @@ python3 -B examples/use-cases/incidents.py repeated-hour podcast-mix --fixed
 | --- | --- |
 | [Duck race](duck-race) | Four-second configuration and a POSIX sender. |
 | [Release notes](announcements) | Conditional delivery across Python, Node.js and Go. |
+| [Search upgrade](search-upgrade) | Paired search probes, saved result comparisons and a CI check. |
 | [Bike map](bike-map) | Scheduled updates, saved Kubernetes Jobs and HTTP freshness checks. |
 | [Room change](room-change) | A browser schedule and two live conference displays. |
 | [Application scenarios](use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes, backups, analytics and media. |
@@ -155,6 +163,7 @@ python3 -B -m unittest discover -s examples/room-change
 python3 -B -m unittest discover -s examples/announcements
 python3 -B -m unittest discover -s examples/bike-map
 python3 -B -m unittest discover -s examples/monitoring
+python3 -B -m unittest discover -s examples/search-upgrade
 actionlint examples/use-cases/github-actions.yml examples/use-cases/github-shards.yml
 promtool check config examples/monitoring/prometheus.yml
 promtool check rules examples/monitoring/alerts.yml

@@ -259,6 +259,11 @@ refresh delays. If the product promises only the latest state, skipping
 41 is intentional here. Track the revision selected for publication after
 combining updates, or probe the latest version directly.
 
+When the index is up to date, the search algorithm can still return
+the wrong products. [Compare two versions](search-upgrade.md) with the
+same queries and a list of expected IDs. One regression and one fix
+leave the total number of passing checks unchanged.
+
 ## CI/CD
 
 [Follow four attempts to ship v42](release-path.md) from GitHub Actions

@@ -12,6 +12,7 @@ on your own machine.
 | If you work on… | Try these examples |
 | --- | --- |
 | SaaS | [Check the owner role in the right workspace](use-cases.md#tenant-onboarding) · [Catch a download that serves last month's CSV](use-cases.md#saas-export) |
+| Search | [Spot a regression hidden by equal pass rates](search-upgrade.md) · [Compare your own saved results](search-upgrade.md#try-saved-results-from-your-own-service) |
 | Microservices | [Redeliver a webhook without opening two tickets](use-cases.md#webhook-delivery) · [Index product changes that arrive out of order](use-cases.md#catalog-change) |
 | CI/CD | [Find a missing file in a published ZIP](use-cases.md#release-candidate) · [GitHub Actions test matrix](use-cases.md#github-checks) |
 | Kubernetes | [Verify a rollout and the build it serves](use-cases.md#k8s-rollout) · [Catch a backup that omits attachments](use-cases.md#scheduled-backup) |

@@ -186,6 +186,15 @@ The displayed rates fall as the window includes more idle time. The mean
 stays at three until the traffic moves out of range. Press Ctrl+C to stop
 both processes and remove their temporary files.
 
+## Compare two search versions
+
+Run [`make search-upgrade`](../../docs/search-upgrade.md) from the
+repository root. Both versions pass three searches out of five. In
+**Loss reports**, open the `search-candidate` row missing `no-extras`.
+Choose **Look up this UUID** to see the same probe pass on the current
+version. Search for the `accent` UUID from the terminal to see the
+opposite result. Press Ctrl+C to stop the example.
+
 ## Follow four release attempts
 
 If you have local Grafana and Prometheus binaries,

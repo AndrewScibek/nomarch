@@ -33,6 +33,7 @@ reached its destination.
 | --- | --- |
 | “I moved the meeting. Why did I get two reminders?” | [One UUID per calendar edit](docs/incidents/meeting-moved.md) shows which old reminder stayed in the queue. |
 | “Why did only one team get the release notes?” | [Trace a delivery across Python, Node.js and Go](docs/announcements.md) and catch the workspace skipped as a duplicate. |
+| “The pass rate stayed the same. Can we ship search?” | [Compare two search versions](docs/search-upgrade.md). One finds Résumé clinic and breaks exact matches for C++. |
 | “The turntable arrived. Where are the speakers?” | [One UUID per box](docs/incidents/split-shipment.md) reveals a scan skipped between two pages of results. |
 | “Seven tests passed. Did the export tests even run?” | [Compare a GitHub Actions plan with the test IDs that passed](docs/incidents/ci-shards.md). |
 | “All the Pods are ready. Why do we still serve old settings?” | [Check the file and the running application](docs/incidents/config-reload.md) for each replica. |
