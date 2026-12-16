@@ -1,4 +1,4 @@
-.PHONY: build server dashboard bench test smoke demo incidents room-change announcements bike-map grafana-demo search-upgrade preview-cleanup encore
+.PHONY: build server dashboard bench test smoke demo incidents room-change announcements bike-map grafana-demo search-upgrade preview-cleanup encore examples
 
 PYTHON ?= python3
 
@@ -19,6 +19,7 @@ test:
 	cd ui && go test ./...
 	$(PYTHON) -B -m unittest discover -s scripts
 	$(PYTHON) -B -m unittest discover -s bench/scripts
+	$(PYTHON) -B -m unittest discover -s examples -p test_find.py
 	$(PYTHON) -B -m unittest discover -s examples/use-cases
 	$(PYTHON) -B -m unittest discover -s examples/room-change
 	$(PYTHON) -B -m unittest discover -s examples/announcements
@@ -30,6 +31,9 @@ test:
 
 smoke: build
 	$(PYTHON) -B ui/checks/live.py
+
+examples:
+	@$(PYTHON) -B examples/find.py
 
 demo: build
 	$(PYTHON) -B ui/checks/live.py --keep-open
