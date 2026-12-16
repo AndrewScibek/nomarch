@@ -153,24 +153,36 @@ def check(state, pipelines, reports, expected, show_limit):
 
 
 def applications(server, target, address, config, show_limit):
-    from simulate import exercise
+    import simulate
 
     expected = []
+    labels = {}
+    # Keep the original two-argument interface for other checkouts passed via --examples.
+    local = Path(simulate.__file__).resolve().parent == ROOT.parent / "examples/use-cases"
+    options = {"labels": labels} if local and len(config["pipelines"]) == 1 else {}
     for pipeline in config["pipelines"]:
         if server.poll() is not None:
             raise RuntimeError("Nomarch stopped before all checks were sent")
         if show_limit:
             exceed_limit(target, pipeline)
-        _, loss = exercise("http://" + target, pipeline)
+        _, loss = simulate.exercise("http://" + target, pipeline, **options)
         expected.append(loss)
     state = sample(address, 2 * len(expected))
     reports = get(address, "/api/reports")
     check(state, config["pipelines"], reports, expected, show_limit)
-    for report in sorted(reports, key=lambda r: r["pipeline"]):
-        print(report["pipeline"], report["id"], "missing", ", ".join(report["missing"]))
     count = len(reports)
-    plural = "" if count == 1 else "s"
-    print(f"Verified {count} completion{plural} and {count} loss report{plural} in live mode.")
+    if labels:
+        loss = reports[0]
+        event = loss["id"]
+        passed, = (label for key, label in labels.items() if key != event)
+        print(f"{passed} · complete")
+        print(f"{labels[event]} · missing {', '.join(loss['missing'])}")
+        print(f"Loss UUID  {event}")
+    else:
+        for report in sorted(reports, key=lambda r: r["pipeline"]):
+            print(report["pipeline"], report["id"], "missing", ", ".join(report["missing"]))
+        plural = "" if count == 1 else "s"
+        print(f"Verified {count} completion{plural} and {count} loss report{plural} in live mode.")
     if show_limit:
         print("Verified one rejected batch per pipeline. No rejected IDs entered the window.")
     params = "?" + urlencode({"pipeline": reports[0]["pipeline"]}) if count == 1 else ""

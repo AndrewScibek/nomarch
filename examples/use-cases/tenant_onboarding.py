@@ -14,7 +14,7 @@ def owns_workspace(db, workspace, user):
     return row == ("owner",)
 
 
-def exercise_signup(base_url):
+def exercise_signup(base_url, labels=None):
     attempts = {"studio": str(uuid.uuid4()), "garden": str(uuid.uuid4())}
 
     def check_in(service, workspace):
@@ -43,5 +43,8 @@ def exercise_signup(base_url):
         for workspace in ("studio", "studio", "garden"):
             if owns_workspace(db, workspace, "alex"):
                 check_in("owner-access", workspace)
+        if labels is not None:
+            for workspace, role in db.execute("SELECT workspace, role FROM members WHERE user = 'alex'"):
+                labels[attempts[workspace]] = f"{workspace.title()} · {role}"
 
     return attempts["studio"], attempts["garden"]

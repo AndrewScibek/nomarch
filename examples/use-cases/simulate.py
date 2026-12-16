@@ -30,7 +30,7 @@ def summary(pipeline):
     return f"{pipeline['name']:<19} 1 complete, 1 missing {missing}"
 
 
-def exercise(base_url, pipeline):
+def exercise(base_url, pipeline, *, labels=None):
     # A makes it through. B misses one required step, even if every optional
     # step succeeds. Repeating A at the last step keeps the totals identical.
     name = pipeline["name"]
@@ -38,13 +38,13 @@ def exercise(base_url, pipeline):
     last = last_required(pipeline)
     if name == "tenant-onboarding":
         from tenant_onboarding import exercise_signup
-        a, b = exercise_signup(base_url)
+        a, b = exercise_signup(base_url, labels)
     elif name == "saas-export":
         from saas_export import exercise_export
         a, b = exercise_export(base_url)
     elif name == "webhook-delivery":
         from webhook import exercise_webhook
-        a, b = exercise_webhook(base_url)
+        a, b = exercise_webhook(base_url, labels)
     elif name == "catalog-change":
         from catalog_change import exercise_catalog
         a, b = exercise_catalog(base_url)
