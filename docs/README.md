@@ -3,6 +3,8 @@
 Start with the [rubber duck race](../README.md#see-it-happen) to see how
 one duplicate can hide a missing event. The [eight runnable use cases](use-cases.md#run-the-examples)
 take the same idea into distributed applications and delivery systems.
+Use the [offline check builder](check-builder/README.md) to edit one of
+16 examples, inspect its report and save a configuration.
 To compare a failure with the repaired application, [explore six recorded
 incidents](incidents/README.md) offline or [reproduce one](incidents/README.md#try-one)
 on your own machine.

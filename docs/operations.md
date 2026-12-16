@@ -18,6 +18,10 @@ event should have taken.
 
 ## Configure the process
 
+To start from a working example, use the [offline check builder](check-builder/README.md).
+Edit the names, required services and deadline, then save the pipeline
+and replay its check-ins on a temporary server.
+
 Start the binary in a directory containing `config.json`. Set `NOMARCH_BIND`
 to choose the listener. The default `0.0.0.0:8080` accepts connections on
 all IPv4 interfaces. Use `127.0.0.1:8080` for a local run. The same listener

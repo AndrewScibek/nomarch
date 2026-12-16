@@ -6,6 +6,10 @@ integration checks and [monitoring templates](monitoring).
 
 ## Start here
 
+To try the rules in a browser, open the [offline check builder](../docs/check-builder/README.md).
+It includes 16 editable examples. Select a bit in the report to see
+what the corresponding service should verify.
+
 Run the commands below from the **repository root** with stable Rust
 and Python 3.9+ with `sqlite3`.
 
@@ -25,6 +29,14 @@ python3 -B examples/use-cases/batching.py
 python3 -B examples/use-cases/capacity.py
 python3 -B examples/use-cases/outbox.py
 python3 -B examples/use-cases/routing.py
+```
+
+To skip or repeat individual check-ins, choose a pipeline with
+[`try_checks.py`](use-cases/try_checks.py). This command simulates a
+second schema check while the owner role goes missing.
+
+```sh
+python3 -B examples/use-cases/try_checks.py --pipeline tenant-onboarding --repeat schema-ready --skip owner-access
 ```
 
 The capacity exercise uses its own loopback server. With
@@ -125,8 +137,14 @@ Deployment and probes an application URL when you explicitly run it.
 
 ## Check the examples
 
+Run `make test` for the repository test suite. To check the Python
+examples and monitoring files separately, run the following.
+
 ```sh
 python3 -B -m unittest discover -s examples/use-cases
+python3 -B -m unittest discover -s examples/room-change
+python3 -B -m unittest discover -s examples/announcements
+python3 -B -m unittest discover -s examples/bike-map
 actionlint examples/use-cases/github-actions.yml examples/use-cases/github-shards.yml
 promtool check config examples/monitoring/prometheus.yml
 promtool check rules examples/monitoring/alerts.yml

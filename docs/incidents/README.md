@@ -78,6 +78,10 @@ the expected outcomes. A deliberate loss is a passing test of detection.
 
 ## Adapt it to your application
 
+Use the [offline check builder](../check-builder/README.md) to change
+the checks in these six cases. It includes ten other starting points
+and can export a configuration and a replay command.
+
 1. Finish this sentence. “Once we see **this particular item**, within
    **this long** we expect to see **these results**.” Choose the smallest
    item you might need to recover.

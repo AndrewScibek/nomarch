@@ -18,14 +18,16 @@ reached its destination.
 
 ## Where would I use it?
 
-**[Try six incidents offline](docs/incidents/README.md)** in a single
-HTML file. Choose an item, switch to **After repair** and compare its
-check-ins. [Download the guide](docs/incidents/explore.html) and open it
-in a browser. No server or account is needed for the recordings.
-
-To run a live experiment, [move a workshop to a different room](docs/incidents/room-change.md)
-with `make room-change`. Watch both screens receive the update, then
-see how an older reply sends the lobby back to the original room.
+- **[Design a check](docs/check-builder/README.md)** with 16 editable
+  examples. Skip a service or send a check-in twice, inspect the predicted
+  report and save your own configuration. The [builder](docs/check-builder/index.html)
+  works offline.
+- **[Investigate six incidents](docs/incidents/README.md)** without a
+  build. Save the [recordings](docs/incidents/explore.html), open the
+  file in a browser and compare each item before and after the repair.
+- **[Watch a live room change](docs/incidents/room-change.md)** with
+  `make room-change`. Both screens receive the update, then an older
+  reply sends the lobby back to the original room.
 
 | What you hear | What to track |
 | --- | --- |
