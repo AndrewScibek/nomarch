@@ -7,6 +7,10 @@ Use the dashboard to find **which pipeline** is losing check-ins and
 and missing services. Event IDs stay out of Prometheus labels.
 The [investigation guide](investigation.md) shows how to inspect that
 same interval in the [Nomarch UI](../ui/README.md).
+
+For a hands-on tour, [run `make grafana-demo`](grafana-demo.md) with
+local Grafana and Prometheus binaries. The example creates a temporary
+dashboard with four release attempts and a link to the loss reports.
 For an example that distinguishes one missed CI check from sustained
 SaaS losses, [try the optional Prometheus alerts](alerts.md).
 
@@ -98,7 +102,7 @@ IDs appear a window later.
 | More incomplete IDs with a low queue | Inspect named loss reports. Check downstream work and the reporting client for that step. |
 | Queue depth grows and queue-full responses appear | Check batch latency, CPU and stdout throughput. Slow report writes can hold up the processor. |
 | The same check-in rate takes more batches per second | Compare **Check-ins per batch** with the sender's size limit and flush timer. |
-| ID-limit rejections with a low queue | Compare tracked IDs with `max_tracked_events`. Completed IDs occupy slots until expiry. |
+| ID-limit rejections with a low queue | [Check the occupied slots](#why-can-an-empty-queue-reject-a-rollout). Completed IDs remain until expiry. |
 | Expiries without a matching loss spike | Every live ID expires, including successes. Check the separate suppression and incomplete rates. |
 | A [gap in Nomarch UI](investigation.md#a-gap-in-the-chart) while Grafana still shows traffic | Compare the two polling schedules and the exact job and instance. Check for a restart, a missed UI poll or a reset in one pipeline. |
 | Blank processing percentiles | Check scrape health and the processed batch rate. There is no current percentile while idle. |
@@ -107,6 +111,56 @@ An unavailable reply can mean admission is uncertain. Follow the
 [response guide](operations.md#responses) before retrying. Rates are
 estimates over a time range. Use the individual reports for investigation
 and a durable application record for reconciliation.
+
+## Why can an empty queue reject a rollout?
+
+A completed deployment still occupies one ID slot until its deadline.
+A second report for the same rollout can fit when a new deployment
+cannot. The **Pipeline snapshot** table shows the difference between
+tracked IDs and queued batches for one instance.
+
+To reproduce it, keep the [local Prometheus server](#try-it-locally)
+running and let the simulator exit so port 18081 is free. From the
+`nomarch` directory, run the [capacity exercise](../examples/use-cases/capacity.py).
+It starts a temporary server and generates all check-ins locally.
+No cluster, GitHub runner or SaaS account is required.
+
+```sh
+python3 -B examples/use-cases/capacity.py --monitor-seconds 60
+```
+
+Allow one 15-second scrape, refresh Grafana and select **All** pipelines
+before the minute ends. Scroll to **Pipeline snapshot**. On narrow
+screens, scroll the table sideways to see the logging columns.
+
+![Grafana shows four IDs on each pipeline. The rollout is full with one refusal and no queued batches. Onboarding is at 10.81 percent. GitHub checks have no ID cap.](images/pipeline-snapshot.png)
+
+- **k8s-rollout** has finished four deployments. All four slots are in
+  use for a 75-second window. A fifth ID got HTTP 503. A repeated
+  check-in for a known ID got HTTP 200. **ID limit refusals** counts
+  rejected batches since process start, regardless of the time range.
+- **tenant-onboarding** has the same number of IDs and 33 slots left.
+  Its 90-second window and 37-ID limit apply only to this pipeline.
+- **github-checks** keeps IDs for five minutes with no count limit.
+  **Occupied** has no percentage. Completion logs are off, but a tagged
+  batch can still [print its IDs](log-output.md).
+
+The table reflects the latest scrape. An older binary can omit
+[settings](capacity.md#confirm-the-running-settings). A missing column
+or blank cell leaves the setting unknown. Only an explicit zero ID
+limit means **Uncapped**.
+
+The [UI capacity table](../ui/docs/operations.md#compare-id-capacity)
+answers a different time question. Its **ID refusals** column counts
+batches refused during valid intervals in the selected range. Grafana
+can still show the earlier refusal after the UI's range has moved past
+it. [Compare both readings on one sample](investigation.md#why-can-one-dashboard-show-a-refusal-and-another-show-zero)
+before deciding that one of the collectors missed an event.
+
+To see a slot reopen, rerun the exercise without `--monitor-seconds 60`.
+It uses a short window on a temporary port and verifies that the same
+fifth ID completes after the first four expire. For a service that needs
+to retry across restarts, see [the outbox walkthrough](outbox.md).
 
 ## Are senders filling their batches?
 

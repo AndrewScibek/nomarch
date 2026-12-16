@@ -18,8 +18,8 @@ Completed attempts stay in memory until their original deadline.
 | --- | --- | ---: |
 | [SaaS onboarding](use-cases.md#tenant-onboarding) | 20 new signups per second for 5 minutes | 6,000 |
 | The same launch | The normal 6,000 plus a one-time import of 5,000 | 11,000 |
-| [GitHub Actions](use-cases.md#github-checks) | 600 runs in 20 minutes, each with a start and two passing jobs | 600 |
-| [Kubernetes rollout](use-cases.md#k8s-rollout) | 40 distinct deployments in 10 minutes, even if probes retry | 40 |
+| [GitHub Actions](release-path.md#github-checks) | 600 runs in 20 minutes, each with a start and two passing jobs | 600 |
+| [Kubernetes rollout](release-path.md#k8s-rollout) | 40 distinct deployments in 10 minutes, even if probes retry | 40 |
 
 The [example configuration](../examples/use-cases/config.json) allows
 10,000 IDs per pipeline. If 6,000 signups are still live, a single
@@ -33,6 +33,55 @@ Leave room for variation in traffic and delays in expiry processing.
 Shortening a window frees slots sooner but can flag slow workers.
 Check the end-to-end time for the slowest required branch, including
 queue waits and retries, before changing the deadline.
+
+## Confirm the running settings
+
+Check `nomarch_tracking_window_seconds` and
+`nomarch_tracking_limit_events` for each instance and pipeline. A
+positive limit counts distinct IDs. A zero limit means the window
+alone determines retention. A missing series leaves the setting unknown,
+as on earlier releases. These settings are available at startup. The
+separate `nomarch_tracked_events` gauge updates about once a second.
+
+For example, three completed runs can occupy all three slots for a full
+minute. The success counter has already risen by three. The first slot
+opens when the first ID expires. A fourth run that arrives before then
+can still receive an [ID-limit rejection](operations.md#responses).
+[Watch a full rollout window in Grafana](grafana.md#why-can-an-empty-queue-reject-a-rollout)
+and verify when the next ID fits.
+
+To show the percentage occupied on capped pipelines, filter out zero
+limits **before** dividing. Prometheus pairs the values by the target
+and pipeline labels. Keep the instance label so one idle replica cannot
+hide another replica at capacity.
+
+```promql
+100 * nomarch_tracked_events / (nomarch_tracking_limit_events > 0)
+```
+
+For the remaining slots at the last scrape, use the same filter.
+
+```promql
+(nomarch_tracking_limit_events > 0) - nomarch_tracked_events
+```
+
+These readings describe the most recent observation. New work may
+already be waiting when a client sends the next batch. Prometheus
+stores these gauge values as floating-point numbers. Check unusually
+large integer limits directly in the configuration if exact digits matter.
+
+In [Nomarch UI](../ui/docs/operations.md#where-the-limit-comes-from),
+choose **Pipelines**, select a name and inspect **ID capacity**. The UI
+uses the measured settings when available. If the local file differs,
+it shows which values came from the file.
+
+To compare several pipelines, start in
+[**Pipelines → Capacity**](../ui/docs/operations.md#compare-id-capacity)
+and sort by **Free slots**. A full window can have zero refusals if
+every new check-in belongs to an existing ID. The reverse is possible
+too. We saw four free slots and one refusal after a rollout's IDs
+expired. Select the count under **ID refusals** to inspect the last
+interval when the server turned away a batch at that limit.
 
 ## Read the dashboard during and after a burst
 

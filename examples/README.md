@@ -1,64 +1,22 @@
-# Nomarch examples
+# Pick an example
 
-These [examples](../docs/use-cases.md) pair a sender with a service
-that can check the work it actually did. They include test configurations,
-integration checks and [monitoring templates](monitoring).
+Run one command from the repository root. Each starts a temporary local
+server and dashboard, checks the results and prints a URL. Open it,
+inspect **Loss reports**, then press Ctrl+C in the terminal to stop.
 
-## Start here
-
-Run the commands below from the **repository root** with stable Rust
-and Python 3.9+ with `sqlite3`.
-
-```sh
-cargo build --release --locked
-python3 -B examples/use-cases/simulate.py
-```
-
-The simulator starts a disposable server on loopback and verifies the
-UUIDs and service masks for eight scenarios. To use a different build,
-pass `--binary /path/to/nomarch`. You can also run selected scenarios.
-
-```sh
-python3 -B examples/use-cases/simulate.py tenant-onboarding webhook-delivery github-checks
-python3 -B examples/use-cases/release_path.py
-python3 -B examples/use-cases/batching.py
-python3 -B examples/use-cases/capacity.py
-python3 -B examples/use-cases/outbox.py
-python3 -B examples/use-cases/routing.py
-```
-
-The capacity exercise uses its own loopback server. With
-`--monitor-seconds 60`, it holds a full rollout window on port 18081
-for the [Grafana dashboard](monitoring/nomarch.json).
-Open **Pipeline snapshot** to compare the three pipelines. The columns
-depend on the settings that the server exposes.
-
-Open the same scenarios in the [dashboard](../ui/docs/walkthrough.md)
-to match a UUID with the stage that missed it.
-
-## Contents
-
-| Directory or file | What it contains |
+| Command | What to look for |
 | --- | --- |
-| [Duck race](duck-race) | Four-second configuration and a POSIX sender. |
-| [Application scenarios](use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes and backup checks. |
-| [Monitoring](monitoring) | Grafana dashboard, Prometheus scrape configuration and alert tests, and a glibc comparison wrapper. |
-| [config.json](config.json) | Two pipelines used with [Nomarch Bench](../bench/README.md). |
+| `make signup` | [SaaS signup](../docs/use-cases.md#tenant-onboarding) — Alex is an owner in Studio but a viewer in Garden. |
+| `make webhook` | [Microservices](../docs/use-cases.md#webhook-delivery) — Retrying alert 41 creates no extra ticket. Alert 42 stays queued. |
+| `make release-demo` | [CI/CD](../docs/release-path.md) — Follow v42 from GitHub Actions to Kubernetes. Only the fourth attempt serves the right build. |
+| `make encore` | [Concert poll](../docs/encore/README.md) — Wait 251 ms to display the vote and a different song leads. |
 
-The [workflow](use-cases/github-actions.yml) is an inactive
-template. It checks the Rust server and Python examples at the same
-revision. Follow the [GitHub Actions guide](../docs/use-cases.md#github-checks)
-to use it with a trusted Nomarch endpoint.
+You need stable Rust, Go 1.23+, Python 3.9+ with SQLite and Make.
+The examples use synthetic data and run without a cluster or GitHub runner.
 
-The [rollout check](use-cases/k8s-rollout.sh) reads an existing
-Deployment and probes an application URL when you explicitly run it.
+**Browser only?** Download the [poll](../docs/encore/index.html) with
+**Download raw file** and open it locally. **Terminal only?** Use the
+[Python commands](../docs/use-cases.md#run-the-examples) after building the server.
 
-## Check the examples
-
-```sh
-python3 -B -m unittest discover -s examples/use-cases
-actionlint examples/use-cases/github-actions.yml
-promtool check config examples/monitoring/prometheus.yml
-promtool check rules examples/monitoring/alerts.yml
-promtool test rules examples/monitoring/alerts.test.yml
-```
+`make examples` prints this list. `make smoke` verifies all eight
+[server configurations](use-cases/config.json) and exits.

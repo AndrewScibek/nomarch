@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="392" viewBox="0 0 900 392" role="img" aria-labelledby="title desc">
+  <title id="title">Three batches for two GitHub Actions runs</title>
+  <desc id="desc">A and B both start and pass Rust. Only A passes Python. Metadata logging prints both UUIDs with the nightly tag. Completion logging prints A. When B expires after warmup, the loss report identifies python-passed even if both settings are off.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#304961}
+    .title{font-weight:680;font-size:20px;fill:#162c43}
+    .code{font:17px monospace;fill:#234461}
+    .strong{font-size:18px;font-weight:650;fill:#19344e}
+    .ok{fill:#086449;font-weight:650}
+    .missing{fill:#984509;font-weight:650}
+    .arrow{stroke:#69819a;stroke-width:2.5;marker-end:url(#end)}
+  </style>
+  <defs>
+    <marker id="end" markerWidth="6" markerHeight="6" orient="auto" refX="5" refY="3">
+      <path d="M0 0L6 3L0 6Z" fill="#69819a"/>
+    </marker>
+  </defs>
+  <rect width="900" height="392" rx="14" fill="#f4f7fb"/>
+  <text x="28" y="36" class="title">Two CI runs after warmup</text>
+  <text x="476" y="36" class="title">What reaches stdout</text>
+  <rect x="22" y="55" width="359" height="81" rx="10" fill="white"/>
+  <rect x="22" y="146" width="359" height="81" rx="10" fill="white"/>
+  <rect x="22" y="237" width="359" height="81" rx="10" fill="white"/>
+  <text x="41" y="86" class="strong">A and B start</text>
+  <text x="41" y="114">Both IDs carry the nightly tag.</text>
+  <text x="41" y="177" class="strong">A completes</text>
+  <text x="41" y="205">Both pass Rust. Only A passes Python.</text>
+  <text x="41" y="268" class="strong">B reaches its deadline</text>
+  <text x="41" y="296">Python still has no check-in for B.</text>
+  <path class="arrow" d="M393 96H446"/>
+  <path class="arrow" d="M393 187H446"/>
+  <path class="arrow" d="M393 278H446"/>
+  <rect x="457" y="55" width="421" height="81" rx="10" fill="#e2edfd"/>
+  <rect x="457" y="146" width="421" height="81" rx="10" fill="#d9f4eb"/>
+  <rect x="457" y="237" width="421" height="81" rx="10" fill="#ffedd9"/>
+  <text x="476" y="86" class="code">"log_metadata": true</text>
+  <text x="476" y="114">Batch line with A, B and the nightly tag</text>
+  <text x="476" y="177" class="code">"log_completions": true</text>
+  <text x="476" y="205" class="ok">Completion for A</text>
+  <text x="476" y="268" class="strong">Even with both settings off</text>
+  <text x="476" y="296" class="missing">Loss for B, missing python-passed</text>
+  <rect x="22" y="333" width="856" height="42" rx="9" fill="#e5edf5"/>
+  <text x="450" y="360" class="strong" text-anchor="middle">With either setting on or off, Nomarch counts 5 check-ins, 1 completion and 1 loss.</text>
+</svg>

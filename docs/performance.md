@@ -2,6 +2,25 @@
 
 [Use cases](use-cases.md) · [Run the example](../README.md) · [Tracker design](design.md) · [Operations](operations.md)
 
+## Which numbers apply to my deployment?
+
+If you run the server from the combined repository at `41c32d1`, see
+the [comparison across eleven workloads](benchmarks/integrated/README.md).
+Ordered batches with two short tags used 18.6% less CPU per check-in
+on the candidate, with 2.7% higher peak resident memory. With one ID
+per POST, the paired CPU change was +1.3%. The [chart](benchmarks/integrated/cpu.svg)
+shows how much the results varied across twelve rounds.
+
+For workers sending tags you plan to discard, see the [separate decoder
+measurements](benchmarks/tag-validation/README.md). With 32 quiet
+pipelines, [serving a Prometheus scrape](benchmarks/server-scrapes/README.md)
+took 74 µs of server CPU, down from 297 µs. The [dashboard collector](../ui/docs/collector.md)
+does additional work to validate and decode that response.
+
+For new installations the original comparison below explains the
+changes since the archived version. The [benchmark index](benchmarks/README.md)
+also covers logging costs and batching choices.
+
 ## What changed
 
 The comparison uses the `badtuple/nomarch` snapshot `9d4a6b0` preserved in
@@ -33,6 +52,10 @@ request can contain many check-ins. The chart compares medians from
 [208 verified trials](benchmarks/README.md). The two columns measure
 different parts of the work. Server CPU includes processing and expiry.
 Acceptance rate ends at the final HTTP response in each burst.
+
+A [separate comparison of JSON layouts](benchmarks/request-layouts/README.md)
+tests two later Nomarch builds. Indented batches of 5,000 IDs used 11%
+less CPU with the newer decoder. Compact JSON results varied by run order.
 
 ## Reporting completions
 
@@ -93,6 +116,17 @@ RSS than upstream. The earlier build already named the missing
 services, but spent more CPU on this workload than upstream. Batching
 reports cut the process-wide write count from 100,040 on `83d0e54` to
 318 while preserving all 100,000 individual loss lines.
+
+### When the missing workers vary
+
+The previous loss test repeats a single service mask. A real incident
+can affect different workers on each UUID. In a
+[separate comparison of report writers](benchmarks/reporting/README.md)
+with 511 different missing combinations, the revised writer used
+33.5% less CPU per check-in in the median pair. Uniform completion
+reports used 11.9% more in the same campaign. The results depend on
+the pattern of check-ins. See the per-workload data and same-binary
+controls before extrapolating these changes to your traffic.
 
 ## Memory across repeated bursts
 
@@ -158,6 +192,8 @@ from local Git objects. The disposable upstream copy changes only its
 fixed bind address to honor `NOMARCH_BIND`. The optimized binary comes
 from the current checkout's HEAD. Use `7a88585` for the measured release
 code, which also includes a later concurrency test.
+In `bins`, `master` is the [name of the measured executable](benchmarks/README.md#builds).
+Run the commands from `main` to compare its current code.
 
 ```bash
 work=$(mktemp -d)

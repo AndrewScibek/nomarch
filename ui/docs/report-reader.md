@@ -12,6 +12,9 @@ In this test, reading 10,000 such loss lines took **1.46 ms**, down from
 as limited. Allocations fell from 16.18 MB to 2.63 MB per read. Keep
 the original log if you need all 10,000 UUIDs.
 
+Once the reports are in memory, [the refresh comparison](report-refresh.md)
+shows what each open tab downloads as more signups expire.
+
 ## How the reader limits work
 
 1. Read up to 2 MiB of new bytes into a buffer with room for any

@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" width="960" height="620"
+     role="img" aria-labelledby="chart-title chart-desc">
+  <title id="chart-title">Server CPU per check-in compared with the published build</title>
+  <desc id="chart-desc">The dot marks the median change for each workload. The horizontal line covers the middle half of the paired changes. Values to the left of zero use less CPU. The adjacent table gives each median.</desc>
+  <style>
+    text {font:16px system-ui,sans-serif;fill:#253e57;font-variant-numeric:tabular-nums}
+    .title {font-weight:700;font-size:22px;fill:#142d43}
+    .note {font-size:15px;fill:#47617b}
+    .value {font-weight:650}
+  </style>
+  <rect width="960" height="620" fill="#f1f6fa" rx="12"/>
+  <text class="title" x="21" y="34">Server CPU per check-in compared with the published build</text>
+  <text class="note" x="21" y="64">Each line spans the middle half of 12 paired changes. The dot marks the median.</text>
+  <text class="value" x="21" y="103">Workload</text>
+  <text class="value" x="825" y="103" text-anchor="end">Median</text>
+  <text class="value" x="930" y="103" text-anchor="end">Lower</text>
+  <rect x="12" y="119" width="936" height="441" rx="8" fill="white"/>
+  <text class="note" x="250.0" y="103" text-anchor="middle">−40%</text>
+  <path d="M250.0 119V560" stroke="#cedbe6" stroke-dasharray="4 4"/>
+  <text class="note" x="326.67" y="103" text-anchor="middle">−30%</text>
+  <path d="M326.67 119V560" stroke="#cedbe6" stroke-dasharray="4 4"/>
+  <text class="note" x="403.33" y="103" text-anchor="middle">−20%</text>
+  <path d="M403.33 119V560" stroke="#cedbe6" stroke-dasharray="4 4"/>
+  <text class="note" x="480.0" y="103" text-anchor="middle">−10%</text>
+  <path d="M480.0 119V560" stroke="#cedbe6" stroke-dasharray="4 4"/>
+  <text class="note" x="556.67" y="103" text-anchor="middle">0%</text>
+  <path d="M556.67 119V560" stroke="#7891a9" stroke-width="1.6"/>
+  <text class="note" x="633.33" y="103" text-anchor="middle">+10%</text>
+  <path d="M633.33 119V560" stroke="#cedbe6" stroke-dasharray="4 4"/>
+  <text class="note" x="710.0" y="103" text-anchor="middle">+20%</text>
+  <path d="M710.0 119V560" stroke="#cedbe6" stroke-dasharray="4 4"/>
+  <g transform="translate(0 140)">
+    <text x="21" y="5">Ordered completions</text>
+    <path d="M447.87 0H610.54" stroke="#496b92" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="568.34" cy="0" r="7" fill="#496b92" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">+1.5%</text>
+    <text x="930" y="5" text-anchor="end">5 / 12</text>
+  </g>
+  <g transform="translate(0 180)">
+    <text x="21" y="5">Shuffled completions</text>
+    <path d="M372.51 0H663.43" stroke="#496b92" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="464.93" cy="0" r="7" fill="#496b92" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">−12.0%</text>
+    <text x="930" y="5" text-anchor="end">8 / 12</text>
+  </g>
+  <g transform="translate(0 220)">
+    <text x="21" y="5">One missing worker</text>
+    <path d="M398.04 0H596.6" stroke="#496b92" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="495.45" cy="0" r="7" fill="#496b92" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">−8.0%</text>
+    <text x="930" y="5" text-anchor="end">7 / 12</text>
+  </g>
+  <g transform="translate(0 260)">
+    <text x="21" y="5">128 IDs per POST</text>
+    <path d="M474.62 0H622.95" stroke="#496b92" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="539.69" cy="0" r="7" fill="#496b92" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">−2.2%</text>
+    <text x="930" y="5" text-anchor="end">7 / 12</text>
+  </g>
+  <g transform="translate(0 300)">
+    <text x="21" y="5">One ID per POST</text>
+    <path d="M533.21 0H588.26" stroke="#496b92" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="566.72" cy="0" r="7" fill="#496b92" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">+1.3%</text>
+    <text x="930" y="5" text-anchor="end">5 / 12</text>
+  </g>
+  <g transform="translate(0 340)">
+    <text x="21" y="5">Indented JSON</text>
+    <path d="M386.13 0H536.58" stroke="#087b65" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="469.71" cy="0" r="7" fill="#087b65" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">−11.3%</text>
+    <text x="930" y="5" text-anchor="end">9 / 12</text>
+  </g>
+  <g transform="translate(0 380)">
+    <text x="21" y="5">Tagged batches</text>
+    <path d="M367.68 0H450.78" stroke="#087b65" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="413.92" cy="0" r="7" fill="#087b65" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">−18.6%</text>
+    <text x="930" y="5" text-anchor="end">12 / 12</text>
+  </g>
+  <g transform="translate(0 420)">
+    <text x="21" y="5">Tagged and shuffled</text>
+    <path d="M355.28 0H599.75" stroke="#496b92" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="456.96" cy="0" r="7" fill="#496b92" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">−13.0%</text>
+    <text x="930" y="5" text-anchor="end">7 / 12</text>
+  </g>
+  <g transform="translate(0 460)">
+    <text x="21" y="5">Signup without access</text>
+    <path d="M465.22 0H638.43" stroke="#496b92" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="558.99" cy="0" r="7" fill="#496b92" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">+0.3%</text>
+    <text x="930" y="5" text-anchor="end">6 / 12</text>
+  </g>
+  <g transform="translate(0 500)">
+    <text x="21" y="5">Nine downstream workers</text>
+    <path d="M370.84 0H488.39" stroke="#087b65" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="418.56" cy="0" r="7" fill="#087b65" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">−18.0%</text>
+    <text x="930" y="5" text-anchor="end">10 / 12</text>
+  </g>
+  <g transform="translate(0 540)">
+    <text x="21" y="5">Mixed outcomes</text>
+    <path d="M281.27 0H468.08" stroke="#087b65" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="380.87" cy="0" r="7" fill="#087b65" stroke="white" stroke-width="2"/>
+    <text class="value" x="825" y="5" text-anchor="end">−22.9%</text>
+    <text x="930" y="5" text-anchor="end">11 / 12</text>
+  </g>
+  <text class="note" x="21" y="594">Left of zero means less CPU. “Lower” counts rounds where the candidate used less CPU.</text>
+</svg>

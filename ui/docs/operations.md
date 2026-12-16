@@ -24,8 +24,9 @@ reading metrics. It rejects redirects, invalid responses and incomplete
 scrapes. Browser refreshes read a snapshot from the UI. They never cause
 additional requests to Nomarch.
 
-See [refresh costs](performance.md) for the time and allocation
-measurements behind the five-minute, fifteen-minute and one-hour views.
+When the pipeline bytes match, the [collector](collector.md) reuses
+their decoded values and still checks the current process metrics.
+See [refresh costs](performance.md) for the work each browser tab adds.
 
 ## Startup options
 
@@ -40,6 +41,12 @@ measurements behind the five-minute, fifteen-minute and one-hour views.
 | `-compare-reports` | Off | Compare the primary `-reports` file with a second local Nomarch stdout file. Use a separate file per instance. |
 | `-grafana` | Off | Offer a browser link to a specific Grafana dashboard for this Nomarch instance. Only available in live mode. |
 | `-demo` | Off | Generate one hour of sample data and continue updating it. This mode ignores `NOMARCH_URL` and rejects live source or file flags. |
+
+Only `-demo` offers [**Demo examples**](use-cases.md).
+Opening it loads the questions and matches them to retained reports.
+If the page has no reports yet, the picker requests them on demand.
+Closing it leaves the current search and time range intact. If the
+dashboard reconnects to a live source, it closes the demo dialogs.
 
 The server requires a source or explicit demo mode. It retains samples
 in memory and does not persist snapshots. Restarting the UI clears its
@@ -131,6 +138,43 @@ activity from a measured zero.
 A dash means there isn't enough information. A zero means the measurement
 was available. Avoid computing a failure percentage by dividing incompletes
 by new IDs from a short range. Those groups may come from different windows.
+
+### Compare CPU and memory
+
+Open **Connection** and pick **5m**, **15m** or **1h**. The **Nomarch
+process** card shows the last CPU interval and latest resident memory
+reading. The charts below it cover all pipelines on that process.
+Hover over a bar or focus its chart and use the arrow keys to inspect
+a time. Home and End jump to the first and last bars.
+
+![At 21:33 the CPU chart shows six observed intervals covering 30 seconds at 293.724 mCPU. The memory chart shows its own sampled highs.](process.png)
+
+In this demo, 293.724 mCPU means the server used about 0.294 cores
+on average. For a Kubernetes rollout, compare that value with the
+container's CPU limit and check [Grafana](#open-the-same-range-in-grafana)
+for the same interval and instance. Other pipelines share this CPU.
+A jump during a rollout alone cannot identify the worker that caused it.
+
+- **CPU usage** divides the change in process CPU seconds by the valid
+  elapsed time, then multiplies by 1,000. A two-second interval using
+  one core and eight idle seconds give 200 mCPU over ten seconds.
+  Irregular scrapes keep their actual duration.
+- **Resident memory** shows the largest sample in each bar, in MiB.
+  A short spike between scrapes can be missed. If memory stays high
+  after a burst, [compare tracked IDs with the end of the window](../../docs/capacity.md).
+- A thin baseline marks a measured zero. Dashed outlines indicate
+  missing or partial observations. A restart, missed scrape, lengthy
+  pause or CPU counter reset breaks the CPU interval. A memory sample
+  can still be available at the end of it. A reset confined to one
+  pipeline can interrupt the aggregate event counts while process
+  readings continue.
+
+With the default five-second poll, bars span 10 seconds, 30 seconds or
+two minutes respectively. Each CPU interval belongs to the bar containing
+its final sample. The UI keeps the earlier reading needed to compute the
+first valid interval, even when it precedes the one-hour cutoff. Memory
+uses only readings inside the selected range. [Refresh measurements](performance.md#the-connection-page)
+show the cost of returning both series.
 
 ### Compare totals
 
@@ -228,6 +272,33 @@ On a phone, use **Sort by** and the direction button. Each table keeps
 its own sort order while the page is open. Bookmark `#pipelines?table=batches`
 to return to this view. The [webhook walkthrough](walkthrough.md#check-the-size-of-a-batch)
 gives you exact counts to check against a running server.
+
+### Count batches over a processing time
+
+How many webhook batches took longer than 1 ms to process? Open the
+[webhook demo](http://127.0.0.1:18082/#pipelines?pipeline=webhook-delivery&table=batches).
+Under **Batch processing**, select **Time breakdown**. Choose **1 ms**
+in **Batches over**. The count and share change immediately as you try
+other thresholds. The sample stays fixed until you close the dialog.
+
+<img src="timings.png" width="560" alt="Webhook demo with 34,785 of 139,138 batches over 1 ms. A line separates the slower bands below it from those at or below the threshold.">
+
+In this 15-minute demo snapshot, about one in four batches took more
+than 1 ms. Choose **5 ms** and the count falls to 4,174, about 3%.
+Both answers come from measured bucket counts. By contrast, **p95**
+estimates where the 95th percentile falls inside a bucket. The demo
+cannot tell you exactly how many batches exceeded 3 ms because it
+groups everything over 1 ms through 5 ms together.
+
+- Each row counts a batch once. A batch taking exactly 1 ms belongs
+  above the dividing line when **1 ms** is selected. The final row
+  includes everything slower than the largest measured threshold.
+- The timer covers Nomarch's batch processing. Check queue depth and
+  sender timings separately if the HTTP request or webhook was slow.
+- Check **observed** time and [gaps](#explain-a-gap) before comparing
+  pipelines. The count, share and p95 all use the same valid intervals.
+  A quiet interval can have zero batches. Without a valid pair of
+  readings, the UI waits for data.
 
 ### See when batches shrink
 
@@ -607,6 +678,13 @@ Keep the original logs if you need a complete history. The
 [reader benchmarks](report-reader.md) show what the UI processes when
 10,000 IDs expire together.
 
+While **Loss reports** is open, the tab keeps the last list in memory
+and reapplies the selected time range on every refresh. A report can
+therefore leave the table without a change in the file. With a single
+log the tab can [fetch just the new rows](report-refresh.md). A new
+match in a second log can change an older report, so the tab requests
+the complete comparison when it changes.
+
 ## Open the same range in Grafana
 
 Use this when you want to compare a missing job with longer-term queue
@@ -654,7 +732,9 @@ event UUIDs, search terms, report contents and local file paths.
 | `GET /healthz` | UI liveness. The server can be healthy while Nomarch is unreachable. |
 | `GET /api/state?range=15m&pipeline=tenant-onboarding` | Current snapshot, pipeline rows, range deltas in `summary`, cumulative counts in `lifetime` and chart points. Omit `pipeline` for aggregate data. |
 | `GET /api/state?range=1h&view=summary` | Same counters, rates, histogram estimates, gap counts and log status. Returns an empty `points` array and omits `batchBars`, `intake` and `barPeriod`. |
-| `GET /api/reports` | The retained report list, or an empty array when disabled. The browser applies the time range and search. |
+| `GET /api/state?range=15m&view=summary&timings=1` | Adds [batch processing counts](#count-batches-over-a-processing-time) for the selected pipelines. Works with full and summary views. |
+| `GET /api/state?range=1h&view=process` | The all-pipeline summary plus `processBars` and `barPeriod` when readings exist. A pipeline name returns HTTP 400. |
+| `GET /api/reports` | The retained report list, or an empty array when disabled. A client with a previous list can [request changes](report-refresh.md#reading-updates-from-the-api) with `Nomarch-Report-After`. |
 | `GET /api/lookup` | Available when `log.lookup` is true. Supply one UUID in the `X-Nomarch-Event` request header. The response contains `rows` and a `limited` flag. |
 
 Times in the JSON API use Unix milliseconds except for `started`, which
@@ -664,15 +744,24 @@ appears in `problem` while `at` remains the last good observation and
 `attempt` advances. The optional `grafana` link appears only after a
 successful live sample when `-grafana` is configured.
 
-Omit `view` or request `view=full` to include chart data. Loss reports,
-Connection and the Pipelines list use the [smaller summary response](performance.md).
-Overview and selected pipeline details use the full response. The collector
-keeps sampling at the same interval for both views.
+Omit `view` or request `view=full` to include pipeline charts. Overview
+and selected pipeline details use this response. Loss reports and the
+Pipelines list use the [smaller summary response](performance.md).
+Connection requests `view=process`. All three views read the same
+history and keep the collector on the same schedule.
+
+Pipelines adds `timings=1` to its request. Each `timings.atMost[i]`
+counts batches that took at most `timings.upperSeconds[i]` seconds.
+Subtract it from `summary.batches` to count slower batches. For example,
+if 6 of 10 took at most 1 ms and 8 took at most 5 ms, two took over 1 ms
+through 5 ms and two took over 5 ms. Bounds come from the connected
+server. With no usable intervals the response omits `timings`. During
+an observed idle interval it returns zero counts.
 
 Each pipeline row can include `completionLogging` and `metadataLogging`.
 The UI reads these optional booleans from `nomarch_completion_logging_enabled`
 and `nomarch_metadata_logging_enabled`. Zero means off, one means on.
-An absent gauge leaves that key out of both responses. The UI never
+An absent gauge leaves that key out of every response. The UI never
 substitutes the optional `definition.log_completions` or
 `definition.log_metadata` fields from the file for a missing measurement.
 
@@ -684,17 +773,22 @@ JavaScript's largest safe integer can be rounded on the wire. The
 [capacity calculator](#where-the-limit-comes-from) skips arithmetic
 outside that range.
 
-Both views include `gaps`. When it is positive, `recentGaps` holds
+All views include `gaps`. When it is positive, `recentGaps` holds
 up to six [skipped intervals](#explain-a-gap) in descending time order.
 Each has `from` and `to` in Unix milliseconds and a `reason`. The reason
 is `restart`, `scrape` or `delay` for the whole source. A pipeline issue
 uses `missing`, `buckets`, `histogram` or `counter` and adds the first
 `pipeline` plus the `affected` count.
 
-The optional `barPeriod` in `/api/state` is in milliseconds. Both chart
+The optional `barPeriod` in `/api/state` is in milliseconds. The bar
 arrays use `through` for the inclusive end of each bar. The last bar
 is clipped at the last successful sample. Empty arrays are omitted.
 
+- `processBars` contains up to 31 rows. For CPU, divide `cpuSeconds`
+  by `seconds` when `cpuIntervals` is positive to get mean cores.
+  For memory, `rss` is the largest reading in bytes when `rssSamples`
+  is positive. Compare each count with `samples` to detect missing
+  values. The optional `gap` flags an interrupted series.
 - `batchBars` contains up to 31 rows with the selected pipelines' total
   `checkins` and `batches` in each active interval. Divide the totals
   only when `batches` is positive. Check `points` for sample gaps.
