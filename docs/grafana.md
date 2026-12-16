@@ -7,6 +7,10 @@ Use the dashboard to find **which pipeline** is losing check-ins and
 and missing services. Event IDs stay out of Prometheus labels.
 The [investigation guide](investigation.md) shows how to inspect that
 same interval in the [Nomarch UI](../ui/README.md).
+
+For a hands-on tour, [run `make grafana-demo`](grafana-demo.md) with
+local Grafana and Prometheus binaries. The example creates a temporary
+dashboard with four release attempts and a link to the loss reports.
 For an example that distinguishes one missed CI check from sustained
 SaaS losses, [try the optional Prometheus alerts](alerts.md).
 

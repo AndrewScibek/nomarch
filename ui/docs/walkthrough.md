@@ -188,6 +188,10 @@ both processes and remove their temporary files.
 
 ## Follow four release attempts
 
+If you have local Grafana and Prometheus binaries,
+[start at the alert](../../docs/grafana-demo.md) and follow the dashboard
+link to the loss reports. The steps below only need the server and UI.
+
 Which attempt to ship v42 actually reached the application route?
 After [building both binaries](#run-the-application-examples), run
 

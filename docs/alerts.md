@@ -7,6 +7,10 @@ For a busy signup service, you might want to act on a sustained rise
 in incomplete signups. These examples give each a different trigger
 and keep admission failures separate from missing check-ins.
 
+[Replay a release](grafana-demo.md) to see one rule
+fire for three pipelines. Compare the earlier losses with the UUID of
+the successful deployment before deciding to roll back.
+
 ## Pick a trigger
 
 | Alert | Example condition | First place to look |

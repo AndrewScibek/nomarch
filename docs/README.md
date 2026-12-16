@@ -18,6 +18,7 @@ on your own machine.
 | Scheduling | [Find the meeting that kept both reminders](incidents/meeting-moved.md) |
 | Fulfillment | [Find a carrier scan skipped at a page boundary](incidents/split-shipment.md) |
 | GitHub Actions | [Detect a passing test job that ran the wrong suite](incidents/ci-shards.md) |
+| On call | [Find out why three alerts are still firing after a successful rollout](grafana-demo.md) |
 | Configuration | [Separate a stale ConfigMap mount from a missed reload](incidents/config-reload.md) |
 | Data and media | [Reconcile a repeated hour of radio plays](incidents/repeated-hour.md) · [Find the podcast segment that goes silent in mono](incidents/podcast-mix.md) |
 

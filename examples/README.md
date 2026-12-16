@@ -48,6 +48,15 @@ depend on the settings that the server exposes.
 Open the same scenarios in the [dashboard](../ui/docs/walkthrough.md)
 to match a UUID with the stage that missed it.
 
+## Investigate a release alert
+
+With local Grafana and Prometheus binaries, run [`make grafana-demo`](../docs/grafana-demo.md).
+Compare the third attempt to ship v42 with the fourth. The runner checks
+the nine stage reports in Nomarch, three alert instances in Prometheus
+and the same losses through Grafana's data source. For an automatic exit
+after verification, run `make build` followed by
+`python3 -B examples/monitoring/release_demo.py`.
+
 ## Check scheduled updates
 
 Run `make bike-map` with stable Rust, Python 3.9+ and Make. The
@@ -145,6 +154,7 @@ python3 -B -m unittest discover -s examples/use-cases
 python3 -B -m unittest discover -s examples/room-change
 python3 -B -m unittest discover -s examples/announcements
 python3 -B -m unittest discover -s examples/bike-map
+python3 -B -m unittest discover -s examples/monitoring
 actionlint examples/use-cases/github-actions.yml examples/use-cases/github-shards.yml
 promtool check config examples/monitoring/prometheus.yml
 promtool check rules examples/monitoring/alerts.yml

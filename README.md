@@ -61,6 +61,11 @@ that missed `owner-access`. Press Ctrl+C in the terminal to stop both
 processes. The [walkthrough](ui/docs/walkthrough.md) includes the
 individual commands. You can also [try the UI on its own](ui/README.md#try-it-without-a-server).
 
+Already have the Grafana and Prometheus binaries? Use
+[`make grafana-demo`](docs/grafana-demo.md) to investigate three alerts
+that are still firing after a successful deployment. The example runs a
+temporary copy of each service on loopback.
+
 ## Run the server
 
 Use a recent stable Rust toolchain. Create your own

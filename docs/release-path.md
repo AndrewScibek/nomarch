@@ -14,6 +14,11 @@ across all three stages, even when the version string stays the same.
 
 ## Try it locally
 
+Choose the [Nomarch UI](../ui/docs/walkthrough.md#follow-four-release-attempts)
+to look up each UUID or [Grafana and Prometheus](grafana-demo.md) to
+start with the three firing alerts. The terminal version below runs the
+same probes with just the server.
+
 From the repository root, use a stable Rust toolchain and Python 3.9+
 with the standard library.
 
