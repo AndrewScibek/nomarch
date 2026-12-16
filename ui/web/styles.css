@@ -99,6 +99,12 @@ main > * {max-width:1620px;margin-inline:auto}
 .heading,.title,.actions,.select,.segments,.card-head,.metric-head,.legend,.chips,.dialog-header,.detail-name,.id-line,.results,.search {display:flex;align-items:center}
 .heading {gap:18px;justify-content:space-between;margin-bottom:26px;flex-wrap:wrap}
 .title {gap:12px;flex-wrap:wrap}
+#mode {min-height:31px;white-space:nowrap}
+#mode .icon {width:16px;height:16px}
+#mode:hover {box-shadow:inset 0 0 0 1px currentColor}
+@media (pointer:coarse) {
+  #mode {min-height:44px}
+}
 #updated {margin-top:5px;white-space:pre-wrap}
 .muted,.metric-detail,.subhead,.empty,.results,.copy {color:var(--muted);font-size:13px;line-height:1.5}
 .actions {gap:9px}

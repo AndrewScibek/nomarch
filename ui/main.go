@@ -181,6 +181,10 @@ func (d *dashboard) routes() http.Handler {
 	for _, path := range []string{"/app.js", "/chart.js", "/lookup.js", "/map.js", "/reports.js", "/timings.js", "/styles.css", "/favicon.svg"} {
 		mux.Handle("GET "+path, static)
 	}
+	if d.demo {
+		mux.Handle("GET /examples.js", static)
+		mux.Handle("GET /examples.css", static)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")

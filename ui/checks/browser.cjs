@@ -9,7 +9,7 @@ const {tmpdir} = require('node:os')
 const {join, resolve} = require('node:path')
 const {chromium} = require('playwright-core')
 
-const paths = new Set(['/', '/app.js', '/chart.js', '/lookup.js', '/map.js', '/reports.js', '/timings.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
+const paths = new Set(['/', '/app.js', '/chart.js', '/examples.js', '/examples.css', '/lookup.js', '/map.js', '/reports.js', '/timings.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
 
 function listening(child) {
   return new Promise((ok, fail) => {
@@ -1549,6 +1549,139 @@ async function checkGrafana(browser, binary, work, problems) {
   }
 }
 
+async function checkExamples(browser, origin, problems) {
+  const cases = [
+    ['tenant-onboarding', ['owner-access']],
+    ['saas-export', ['downloadable', 'stored,downloadable']],
+    ['webhook-delivery', ['effect-committed']],
+    ['catalog-change', ['search-visible', 'cache-invalidated']],
+    ['github-checks', ['python-passed', 'rust-passed', 'rust-passed,python-passed']],
+    ['release-candidate', ['smoke-passed', 'published,smoke-passed']],
+    ['k8s-rollout', ['route-verified', 'rollout-ready,route-verified']],
+    ['scheduled-backup', ['restore-verified', 'job-complete,restore-verified']],
+  ]
+  for (const mobile of [false, true]) {
+    const viewport = mobile ? {width: 320, height: 760} : {width: 1440, height: 960}
+    const {page, hits} = await openPage(browser, origin, problems, viewport, {touch: mobile})
+    const start = origin + '/#reports?pipeline=k8s-rollout&range=5m'
+    const [records] = await Promise.all([
+      page.waitForResponse(res => new URL(res.url()).pathname === '/api/reports'),
+      page.goto(start),
+    ])
+    const reports = await records.json()
+    await page.locator('#mode').waitFor()
+    await page.locator('#pause').click()
+    await page.getByRole('searchbox').fill('route-verified')
+    assert(!hits.includes('/examples.js') && !hits.includes('/examples.css'))
+    if (mobile) await page.locator('#theme').tap()
+    const picker = page.locator('#examples[open]')
+    await page.locator('#mode').press('Enter')
+    await picker.locator('.example-sample h3').waitFor()
+    assert.equal(await picker.locator('.example-id code').innerText(), 'k8s-rollout')
+    const startBounds = await picker.boundingBox()
+    const menu = picker.locator('.example-menu button')
+    assert.equal(await menu.count(), cases.length)
+    const initialButtons = await menu.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().y))
+    for (const [i, [pipeline, variants]] of cases.entries()) {
+      if (mobile) await picker.locator('select').selectOption(pipeline)
+      else await menu.nth(i).press('Enter')
+      const options = picker.locator('.example-option')
+      assert.equal(await options.count(), variants.length === 1 ? 0 : variants.length)
+      for (const [j, missing] of variants.entries()) {
+        if (variants.length > 1) {
+          if (mobile) await options.nth(j).tap()
+          else await options.nth(j).press('Enter')
+          assert.equal(await options.nth(j).getAttribute('aria-pressed'), 'true')
+        }
+        const row = reports.find(r => r.pipeline === pipeline && r.missing.join(',') === missing)
+        assert(row, 'No generated example for ' + pipeline + ' ' + missing)
+        assert.equal(await picker.locator('.example-id code').innerText(), pipeline)
+        assert.deepEqual(await picker.locator('.absent code').allTextContents(), row.missing)
+        const statuses = await picker.locator('.example-checks .pill').allTextContents()
+        statuses.forEach((text, bit) => assert.equal(text === 'Seen', row.mask.at(-bit - 1) === '1'))
+        assert(await picker.locator('.example-next p').innerText())
+        assert.equal(await picker.locator('footer code').textContent(), row.id.slice(0, 8) + '…')
+        assert.equal(await picker.evaluate(el => [...el.querySelectorAll('#examples-body, .example-layout')]
+          .every(n => n.scrollWidth <= n.clientWidth + 1)), true)
+        assert.deepEqual(await picker.boundingBox(), startBounds)
+        if (!mobile) assert.deepEqual(await menu.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().y)), initialButtons)
+        const open = picker.locator('#example-report')
+        if (mobile) {
+          const targets = picker.locator('button:visible, select:visible')
+          assert.equal(await targets.evaluateAll(buttons => buttons.every(b => {
+            const {width, height} = b.getBoundingClientRect()
+            return width >= 44 && height >= 44
+          })), true, 'Small touch target in ' + pipeline)
+        }
+        if (mobile) await open.tap()
+        else await open.press('Enter')
+        const detail = page.locator('#detail[open]')
+        assert.equal(await detail.locator('#eventID').textContent(), row.id)
+        assert.equal(await detail.locator('.mask').textContent(), row.mask)
+        if (pipeline === 'k8s-rollout' && j === 0) {
+          await detail.locator('#map-report').click()
+          assert.equal(await page.locator('#service-map[open] code').textContent(), row.id)
+          await page.keyboard.press('Escape')
+          await detail.locator('#lookup-report').click()
+          await page.locator('#lookup[open] .lookup-list').waitFor()
+          assert.equal(await page.locator('#lookup-id').inputValue(), row.id)
+          assert.equal(await page.locator('.lookup-list li').count(), 3)
+          await page.keyboard.press('Escape')
+        }
+        await page.keyboard.press('Escape')
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'example-report')
+        assert.equal(page.url(), start)
+      }
+    }
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'mode')
+    assert.equal(await page.getByRole('searchbox').inputValue(), 'route-verified')
+    assert.equal(hits.filter(h => h === '/api/reports').length, 1)
+    assert.equal(hits.filter(h => h === '/examples.js').length, 1)
+    assert.equal(hits.filter(h => h === '/examples.css').length, 1)
+    await noOverflow(page, 'examples')
+    await page.context().close()
+  }
+
+  // Connection has no cached reports. A direct visit must still support the tour.
+  const {page, hits} = await openPage(browser, origin, problems, {width: 1024, height: 840})
+  await page.goto(origin + '/#connection')
+  await page.locator('#mode').waitFor()
+  assert(!hits.includes('/api/reports'))
+  await page.locator('#mode').click()
+  await page.locator('#example-report').click()
+  assert.equal(hits.filter(p => p === '/api/reports').length, 1)
+  await page.getByRole('button', {name: 'Inspect pipeline', exact: true}).click()
+  await page.waitForURL(origin + '/#pipelines?pipeline=tenant-onboarding')
+  await page.locator('#examples').waitFor({state: 'hidden'})
+  assert.equal(await page.locator('dialog[open]').count(), 0)
+  await page.context().close()
+
+  const mismatch = await openPage(browser, origin, problems, {width: 1024, height: 840}, {reportFixture: [{
+    pipeline: 'tenant-onboarding', mask: '0b' + '0'.repeat(30) + '11',
+    id: '00000000-0000-4000-a084-000000000001', missing: ['owner-access'], at: Date.now(),
+  }]})
+  await mismatch.page.goto(origin)
+  await mismatch.page.locator('#mode').click()
+  await mismatch.page.getByText('No matching demo report', {exact: true}).waitFor()
+  assert.equal(await mismatch.page.locator('#example-report').count(), 0)
+  await mismatch.page.context().close()
+
+  // Another process can serve this address while the tab is in the background.
+  const {page: switched} = await openPage(browser, origin, problems, {width: 1024, height: 840})
+  const demo = await loadState(switched, '15m', '', () => switched.goto(origin))
+  await switched.locator('#mode').click()
+  await switched.locator('#example-report').click()
+  await switched.locator('#detail[open]').waitFor()
+  await switched.route(/\/api\/state\?/, route => route.fulfill({
+    json: {...demo, demo: false, log: {enabled: false, partial: false, count: 0}},
+  }))
+  await switched.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await switched.locator('#mode').waitFor({state: 'hidden'})
+  assert.equal(await switched.locator('dialog[open]').count(), 0)
+  await switched.context().close()
+}
+
 async function main() {
   const work = mkdtempSync(join(tmpdir(), 'nomarch-ui-browser-'))
   let server, browser
@@ -1564,6 +1697,8 @@ async function main() {
     const origin = await listening(server)
     browser = await chromium.launch({headless: true})
     const problems = []
+    await checkExamples(browser, origin, problems)
+    console.log('All 15 demo examples, exact reports, maps, lookup, filters, focus and mobile navigation passed')
     const {page} = await openPage(browser, origin, problems, {width: 1440, height: 1000})
     const demo = await loadState(page, '15m', '', () => page.goto(origin))
     assert.equal(demo.demo, true)
@@ -1676,6 +1811,8 @@ async function main() {
     await quiet.getByRole('heading', {name: 'Since Nomarch started'}).waitFor()
     assert.equal(await quiet.locator('#grafana').getAttribute('href'), null)
     assert.equal(await quiet.locator('#grafana').isVisible(), false)
+    assert.equal(await quiet.locator('#mode').isVisible(), false)
+    assert(!hits.includes('/examples.css') && !hits.includes('/examples.js'))
     assert.equal(await quiet.locator('.totals dd').first().innerText(), '137')
     await quiet.locator('#chart-metric').selectOption('batches')
     await quiet.getByText('No processed batches', {exact: true}).waitFor()

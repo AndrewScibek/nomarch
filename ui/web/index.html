@@ -30,7 +30,9 @@
       <div>
         <div class="title">
           <h1 id="title">Overview</h1>
-          <span id="mode" class="pill" hidden></span>
+          <button id="mode" class="pill indigo" type="button" aria-haspopup="dialog" aria-controls="examples" hidden>
+            <span data-icon="book"></span>Demo examples
+          </button>
           <a id="grafana" class="text-link" target="_blank" rel="noopener noreferrer" title="Open this time range in Grafana in a new tab" hidden>Grafana <span data-icon="external"></span></a>
         </div>
         <div class="muted" id="updated">Reading the latest sample…</div>
@@ -52,6 +54,10 @@
       <div class="empty card">Waiting for a sample…</div>
     </section>
   </main>
+  <dialog id="examples" aria-labelledby="examples-title">
+    <div class="dialog-header"><h2 id="examples-title">Demo examples</h2><button id="close-examples" class="square" aria-label="Close examples"><span data-icon="close"></span></button></div>
+    <div id="examples-body"></div>
+  </dialog>
   <dialog id="detail" aria-labelledby="dialogTitle">
     <div class="dialog-header"><h2 id="dialogTitle">Loss report</h2><button id="close" class="square" aria-label="Close"><span data-icon="close"></span></button></div>
     <div id="detailBody"></div>

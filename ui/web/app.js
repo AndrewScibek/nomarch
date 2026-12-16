@@ -7,6 +7,7 @@ import { processingTimes } from './timings.js'
 const $ = id => document.getElementById(id)
 const titles = {overview: 'Overview', pipelines: 'Pipelines', reports: 'Loss reports', connection: 'Connection'}
 const paths = {
+  book: 'M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14',
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   pipeline: 'M3 3h6v6H3z M15 15h6v6h-6z M9 6h5a4 4 0 0 1 4 4v5 M6 9v5a4 4 0 0 0 4 4h5',
   alert: 'M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v5 M12 17v.1',
@@ -1113,8 +1114,6 @@ function updateHeader() {
   $('sourceInfo').textContent = problem ? 'Waiting to reconnect' : 'Sampled every ' + duration(data.interval / 1000)
   $('pipelineCount').textContent = data.pipelines.length || ''
   $('mode').hidden = !data.demo
-  $('mode').className = 'pill indigo'
-  $('mode').textContent = 'Demo'
   $('grafana').hidden = !data.grafana
   if (data.grafana) {
     $('grafana').href = grafanaURL()
@@ -1209,6 +1208,7 @@ async function load({intakeFocus} = {}) {
       }
     }
     if (request !== pending) return
+    if (data && data.demo !== next.demo) closeDialogs()
     data = next
     if (!data.comparison) matchedOnly = false
     reports = latest
@@ -1231,7 +1231,7 @@ function schedule() {
   clearTimeout(timer)
   if (paused || document.hidden) return
   timer = setTimeout(() => {
-    if ($('detail').open || $('service-map').open || $('lookup').open) schedule()
+    if (document.querySelector('dialog[open]')) schedule()
     else load()
   }, Math.max(2000, data?.interval || 3000))
 }
@@ -1264,6 +1264,12 @@ function parseInterval(options) {
   // The widest chart column spans two minutes. Keep a pinned interval
   // fixed while the rolling range moves forward on subsequent refreshes.
   return to > from && to - from <= 120000 ? {from, to} : null
+}
+
+function closeDialogs() {
+  for (const id of ['lookup', 'service-map', 'detail', 'examples']) {
+    if ($(id).open) $(id).close()
+  }
 }
 
 function route() {
@@ -1304,6 +1310,7 @@ function route() {
     }
     // Never display a previous selection's values under a new filter.
     data = null
+    $('mode').hidden = true
     $('grafana').hidden = true
     $('grafana').removeAttribute('href')
     batch = 25
@@ -1314,9 +1321,7 @@ function route() {
   reportWindow = interval
   range = nextRange
   selected = pipeline
-  if ($('lookup').open) $('lookup').close()
-  if ($('service-map').open) $('service-map').close()
-  if ($('detail').open) $('detail').close()
+  closeDialogs()
   document.title = titles[page] + ' · Nomarch'
   $('title').textContent = titles[page]
   $('pipelineWrap').hidden = page === 'connection'
@@ -1366,7 +1371,29 @@ $('pause').onclick = () => {
   } else load()
 }
 $('refresh').onclick = load
-for (const [id, close, body] of [['detail', 'close', 'detailBody'], ['service-map', 'close-map', 'map-body'], ['lookup', 'close-lookup', 'lookup-body']]) {
+$('mode').onclick = async () => {
+  if (!data?.demo) return
+  const dialog = $('examples'), host = el('div', '', empty('Loading examples…', 'Reading the demo reports.', 'book'))
+  const source = {data, reports, selected}
+  $('examples-body').replaceChildren(host)
+  dialog.showModal()
+  dialog.scrollTop = 0
+  const request = new AbortController()
+  dialog.addEventListener('close', () => {
+    if (!dialog.open || !host.isConnected) request.abort()
+  }, {once: true})
+  try {
+    const {showExamples} = await import('./examples.js')
+    if (!request.signal.aborted && data?.demo) {
+      await showExamples(host, source, request.signal, {el, button, icon, pill, time, openReport, empty})
+    }
+  } catch {
+    if (!request.signal.aborted) {
+      host.replaceChildren(empty('Examples unavailable', 'Reload this page to try again.', 'alert'))
+    }
+  }
+}
+for (const [id, close, body] of [['detail', 'close', 'detailBody'], ['service-map', 'close-map', 'map-body'], ['lookup', 'close-lookup', 'lookup-body'], ['examples', 'close-examples', 'examples-body']]) {
   const modal = $(id)
   $(close).onclick = () => modal.close()
   modal.onclose = () => {
