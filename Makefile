@@ -1,4 +1,4 @@
-.PHONY: build server dashboard bench test smoke demo incidents room-change announcements
+.PHONY: build server dashboard bench test smoke demo incidents room-change announcements bike-map
 
 PYTHON ?= python3
 
@@ -22,6 +22,7 @@ test:
 	$(PYTHON) -B -m unittest discover -s examples/use-cases
 	$(PYTHON) -B -m unittest discover -s examples/room-change
 	$(PYTHON) -B -m unittest discover -s examples/announcements
+	$(PYTHON) -B -m unittest discover -s examples/bike-map
 
 smoke: build
 	$(PYTHON) -B ui/checks/live.py
@@ -37,3 +38,6 @@ room-change: build
 
 announcements: server
 	$(PYTHON) -B examples/announcements/run.py
+
+bike-map: server
+	$(PYTHON) -B examples/bike-map/run.py

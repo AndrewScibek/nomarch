@@ -1,0 +1,26 @@
+[
+  {
+    "job": "31c0aaf1-5c9e-4b3b-9cd0-09d51f19b048",
+    "station": "Pier",
+    "observed": "2026-06-08T08:00:00Z",
+    "bikes": 6
+  },
+  {
+    "job": "8fbe77e0-5194-4709-b828-6ae2a62a1c7e",
+    "station": "Pier",
+    "observed": "2026-06-08T08:00:00Z",
+    "bikes": 6
+  },
+  {
+    "job": "27e2256f-9461-4f96-9445-dfb4355e16b4",
+    "station": "Pier",
+    "observed": "2026-06-08T08:30:00Z",
+    "bikes": 3
+  },
+  {
+    "job": "335e3c8a-39dd-4c28-b219-0704936d9961",
+    "station": "Pier",
+    "observed": "2026-06-08T08:30:00Z",
+    "bikes": 3
+  }
+]
