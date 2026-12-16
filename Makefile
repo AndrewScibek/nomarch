@@ -1,4 +1,4 @@
-.PHONY: build server dashboard bench test smoke demo incidents room-change announcements bike-map grafana-demo search-upgrade preview-cleanup
+.PHONY: build server dashboard bench test smoke demo incidents room-change announcements bike-map grafana-demo search-upgrade preview-cleanup encore
 
 PYTHON ?= python3
 
@@ -26,6 +26,7 @@ test:
 	$(PYTHON) -B -m unittest discover -s examples/monitoring
 	$(PYTHON) -B -m unittest discover -s examples/search-upgrade
 	$(PYTHON) -B -m unittest discover -s examples/preview-cleanup
+	$(PYTHON) -B -m unittest discover -s examples/encore
 
 smoke: build
 	$(PYTHON) -B ui/checks/live.py
@@ -53,3 +54,6 @@ search-upgrade: build
 
 preview-cleanup: build
 	$(PYTHON) -B examples/preview-cleanup/run.py --keep-open
+
+encore: build
+	$(PYTHON) -B examples/encore/replay.py --keep-open
