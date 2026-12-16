@@ -1,10 +1,13 @@
 import { plot, cursorState, countPeriod, latestIntake } from './chart.js'
 import { serviceMap } from './map.js'
 import { openLookup } from './lookup.js'
+import { readReports } from './reports.js'
+import { processingTimes } from './timings.js'
 
 const $ = id => document.getElementById(id)
 const titles = {overview: 'Overview', pipelines: 'Pipelines', reports: 'Loss reports', connection: 'Connection'}
 const paths = {
+  book: 'M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14',
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   pipeline: 'M3 3h6v6H3z M15 15h6v6h-6z M9 6h5a4 4 0 0 1 4 4v5 M6 9v5a4 4 0 0 0 4 4h5',
   alert: 'M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v5 M12 17v.1',
@@ -114,7 +117,7 @@ function list(entries) {
 let page = 'overview', range = '15m', selected = '', query = ''
 let serviceFilter = null, groupBySet = false, rankCount = 4
 let sizing = null
-let data, reports = [], timer, pending, paused = false, fault = '', reportProblem = ''
+let data, reports, timer, pending, paused = false, fault = '', reportProblem = ''
 let batch = 25, pipelineView = 'events'
 const pipelineSort = {
   events: {order: 'incomplete', descending: true},
@@ -127,25 +130,13 @@ let mode = 'light'
 const current = () => data.pipelines.find(row => row.name === selected)
 function primaryReports() {
   const {from, to} = reportWindow || {from: data.at - data.range, to: data.at}
-  return reports.filter(r => (!selected || r.pipeline === selected) && r.at > from && r.at <= to)
+  return (reports?.rows || []).filter(r => (!selected || r.pipeline === selected) && r.at > from && r.at <= to)
 }
 function relevant() {
   const list = primaryReports()
   return matchedOnly && page === 'reports' ? list.filter(r => r.match) : list
 }
 const selectedRows = () => data.pipelines.filter(row => !selected || row.name === selected)
-// Rows can move between scrapes. Tie focus to the item, never to its rank.
-function identifyReports(rows) {
-  // Log copies can repeat a UUID in the same millisecond. Distinguish
-  // occurrences without changing row keys when unrelated rows arrive.
-  const seen = new Map()
-  for (const r of rows) {
-    const key = r.at + '-' + r.id + '-' + r.pipeline
-    const occurrence = seen.get(key) || 0
-    r.rowKey = 'loss-' + occurrence + '-' + r.at + '-' + r.id + '-' + encodeURIComponent(r.pipeline)
-    seen.set(key, occurrence + 1)
-  }
-}
 
 function metric(label, value, hint, name, tone, unit = '') {
   return el('article', 'card metric',
@@ -635,13 +626,18 @@ function logOutput(row) {
 
 function inspections() {
   const s = data.summary, row = current(), def = row?.definition
+  const times = button('Time breakdown', () => {
+    showDetail('Batch processing times', processingTimes(data, {el, fmt, date, duration, small, empty, p95}))
+  }, 'text-link', 'timer', 'batch-times')
+  times.setAttribute('aria-haspopup', 'dialog')
+  const sizeLink = el('a', {id: 'batch-history', class: 'text-link', href: link('overview', selected, null, range, 'batches')},
+    'Size history', icon('arrow'))
   const batches = card('Batch processing', list([
     ['Accepted batches processed', fmt(valid(s, s.batches))], ['Batches per second', perSecond(batchRate(s))],
     ['Check-ins per batch', fmt(valid(s, batchMean(s)))], ['Processing time · p95', p95(s)],
     ['Waiting now', fmt(s.queued)], ['Queue full', fmt(valid(s, s.queueFull))],
     ['ID limit reached', fmt(valid(s, s.limitRejected))], ['Unavailable or unconfirmed', fmt(valid(s, s.unavailable))],
-  ]), el('a', {id: 'batch-history', class: 'text-link', href: link('overview', selected, null, range, 'batches')},
-    'Size history', icon('arrow')))
+  ]), el('div', 'batch-actions', times, sizeLink), 'batch-details')
   const movement = card('Event counts', list([
     ['Check-ins', fmt(checkins(s))], ['Check-ins per second', perSecond(valid(s, s.rate))],
     ['New IDs', fmt(valid(s, s.added))], ['Updates and retries', fmt(valid(s, s.updated))],
@@ -697,10 +693,19 @@ function otherLog(match) {
 }
 
 function showDetail(title, body) {
+  const opener = document.activeElement
+  const scope = location.hash
   $('dialogTitle').textContent = title
   $('detailBody').replaceChildren(...body)
   $('detail').showModal()
   $('detail').scrollTop = 0
+  // A refresh that was already in flight can replace the opener. Let
+  // native focus restoration win unless the original control disappeared.
+  if (opener?.id) $('detail').addEventListener('close', () => {
+    if (!opener.isConnected && location.hash === scope && document.activeElement === document.body) {
+      $(opener.id)?.focus({preventScroll: true})
+    }
+  }, {once: true})
 }
 
 function openGaps() {
@@ -1023,6 +1028,24 @@ function lossReports() {
   return [intervalFilter(), logComparison(), missingServices(), card('Incomplete events', [filter, result], header, 'report-panel'), el('p', 'muted', note)].filter(Boolean)
 }
 
+function processChart(metric) {
+  const cpu = metric === 'cpu'
+  const available = data.processBars.some(b => cpu ? b.cpuIntervals : b.rssSamples)
+  const title = cpu ? 'CPU usage' : 'Resident memory'
+  const unit = cpu ? 'Mean mCPU' : 'Peak MiB'
+  const legend = el('div', 'legend', el('span', metric, unit + ' · ' + duration(countPeriod(data) / 1000) + ' bars'))
+  if (!available) {
+    const hint = cpu ? 'CPU usage needs two consecutive readings from the same process.'
+      : 'The server supplied no resident memory samples in this range.'
+    return card(title, empty(cpu ? 'No CPU interval' : 'No memory sample', hint, 'pulse'), null, 'chart resource')
+  }
+  const graph = el('div', {id: 'plot-' + metric, class: 'plot', 'data-metric': metric,
+    'data-label': cpu ? 'average CPU usage' : 'highest sampled resident memory'})
+  const note = cpu ? '1,000 mCPU equals one core. Each bar averages the observed time.'
+    : 'Each bar shows the highest reading. A spike between scrapes can go unseen.'
+  return card(title, [graph, el('div', 'chart-actions', note)], legend, 'chart resource')
+}
+
 function connection() {
   const live = data.demo ? 'Generated sample data' : 'Nomarch HTTP API'
   const health = fault || data.problem ? 'Offline' : data.at ? 'Connected' : 'Starting'
@@ -1047,6 +1070,7 @@ function connection() {
         ['Observed pipelines', fmt(data.pipelines.length)], ['With service definitions', fmt(data.pipelines.filter(s => s.definition).length)],
         ['Valid time in range', duration(data.summary.seconds)],
       ]), icon('server'))),
+    data.processBars?.length ? el('div', 'pair', processChart('cpu'), processChart('memory')) : null,
     el('div', 'pair',
       data.at ? totals() : null,
       card('Individual reports', list(logRows))),
@@ -1055,7 +1079,7 @@ function connection() {
         el('p', '', 'Batch p95 estimates processor time from histogram buckets. It excludes queue wait and expiry. CPU and memory refer to the entire Nomarch process.'))),
     notice(data.demo ? 'Demo mode generates metrics and matching loss reports in memory. It never contacts a running Nomarch instance.' :
       'The collector only reads GET / and GET /metrics. Use -config for service definitions and -reports for individual losses. Restart the UI to change sources.'),
-  ]
+  ].filter(Boolean)
 }
 
 function notices() {
@@ -1090,8 +1114,6 @@ function updateHeader() {
   $('sourceInfo').textContent = problem ? 'Waiting to reconnect' : 'Sampled every ' + duration(data.interval / 1000)
   $('pipelineCount').textContent = data.pipelines.length || ''
   $('mode').hidden = !data.demo
-  $('mode').className = 'pill indigo'
-  $('mode').textContent = 'Demo'
   $('grafana').hidden = !data.grafana
   if (data.grafana) {
     $('grafana').href = grafanaURL()
@@ -1137,7 +1159,7 @@ function render(intakeFocus) {
     contents = {overview, pipelines: inspections, reports: lossReports, connection}[page]()
   }
   $('content').replaceChildren(...contents)
-  plot($('plot'), data, cursor, $('inspect-tip') ? interval => {
+  plot($('content').querySelectorAll('.plot'), data, cursor, $('inspect-tip') ? interval => {
     if (interval.metric === 'rejected') openIntake(interval)
     else location.hash = link('reports', selected, interval)
   } : null)
@@ -1166,7 +1188,8 @@ async function load({intakeFocus} = {}) {
     const pipeline = page === 'connection' ? '' : selected
     const charts = page === 'overview' || (page === 'pipelines' && pipeline !== '')
     const params = new URLSearchParams({range, pipeline})
-    if (!charts) params.set('view', 'summary')
+    if (!charts) params.set('view', page === 'connection' ? 'process' : 'summary')
+    if (page === 'pipelines') params.set('timings', '1')
     const res = await fetch('/api/state?' + params, settings)
     if (request !== pending) return
     if (res.status === 404 && pipeline) {
@@ -1176,21 +1199,19 @@ async function load({intakeFocus} = {}) {
     }
     if (!res.ok) throw new Error('State unavailable')
     const next = await res.json()
-    let rows = [], issue = ''
+    let latest = null, issue = ''
     if (next.log.enabled && (charts || page === 'reports')) {
       try {
-        const response = await fetch('/api/reports', settings)
-        if (!response.ok) throw new Error('Reports unavailable')
-        rows = await response.json()
-        identifyReports(rows)
+        latest = await readReports(res, next.comparison, reports, settings)
       } catch {
         issue = 'Could not read individual loss reports.'
       }
     }
     if (request !== pending) return
+    if (data && data.demo !== next.demo) closeDialogs()
     data = next
     if (!data.comparison) matchedOnly = false
-    reports = rows
+    reports = latest
     reportProblem = issue
     fault = ''
   } catch {
@@ -1210,7 +1231,7 @@ function schedule() {
   clearTimeout(timer)
   if (paused || document.hidden) return
   timer = setTimeout(() => {
-    if ($('detail').open || $('service-map').open || $('lookup').open) schedule()
+    if (document.querySelector('dialog[open]')) schedule()
     else load()
   }, Math.max(2000, data?.interval || 3000))
 }
@@ -1243,6 +1264,12 @@ function parseInterval(options) {
   // The widest chart column spans two minutes. Keep a pinned interval
   // fixed while the rolling range moves forward on subsequent refreshes.
   return to > from && to - from <= 120000 ? {from, to} : null
+}
+
+function closeDialogs() {
+  for (const id of ['lookup', 'service-map', 'detail', 'examples']) {
+    if ($(id).open) $(id).close()
+  }
 }
 
 function route() {
@@ -1283,6 +1310,7 @@ function route() {
     }
     // Never display a previous selection's values under a new filter.
     data = null
+    $('mode').hidden = true
     $('grafana').hidden = true
     $('grafana').removeAttribute('href')
     batch = 25
@@ -1293,9 +1321,7 @@ function route() {
   reportWindow = interval
   range = nextRange
   selected = pipeline
-  if ($('lookup').open) $('lookup').close()
-  if ($('service-map').open) $('service-map').close()
-  if ($('detail').open) $('detail').close()
+  closeDialogs()
   document.title = titles[page] + ' · Nomarch'
   $('title').textContent = titles[page]
   $('pipelineWrap').hidden = page === 'connection'
@@ -1345,7 +1371,29 @@ $('pause').onclick = () => {
   } else load()
 }
 $('refresh').onclick = load
-for (const [id, close, body] of [['detail', 'close', 'detailBody'], ['service-map', 'close-map', 'map-body'], ['lookup', 'close-lookup', 'lookup-body']]) {
+$('mode').onclick = async () => {
+  if (!data?.demo) return
+  const dialog = $('examples'), host = el('div', '', empty('Loading examples…', 'Reading the demo reports.', 'book'))
+  const source = {data, reports, selected}
+  $('examples-body').replaceChildren(host)
+  dialog.showModal()
+  dialog.scrollTop = 0
+  const request = new AbortController()
+  dialog.addEventListener('close', () => {
+    if (!dialog.open || !host.isConnected) request.abort()
+  }, {once: true})
+  try {
+    const {showExamples} = await import('./examples.js')
+    if (!request.signal.aborted && data?.demo) {
+      await showExamples(host, source, request.signal, {el, button, icon, pill, time, openReport, empty})
+    }
+  } catch {
+    if (!request.signal.aborted) {
+      host.replaceChildren(empty('Examples unavailable', 'Reload this page to try again.', 'alert'))
+    }
+  }
+}
+for (const [id, close, body] of [['detail', 'close', 'detailBody'], ['service-map', 'close-map', 'map-body'], ['lookup', 'close-lookup', 'lookup-body'], ['examples', 'close-examples', 'examples-body']]) {
   const modal = $(id)
   $(close).onclick = () => modal.close()
   modal.onclose = () => {

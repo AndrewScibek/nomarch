@@ -20,7 +20,7 @@ pub struct EventBatch {
     pub admission: Option<tokio::sync::oneshot::Sender<bool>>,
     pub service_mask: u32,
     pub events: Vec<Uuid>,
-    pub meta: HashMap<String, Vec<String>>,
+    pub meta: Option<HashMap<String, Vec<String>>>,
 }
 
 // A one-ID request needs its own expiry record. Keeping seconds and the
@@ -235,8 +235,8 @@ fn process(pipeline: Pipeline, recv: Receiver<EventBatch>, metrics: PipelineMetr
                 }
             }
             let started = Instant::now();
-            if !batch.meta.is_empty() {
-                info!("event ids {:?} meta {:?}", batch.events, batch.meta);
+            if let Some(meta) = &batch.meta {
+                info!("event ids {:?} meta {:?}", batch.events, meta);
             }
             tracker.observe_batch(now, batch.events, batch.service_mask, |id, seen| {
                 reports.completion(id, seen)

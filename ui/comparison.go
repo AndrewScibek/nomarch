@@ -96,8 +96,9 @@ func (c *comparison) snapshot() (LogInfo, []comparedReport) {
 func (c *comparison) poll(primary *ReportLog) {
 	c.reader.poll()
 	info := c.reader.infoSnapshot()
+	firstInfo := primary.infoSnapshot()
 	ready := false
-	if info.Problem == "" && primary.infoSnapshot().Problem == "" && primary.file != nil && c.reader.file != nil {
+	if info.Problem == "" && firstInfo.Problem == "" && primary.file != nil && c.reader.file != nil {
 		// The reader records each file's identity after opening it,
 		// including replacements reached through a symlink.
 		if os.SameFile(primary.source.info, c.reader.source.info) {
@@ -106,14 +107,15 @@ func (c *comparison) poll(primary *ReportLog) {
 			c.reader.close()
 			c.reader = &ReportLog{path: c.reader.path}
 			info.Count = 0
+			info.revision = 0
 		} else {
 			ready = true
 		}
 	}
-	changed := c.ready != ready || c.primaryRev != primary.revision || c.otherRev != c.reader.revision
+	changed := c.ready != ready || c.primaryRev != firstInfo.revision || c.otherRev != info.revision
 	var rows []comparedReport
 	if changed {
-		c.ready, c.primaryRev, c.otherRev = ready, primary.revision, c.reader.revision
+		c.ready, c.primaryRev, c.otherRev = ready, firstInfo.revision, info.revision
 		first := primary.recent()
 		var other []Report
 		if ready {
@@ -124,9 +126,13 @@ func (c *comparison) poll(primary *ReportLog) {
 	}
 	info.Partial = info.Partial || c.limited
 	c.mu.Lock()
-	c.info = info
+	// The browser sees the joined rows. A change on either side or a
+	// reader failure can change matches without changing the primary log.
+	info.revision = c.info.revision
 	if changed {
 		c.rows = rows
+		info.revision++
 	}
+	c.info = info
 	c.mu.Unlock()
 }

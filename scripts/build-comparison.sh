@@ -1,8 +1,8 @@
 #!/bin/sh
 # Build clean source snapshots using history already in this clone.
 set -eu
-if [ "$#" -ne 1 ]; then
-    echo "usage: $0 NEW_OUTPUT_DIRECTORY" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--integrated" ]; }; then
+    echo "usage: $0 NEW_OUTPUT_DIRECTORY [--integrated]" >&2
     exit 2
 fi
 mkdir -- "$1"
@@ -19,7 +19,7 @@ build_snapshot() {
     mkdir "$tree"
     git archive -o "$tmp/source.tar" "$revision" Cargo.toml Cargo.lock src
     tar -xf "$tmp/source.tar" -C "$tree"
-    if [ "$name" = upstream ]; then
+    if [ "$name" = upstream ] || [ "$name" = ancestor ]; then
         # This version has a fixed all-interfaces address. Only this
         # disposable copy receives a configurable, loopback-only test bind.
         python3 - "$tree/src/main.rs" <<'PY'
@@ -38,6 +38,19 @@ PY
     printf '%s %s\n' "$name" "$revision" >> "$out/revisions.txt"
     rm -rf -- "$tree"
 }
+
+if [ "${2:-}" = "--integrated" ]; then
+    build_snapshot ancestor 9d4a6b055f59a6bdd6d834aa227e3c7c0713616d
+    build_snapshot published 939dd2fcd2069e4e2cfaff6fa0897215d912dc77
+    build_snapshot settings fe3f0efae715903641daae932dcfc513a625a53b
+    build_snapshot candidate edb7d3b5b34985706052c9715bd3d8d4ec944448
+    while read -r label revision; do
+        hash=$(sha256sum < "$out/$label")
+        printf '%s %s %s\n' "$label" "$revision" "${hash%% *}"
+    done < "$out/revisions.txt" > "$out/builds.txt"
+    cat "$out/builds.txt"
+    exit 0
+fi
 
 build_snapshot upstream 9d4a6b055f59a6bdd6d834aa227e3c7c0713616d
 build_snapshot master 83d0e54317a0f3df71b27df53ed4685046217bba

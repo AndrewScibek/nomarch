@@ -128,6 +128,18 @@ func checkDemoTotals(t *testing.T, h *History, d *Demo, log *ReportLog) {
 func checkDemoRanges(t *testing.T, h *History, d *Demo, log *ReportLog, now time.Time) {
 	t.Helper()
 	reports := log.recent()
+	// The picker uses the full set of retained reports even on a five-minute chart.
+	// Every advertised variant should have a recent UUID to open.
+	for name, want := range demoExpectations {
+		for missing := range want.masks {
+			if !slices.ContainsFunc(reports, func(r Report) bool {
+				return r.Pipeline == name && r.At > now.Add(-time.Hour).UnixMilli() &&
+					strings.Join(r.Missing, ",") == missing
+			}) {
+				t.Errorf("demo example %s missing %s has no recent report", name, missing)
+			}
+		}
+	}
 	for _, window := range []time.Duration{5 * time.Minute, 15 * time.Minute, time.Hour} {
 		// The browser filters reports on their timestamp against the
 		// selected range, independent of the metrics sampling interval.

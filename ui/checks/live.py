@@ -22,12 +22,13 @@ WINDOW = 2
 
 
 @contextmanager
-def listener(command, log):
+def listener(command, log, *, environment=None):
     # Each process binds a free loopback port. Only direct children started
     # here are signalled, including when a test or the other process fails.
     with log.open("wb") as output:
+        env = os.environ if environment is None else environment
         child = subprocess.Popen(command, cwd=log.parent, start_new_session=True,
-                                 env=dict(os.environ, NOMARCH_BIND=LOCAL),
+                                 env=dict(env, NOMARCH_BIND=LOCAL),
                                  stdout=output, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 10
@@ -49,6 +50,12 @@ def listener(command, log):
                     raise
 
 
+class DashboardError(RuntimeError):
+    def __init__(self, path, status):
+        super().__init__(f"{path} returned HTTP {status}")
+        self.status = status
+
+
 def get(address, path, headers=None):
     # No proxy or redirects. The address comes from the UI we just started.
     conn = HTTPConnection(address, timeout=3)
@@ -56,7 +63,7 @@ def get(address, path, headers=None):
         conn.request("GET", path, headers=headers or {})
         response = conn.getresponse()
         if response.status != 200:
-            raise RuntimeError(f"{path} returned HTTP {response.status}")
+            raise DashboardError(path, response.status)
         return json.loads(response.read())
     finally:
         conn.close()
@@ -146,24 +153,36 @@ def check(state, pipelines, reports, expected, show_limit):
 
 
 def applications(server, target, address, config, show_limit):
-    from simulate import exercise
+    import simulate
 
     expected = []
+    labels = {}
+    # Keep the original two-argument interface for other checkouts passed via --examples.
+    local = Path(simulate.__file__).resolve().parent == ROOT.parent / "examples/use-cases"
+    options = {"labels": labels} if local and len(config["pipelines"]) == 1 else {}
     for pipeline in config["pipelines"]:
         if server.poll() is not None:
             raise RuntimeError("Nomarch stopped before all checks were sent")
         if show_limit:
             exceed_limit(target, pipeline)
-        _, loss = exercise("http://" + target, pipeline)
+        _, loss = simulate.exercise("http://" + target, pipeline, **options)
         expected.append(loss)
     state = sample(address, 2 * len(expected))
     reports = get(address, "/api/reports")
     check(state, config["pipelines"], reports, expected, show_limit)
-    for report in sorted(reports, key=lambda r: r["pipeline"]):
-        print(report["pipeline"], report["id"], "missing", ", ".join(report["missing"]))
     count = len(reports)
-    plural = "" if count == 1 else "s"
-    print(f"Verified {count} completion{plural} and {count} loss report{plural} in live mode.")
+    if labels:
+        loss = reports[0]
+        event = loss["id"]
+        passed, = (label for key, label in labels.items() if key != event)
+        print(f"{passed} · complete")
+        print(f"{labels[event]} · missing {', '.join(loss['missing'])}")
+        print(f"Loss UUID  {event}")
+    else:
+        for report in sorted(reports, key=lambda r: r["pipeline"]):
+            print(report["pipeline"], report["id"], "missing", ", ".join(report["missing"]))
+        plural = "" if count == 1 else "s"
+        print(f"Verified {count} completion{plural} and {count} loss report{plural} in live mode.")
     if show_limit:
         print("Verified one rejected batch per pipeline. No rejected IDs entered the window.")
     params = "?" + urlencode({"pipeline": reports[0]["pipeline"]}) if count == 1 else ""
@@ -178,6 +197,22 @@ def check_batches(target, address, log):
         count = send_example(conn, attempts)
         state = sample(address, 12, losses=1)
         verify(conn, log, attempts, count, incomplete=True)
+        # This server started with empty counters. Every observed timing
+        # bucket should equal the corresponding cumulative Prometheus value.
+        conn.request("GET", "/metrics")
+        response = conn.getresponse()
+        buckets = {}
+        for line in response.read().decode().splitlines():
+            if line.startswith("nomarch_batch_processing_seconds_bucket{"):
+                limit = re.search(r'\ble="([^"]+)"', line)
+                buckets[float(limit[1])] = int(line.split()[-1])
+        if response.status != 200 or buckets.pop(float("inf"), None) != count or not buckets:
+            raise RuntimeError("Expected one histogram covering every processed batch")
+        times = dict(upperSeconds=sorted(buckets), atMost=[buckets[b] for b in sorted(buckets)])
+        for params in ({"view": "summary"}, {"pipeline": PIPELINE}):
+            view = get(address, "/api/state?timings=1&" + urlencode(params))
+            if view.get("timings") != times or view["summary"]["batches"] != count:
+                raise RuntimeError(f"Processing times differ from Nomarch for {params}")
     rows = state["pipelines"]
     if (state["demo"] or state["gaps"] or len(rows) != 1 or rows[0]["name"] != PIPELINE
             or state["summary"]["seconds"] <= 0 or count != 12):
@@ -197,6 +232,7 @@ def check_batches(target, address, log):
             or reports[0]["pipeline"] != PIPELINE or reports[0]["missing"] != ["effect-committed"]):
         raise RuntimeError("Expected only the last alert to miss its effect")
     print("Verified 36 check-ins in 12 batches, 3 per batch, 11 completions and 1 loss.")
+    print(f"Verified all {len(buckets)} finite processing thresholds against /metrics.")
     return "#pipelines?table=batches"
 
 

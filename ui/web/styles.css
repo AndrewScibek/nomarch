@@ -99,6 +99,12 @@ main > * {max-width:1620px;margin-inline:auto}
 .heading,.title,.actions,.select,.segments,.card-head,.metric-head,.legend,.chips,.dialog-header,.detail-name,.id-line,.results,.search {display:flex;align-items:center}
 .heading {gap:18px;justify-content:space-between;margin-bottom:26px;flex-wrap:wrap}
 .title {gap:12px;flex-wrap:wrap}
+#mode {min-height:31px;white-space:nowrap}
+#mode .icon {width:16px;height:16px}
+#mode:hover {box-shadow:inset 0 0 0 1px currentColor}
+@media (pointer:coarse) {
+  #mode {min-height:44px}
+}
 #updated {margin-top:5px;white-space:pre-wrap}
 .muted,.metric-detail,.subhead,.empty,.results,.copy {color:var(--muted);font-size:13px;line-height:1.5}
 .actions {gap:9px}
@@ -140,7 +146,7 @@ select option {background:var(--panel)}
 .legend span {display:flex;align-items:center;gap:6px;white-space:nowrap}
 .legend span:before {content:"";width:14px;height:3px;background:var(--accent-line);border-radius:3px}
 .legend .done:before {background:var(--indigo-line)}
-.legend .count:before,.legend .size:before {width:8px;height:10px;border-radius:2px}
+.legend .count:before,.legend .size:before,.resource .legend span:before {width:8px;height:10px;border-radius:2px}
 .legend .count:before {background:var(--warning)}
 .chart,.recent {display:flex;flex-direction:column}
 .chart .card-head {flex-wrap:wrap}
@@ -157,6 +163,39 @@ select option {background:var(--panel)}
 .totals-actions {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 14px}
 .totals-actions:has(button) {flex:auto}
 .count-scope {display:grid;gap:4px;overflow-wrap:anywhere}
+.batch-details .card-head,.batch-actions {flex-wrap:wrap}
+.batch-actions {display:flex;align-items:center;gap:4px 15px}
+.batch-actions .text-link {min-height:34px;margin-block:-6px}
+.timing-comparison,.timing-comparison label,#timing-result {display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.timing-comparison {justify-content:space-between;background:var(--subtle);border:1px solid var(--border);border-radius:10px;padding:12px}
+.timing-comparison label {font-weight:550;font-size:13px}
+#timing-limit {height:36px;background:var(--panel);border:1px solid var(--border);border-radius:7px;padding-inline:9px;max-width:100%}
+#timing-result {gap:6px 10px;overflow-wrap:anywhere}
+#timing-result strong {font-size:16px;font-weight:640}
+#timing-result span {background:var(--indigo-bg);color:var(--indigo);font-weight:620;font-size:13px;border-radius:6px;padding:3px 7px}
+.timing-table {white-space:normal;overflow-wrap:anywhere;table-layout:fixed}
+.timing-table tr > * {padding:7px 5px;text-align:right}
+.timing-table tr > :first-child {width:27%;text-align:left;padding-left:6px}
+.timing-table tr > :last-child {width:17%;color:var(--muted);padding-right:6px}
+.timing-table th[scope=row] {font-weight:500}
+.timing-amount {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 10ch;gap:10px;font-weight:580}
+.timing-meter {height:8px;border-radius:3px;background:var(--faint);overflow:hidden}
+.long-counts .timing-amount {display:flex;flex-direction:column-reverse;align-items:stretch;gap:3px}
+.timing-meter span {display:block;height:100%;border-radius:inherit;background:var(--accent-line)}
+.timing-table .boundary {border-bottom:2px solid var(--indigo-line)}
+.timing-table .over .timing-meter span {background:var(--indigo-line)}
+.timing-note {display:grid;gap:4px;font-size:13px}
+@media(max-width:535px) {
+  .timing-table {font-size:12px}
+  .timing-table tr > :first-child {width:37%}
+  .timing-table tr > :last-child {width:25%}
+  .timing-table .timing-amount {display:flex;flex-direction:column-reverse;align-items:stretch;gap:2px}
+  .timing-table tr > * {padding-block:5px}
+  .timing-meter {height:4px}
+  .timing-comparison label,#timing-result {justify-content:space-between;width:100%}
+  #timing-limit {height:40px}
+  .batch-actions .text-link {min-height:40px;margin-block:-4px}
+}
 .count-table {table-layout:fixed;white-space:normal;overflow-wrap:anywhere}
 .count-table tr > * {padding:7px 6px}
 .count-table thead th:first-child {width:46%}
@@ -175,7 +214,11 @@ select option {background:var(--panel)}
 circle.rate {fill:var(--accent-line)}
 circle.completeRate {fill:var(--indigo-line)}
 .plot .count {fill:var(--warning)}
-.plot[data-metric=batches] .count {fill:var(--accent-line)}
+.plot[data-metric=batches] .count,.plot[data-metric=cpu] .count {fill:var(--accent-line)}
+.plot[data-metric=memory] .count {fill:var(--indigo-line)}
+.resource .legend .memory:before {background:var(--indigo-line)}
+.resource .plot {height:164px;flex-basis:164px}
+.resource .chart-actions {min-height:2.8em;line-height:1.4}
 .plot .bar {opacity:.85}
 .plot .zero {fill:var(--border)}
 .plot .partial {fill:var(--muted);fill-opacity:.08;stroke:var(--muted);stroke-width:1;stroke-dasharray:3 4}

@@ -30,6 +30,7 @@ async fn health_handler() -> HttpResponse {
 struct Route {
     metrics: PipelineMetrics,
     limited: bool,
+    log_metadata: bool,
     services: HashMap<String, u32>,
     sender: Sender<EventBatch>,
 }
@@ -51,11 +52,27 @@ impl Route {
             services,
             sender,
             limited: pipeline.max_tracked_events.is_some(),
+            log_metadata: pipeline.log_metadata,
         }
     }
 }
 
-type Routes = HashMap<String, Route>;
+struct Routes {
+    pipelines: HashMap<String, Route>,
+    keep_metadata: bool,
+}
+
+impl Routes {
+    fn new(pipelines: HashMap<String, Route>) -> Self {
+        // Decide once for this immutable configuration. Even one pipeline
+        // that needs its tags requires the ordinary decoder on this server.
+        let keep_metadata = pipelines.values().any(|route| route.log_metadata);
+        Self {
+            pipelines,
+            keep_metadata,
+        }
+    }
+}
 
 #[post("/events")]
 async fn event_handler(
@@ -63,11 +80,11 @@ async fn event_handler(
     payload: web::Payload,
     routes: web::Data<Routes>,
 ) -> HttpResponse {
-    let req = match request::read(&request, payload).await {
+    let req = match request::read(&request, payload, routes.keep_metadata).await {
         Ok(req) => req,
         Err(error) => return request::error_response(error),
     };
-    let Some(route) = routes.get(&req.pipeline) else {
+    let Some(route) = routes.pipelines.get(&req.pipeline) else {
         return HttpResponse::NotFound().json(json!({"error": "pipeline not found"}));
     };
     let Some(&service_mask) = route.services.get(&req.service) else {
@@ -90,7 +107,9 @@ async fn event_handler(
         admission,
         service_mask,
         events: req.events,
-        meta: req.meta,
+        // The request was fully validated. Drop unused tags here so they
+        // occupy neither a queue slot's heap storage nor the admission wait.
+        meta: (route.log_metadata && !req.meta.is_empty()).then_some(req.meta),
     }) {
         Ok(()) => {
             if let Some(decision) = decision {
@@ -156,11 +175,12 @@ async fn serve(processors: &mut Vec<std::thread::JoinHandle<()>>) -> std::io::Re
     info!("loaded configuration version {}", config.version);
     let address = std::env::var("NOMARCH_BIND").unwrap_or_else(|_| "0.0.0.0:8080".into());
     let listener = std::net::TcpListener::bind(&address)?;
-    let registry = web::Data::new(metrics::registry().map_err(std::io::Error::other)?);
-    let mut routes = Routes::new();
+    let mut exporter = metrics::Exporter::new().map_err(std::io::Error::other)?;
+    let mut routes = HashMap::new();
     for pipeline in config.pipelines {
-        let metrics =
-            PipelineMetrics::new(&registry, &pipeline.name).map_err(std::io::Error::other)?;
+        let metrics = exporter
+            .register(&pipeline)
+            .map_err(std::io::Error::other)?;
         let (sender, worker) = processor::start(pipeline.clone(), metrics.clone());
         processors.push(worker);
         routes.insert(
@@ -171,11 +191,12 @@ async fn serve(processors: &mut Vec<std::thread::JoinHandle<()>>) -> std::io::Re
     // Build the immutable route table once outside the worker factory.
     // Each worker clones a shared handle, keeping configuration copies and
     // service-name scans out of the request path.
-    let routes = web::Data::new(routes);
+    let routes = web::Data::new(Routes::new(routes));
+    let exporter = web::Data::new(exporter);
     info!("listening on {}", listener.local_addr()?);
     HttpServer::new(move || {
         App::new()
-            .app_data(registry.clone())
+            .app_data(exporter.clone())
             .app_data(routes.clone())
             .configure(api)
     })

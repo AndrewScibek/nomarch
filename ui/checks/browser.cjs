@@ -9,7 +9,7 @@ const {tmpdir} = require('node:os')
 const {join, resolve} = require('node:path')
 const {chromium} = require('playwright-core')
 
-const paths = new Set(['/', '/app.js', '/chart.js', '/lookup.js', '/map.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
+const paths = new Set(['/', '/app.js', '/chart.js', '/examples.js', '/examples.css', '/lookup.js', '/map.js', '/reports.js', '/timings.js', '/styles.css', '/favicon.svg', '/api/state', '/api/reports', '/api/lookup'])
 
 function listening(child) {
   return new Promise((ok, fail) => {
@@ -209,10 +209,115 @@ async function checkServiceLossReports(page, fixture) {
   await noOverflow(page, 'mobile service reports')
 }
 
+async function checkReportVersions(browser, origin, problems, demo) {
+  const {page} = await openPage(browser, origin, problems, {width: 1440, height: 1000})
+  const data = structuredClone(demo)
+  data.interval = 60000
+  const fixture = serviceLossFixture(data)
+  fixture[3].at = data.at - data.range + 1
+  data.log.count = fixture.length
+  let states = 'session-1', list = 'session-1', loads = 0, payload = fixture, after
+  const headers = id => id ? {'Nomarch-Report-Version': id} : {}
+  await page.route(origin + '/api/state?*', route => route.fulfill({json: data, headers: headers(states)}))
+  await page.route(origin + '/api/reports', route => {
+    loads++
+    after = route.request().headers()['nomarch-report-after']
+    // A broken response must never earn a reusable version.
+    if (list === 'broken') return route.fulfill({body: '[', headers: headers(states)})
+    return route.fulfill({json: payload, headers: headers(list)})
+  })
+  await page.goto(origin + '/#reports')
+  const rows = page.locator('.report-table tbody code')
+  const expect = async (requests, ids) => {
+    assert.equal(loads, requests)
+    assert.deepEqual(await rows.allTextContents(), ids.map(i => fixture[i].id))
+  }
+  const refresh = async () => {
+    const old = await page.locator('.report-panel').elementHandle()
+    await loadState(page, '15m', '', () => page.locator('#refresh').click())
+    await old.waitForElementState('hidden')
+  }
+  await rows.first().waitFor()
+  await expect(1, [0, 1, 2, 3])
+  assert.equal(after, undefined)
+  data.at += 2
+  await refresh()
+  await expect(1, [0, 1, 2])
+  // Another collection finishes between the state and list requests.
+  states = 'session-2'
+  list = 'session-3'
+  const latest = {...fixture[0], id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'}
+  payload = {rows: [latest], keep: 3}
+  fixture.unshift(latest)
+  fixture.pop()
+  await refresh()
+  assert.equal(after, 'session-1')
+  await expect(2, [0, 1, 2, 3])
+  states = list
+  await refresh()
+  await expect(2, [0, 1, 2, 3])
+  states = 'next-session-3'
+  list = 'broken'
+  await refresh()
+  await page.getByText('Reports unavailable', {exact: true}).waitFor()
+  await expect(3, [])
+  list = states
+  payload = fixture
+  await refresh()
+  await expect(4, [0, 1, 2, 3])
+  assert.equal(after, undefined)
+  states = list = 'next-session-4'
+  payload = {rows: [latest], keep: 5}
+  await refresh()
+  await expect(5, [])
+  payload = fixture
+  await refresh()
+  await expect(6, [0, 1, 2, 3])
+  assert.equal(after, undefined)
+  states = list = null
+  await refresh()
+  await refresh()
+  await expect(8, [0, 1, 2, 3])
+  assert.equal(after, undefined)
+
+  // A repeated UUID and timestamp can describe different missing workers.
+  // Keep Enter on the report the operator focused as new rows arrive.
+  const original = {...latest, missing: ['original worker']}
+  const newer = {...original, missing: ['later worker']}
+  const button = page.locator('.report-table tbody button')
+  for (const partial of [true, false]) {
+    states = list = 'restart-' + partial
+    payload = [original]
+    await refresh()
+    await button.first().focus()
+    states = list = 'duplicate-' + partial
+    payload = partial ? {rows: [newer], keep: 1} : [newer, original]
+    const old = await page.locator('.report-panel').elementHandle()
+    await page.evaluate(() => document.getElementById('refresh').click())
+    await old.waitForElementState('hidden')
+    assert.equal(await button.count(), 2)
+    assert.ok(await button.last().evaluate(el => el === document.activeElement))
+    await page.keyboard.press('Enter')
+    await page.locator('#detail').getByText('original worker', {exact: true}).waitFor()
+    await page.keyboard.press('Escape')
+    const malformed = {...original, missing: undefined}
+    states = list = 'invalid-' + partial
+    payload = partial ? {rows: [malformed], keep: 1} : [malformed]
+    await refresh()
+    assert.equal(await button.count(), 0)
+    await page.getByText('Reports unavailable', {exact: true}).waitFor()
+    payload = [original]
+    await refresh()
+    assert.equal(after, undefined)
+    assert.equal(await button.count(), 1)
+  }
+  await page.context().close()
+}
+
 async function checkCombinations(browser, origin, problems, demo) {
   const names = [['a', 'b'], ['b', 'a'], ['a + b'], ['a'], ['b'], ['cache'], ['cache '], ['a', 'b']]
   const fixture = names.map((missing, i) => ({
-    pipeline: i === 7 ? release : catalog, missing, at: demo.at - i * 1000,
+    pipeline: i === 7 ? release : catalog, missing, mask: '0b' + '0'.repeat(32), at: demo.at - i * 1000,
     id: '00000000-0000-4000-8000-00000000000' + (i + 1),
   }))
   const {page} = await openPage(browser, origin, problems, {width: 320, height: 700},
@@ -323,6 +428,70 @@ function quietState(demo) {
   }
 }
 
+async function checkProcessHistory(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  const edge = Math.floor(state.at / 10000) * 10000
+  Object.assign(state, {at: edge + 125, range: 300000, barPeriod: 10000, points: [],
+    processBars: [
+      {through: edge - 10000, samples: 2, cpuIntervals: 2, cpuSeconds: 4, seconds: 10, rssSamples: 1, rss: 20971520},
+      {through: edge, samples: 1, cpuIntervals: 0, cpuSeconds: 0, seconds: 0, rssSamples: 1, rss: 0, gap: true},
+      {through: edge + 125, samples: 1, cpuIntervals: 1, cpuSeconds: 0, seconds: .125, rssSamples: 0, rss: 0},
+    ]})
+  const {page, hits} = await openPage(browser, origin, problems, {width: 1392, height: 1024}, {state, touch: true})
+  try {
+    const request = page.waitForRequest(r => isState(r, '5m'))
+    await page.goto(origin + '/#connection?range=5m')
+    assert.equal(new URL((await request).url()).searchParams.get('view'), 'process')
+    const cpu = page.getByRole('slider', {name: /average CPU usage/})
+    const memory = page.getByRole('slider', {name: /resident memory/})
+    await cpu.waitFor()
+    await page.getByRole('button', {name: 'Pause automatic updates'}).click()
+    await noOverflow(page, 'desktop process history')
+    assert.equal(await page.locator('#plot-cpu .zero').count(), 1)
+    assert.equal(await page.locator('#plot-memory .zero').count(), 1)
+    assert.equal(await page.locator('#plot-cpu .partial').count(), 1)
+    assert.equal(await page.locator('#plot-memory .partial').count(), 3)
+    await cpu.press('Home')
+    assert.match(await cpu.getAttribute('aria-valuetext'), /400 mCPU average\n2 intervals · 10 s observed$/)
+    await cpu.press('ArrowRight')
+    assert.match(await cpu.getAttribute('aria-valuetext'), /No CPU interval/)
+    await cpu.press('End')
+    assert.match(await cpu.getAttribute('aria-valuetext'), /0 mCPU average\n1 interval · 0.125 s observed/)
+    await memory.press('Home')
+    assert.match(await memory.getAttribute('aria-valuetext'), /20 MiB highest sample\n1 sample · Partial data/)
+    await memory.press('ArrowRight')
+    assert.match(await memory.getAttribute('aria-valuetext'), /0 MiB highest sample/)
+    const active = () => page.evaluate(() => document.activeElement.parentElement.id)
+    await page.setViewportSize({width: 320, height: 640})
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('.plot svg')).every(svg => +svg.getAttribute('width') < 320))
+    assert.equal(await active(), 'plot-memory')
+    assert.equal(await memory.getAttribute('aria-valuenow'), '2')
+    await noOverflow(page, 'mobile process history')
+    const old = await memory.elementHandle()
+    await page.evaluate(() => document.getElementById('refresh').click())
+    await page.waitForFunction(node => !node.isConnected, old)
+    assert.equal(await active(), 'plot-memory')
+    assert.equal(await memory.getAttribute('aria-valuenow'), '2')
+    await memory.press('End')
+    assert.match(await memory.getAttribute('aria-valuetext'), /No memory sample/)
+    await memory.press('Escape')
+    await page.locator('#plot-memory .tooltip').waitFor({state: 'hidden'})
+    const bar = page.locator('#plot-cpu rect.bar')
+    await bar.tap({force: true})
+    await page.locator('#plot-cpu .tooltip').waitFor()
+    assert.match(await cpu.getAttribute('aria-valuetext'), /400 mCPU/)
+    for (const row of state.processBars) Object.assign(row, {cpuIntervals: 0, cpuSeconds: 0, seconds: 0, rssSamples: 0, rss: 0})
+    await page.locator('#refresh').tap()
+    await page.getByText('No CPU interval', {exact: true}).waitFor()
+    await page.getByText('No memory sample', {exact: true}).waitFor()
+    assert.equal(await page.getByRole('slider').count(), 0)
+    assert.equal(hits.includes('/api/reports'), false)
+    await noOverflow(page, 'no process measurements')
+  } finally {
+    await page.context().close()
+  }
+}
+
 async function checkTotals(browser, origin, problems, demo) {
   const state = quietState(demo)
   state.interval = 60000
@@ -388,6 +557,105 @@ async function checkTotals(browser, origin, problems, demo) {
   assert.equal(hits.filter(path => path === '/api/state').length, 3)
   assert.ok(!hits.includes('/api/reports'))
   await page.context().close()
+}
+
+async function checkTimings(browser, origin, problems, demo) {
+  const state = quietState(demo)
+  Object.assign(state.summary, {seconds: 885, batches: 20000, p95: .5})
+  state.interval = 60000
+  state.gaps = 1
+  state.timings = {upperSeconds: [.000001, .00005, .001, .5, 1], atMost: [1, 5000, 17000, 19000, 19999]}
+  const {page, hits} = await openPage(browser, origin, problems, {width: 1440, height: 1000}, {state})
+  await page.goto(origin + '/#pipelines')
+  const show = page.getByRole('button', {name: 'Time breakdown'})
+  await show.waitFor()
+  const requests = hits.length
+  assert.equal(await show.getAttribute('aria-haspopup'), 'dialog')
+  await show.press('Enter')
+  const dialog = page.getByRole('dialog', {name: 'Batch processing times'})
+  const choice = dialog.getByRole('combobox', {name: 'Batches over'})
+  const rows = dialog.locator('tbody tr')
+  const result = async (counts, share, bands) => {
+    assert.equal(await dialog.locator('output strong').innerText(), counts)
+    assert.equal(await dialog.locator('output span').innerText(), share)
+    assert.equal(await dialog.locator('tr.over').count(), bands)
+    assert.equal(await dialog.locator('tr.boundary').count(), 1)
+  }
+  assert.equal(await choice.inputValue(), '2')
+  assert.match(await dialog.locator('.count-scope').innerText(), /All pipelines.*14m 45s observed · 1 gap/s)
+  assert.deepEqual(await rows.locator('th').allInnerTexts(),
+    ['≤ 1 µs', '1–50 µs', '50 µs–1 ms', '1–500 ms', '500 ms–1 s', '> 1 s'])
+  assert.deepEqual(await rows.locator('.timing-amount').allInnerTexts(), ['1', '4,999', '12,000', '2,000', '999', '1'])
+  await result('3,000 of 20,000', '15%', 3)
+  await choice.press('Home')
+  await result('19,999 of 20,000', '>99.99%', 5)
+  await choice.press('End')
+  await result('1 of 20,000', '<0.01%', 1)
+  assert.equal(hits.length, requests)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state: 'hidden'})
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'batch-times')
+
+  // An update already in flight can replace the opener under a modal.
+  // Freeze the comparison and put Escape back on the new button.
+  let release
+  const hold = new Promise(ok => { release = ok })
+  await page.route(url => url.pathname === '/api/state', async route => {
+    await hold
+    await route.fulfill({json: state})
+  }, {times: 1})
+  await Promise.all([page.waitForRequest(r => isState(r, '15m')), page.locator('#refresh').click()])
+  const opener = await show.elementHandle()
+  await show.press('Enter')
+  await choice.press('End')
+  state.timings.atMost[4] = 20000
+  await loadState(page, '15m', '', release)
+  await opener.waitForElementState('hidden')
+  await result('1 of 20,000', '<0.01%', 1)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.getElementById('detailBody').childElementCount)
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'batch-times')
+
+  const reopen = async () => {
+    await page.reload()
+    await show.click()
+    await dialog.waitFor()
+  }
+  state.timings = {upperSeconds: [.00001, .00002], atMost: [0, 20000]}
+  await reopen()
+  assert.equal(await choice.inputValue(), '1')
+  await result('0 of 20,000', '0%', 1)
+  for (const counts of [[4, 3], [1, 20001], [1], null]) {
+    state.timings.atMost = counts
+    await reopen()
+    await dialog.getByText('Timing counts unavailable').waitFor()
+    assert.equal(await choice.count(), 0)
+  }
+  state.summary.batches = 0
+  state.timings = {upperSeconds: [.001], atMost: [0]}
+  await reopen()
+  await dialog.getByText('No batches processed').waitFor()
+  state.summary.seconds = 0
+  delete state.timings
+  await reopen()
+  await dialog.getByText('Waiting for two good samples').waitFor()
+  await page.context().close()
+
+  const {page: phone} = await openPage(browser, origin, problems, {width: 320, height: 760}, {touch: true})
+  const selected = 'github-checks'
+  const data = await loadState(phone, '5m', selected,
+    () => phone.goto(origin + '/#pipelines?pipeline=' + selected + '&range=5m'))
+  await phone.locator('#batch-times').tap()
+  const detail = phone.locator('#detail')
+  assert.equal(await detail.locator('.count-scope strong').innerText(), selected)
+  const index = data.timings.upperSeconds.indexOf(.001)
+  assert.ok(index >= 0)
+  const count = data.summary.batches - data.timings.atMost[index]
+  assert.equal(await detail.locator('output strong').innerText(), count + ' of ' + data.summary.batches)
+  assert.ok(await detail.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await detail.locator('#close').tap()
+  await noOverflow(phone, 'batch timing bands')
+  await phone.context().close()
 }
 
 async function checkBatches(browser, origin, problems, demo) {
@@ -1281,6 +1549,125 @@ async function checkGrafana(browser, binary, work, problems) {
   }
 }
 
+async function checkExamples(browser, origin, problems) {
+  const cases = [
+    ['tenant-onboarding', 'owner-access'],
+    ['webhook-delivery', 'effect-committed'],
+    ['k8s-rollout', 'route-verified'],
+  ]
+  for (const mobile of [false, true]) {
+    const viewport = mobile ? {width: 320, height: 760} : {width: 1440, height: 960}
+    const {page, hits} = await openPage(browser, origin, problems, viewport, {touch: mobile})
+    const start = origin + '/#reports?pipeline=k8s-rollout&range=5m'
+    const [records] = await Promise.all([
+      page.waitForResponse(res => new URL(res.url()).pathname === '/api/reports'),
+      page.goto(start),
+    ])
+    const reports = await records.json()
+    await page.locator('#mode').waitFor()
+    await page.locator('#pause').click()
+    await page.getByRole('searchbox').fill('route-verified')
+    assert(!hits.includes('/examples.js') && !hits.includes('/examples.css'))
+    if (mobile) await page.locator('#theme').tap()
+    const picker = page.locator('#examples[open]')
+    await page.locator('#mode').press('Enter')
+    await picker.locator('.example-sample h3').waitFor()
+    assert.equal(await picker.locator('.example-id code').innerText(), 'k8s-rollout')
+    const startBounds = await picker.boundingBox()
+    const menu = picker.locator('.example-menu button')
+    assert.equal(await menu.count(), cases.length)
+    const initialButtons = await menu.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().y))
+    for (const [i, [pipeline, missing]] of cases.entries()) {
+      if (mobile) await picker.locator('select').selectOption(pipeline)
+      else await menu.nth(i).press('Enter')
+      const row = reports.find(r => r.pipeline === pipeline && r.missing.join(',') === missing)
+      assert(row, 'No generated example for ' + pipeline + ' ' + missing)
+      assert.equal(await picker.locator('.example-id code').innerText(), pipeline)
+      assert.deepEqual(await picker.locator('.absent code').allTextContents(), row.missing)
+      const statuses = await picker.locator('.example-checks .pill').allTextContents()
+      statuses.forEach((text, bit) => assert.equal(text === 'Seen', row.mask.at(-bit - 1) === '1'))
+      assert(await picker.locator('.example-next p').innerText())
+      assert.equal(await picker.locator('footer code').textContent(), row.id.slice(0, 8) + '…')
+      assert.equal(await picker.evaluate(el => [...el.querySelectorAll('#examples-body, .example-layout')]
+        .every(n => n.scrollWidth <= n.clientWidth + 1)), true)
+      assert.deepEqual(await picker.boundingBox(), startBounds)
+      if (!mobile) assert.deepEqual(await menu.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().y)), initialButtons)
+      const open = picker.locator('#example-report')
+      if (mobile) {
+        const targets = picker.locator('button:visible, select:visible')
+        assert.equal(await targets.evaluateAll(buttons => buttons.every(b => {
+          const {width, height} = b.getBoundingClientRect()
+          return width >= 44 && height >= 44
+        })), true, 'Small touch target in ' + pipeline)
+      }
+      if (mobile) await open.tap()
+      else await open.press('Enter')
+      const detail = page.locator('#detail[open]')
+      assert.equal(await detail.locator('#eventID').textContent(), row.id)
+      assert.equal(await detail.locator('.mask').textContent(), row.mask)
+      if (pipeline === 'k8s-rollout') {
+        await detail.locator('#map-report').click()
+        assert.equal(await page.locator('#service-map[open] code').textContent(), row.id)
+        await page.keyboard.press('Escape')
+        await detail.locator('#lookup-report').click()
+        await page.locator('#lookup[open] .lookup-list').waitFor()
+        assert.equal(await page.locator('#lookup-id').inputValue(), row.id)
+        assert.equal(await page.locator('.lookup-list li').count(), 3)
+        await page.keyboard.press('Escape')
+      }
+      await page.keyboard.press('Escape')
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'example-report')
+      assert.equal(page.url(), start)
+    }
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'mode')
+    assert.equal(await page.getByRole('searchbox').inputValue(), 'route-verified')
+    assert.equal(hits.filter(h => h === '/api/reports').length, 1)
+    assert.equal(hits.filter(h => h === '/examples.js').length, 1)
+    assert.equal(hits.filter(h => h === '/examples.css').length, 1)
+    await noOverflow(page, 'examples')
+    await page.context().close()
+  }
+
+  // Connection has no cached reports. A direct visit must still support the tour.
+  const {page, hits} = await openPage(browser, origin, problems, {width: 1024, height: 840})
+  await page.goto(origin + '/#connection')
+  await page.locator('#mode').waitFor()
+  assert(!hits.includes('/api/reports'))
+  await page.locator('#mode').click()
+  await page.locator('#example-report').click()
+  assert.equal(hits.filter(p => p === '/api/reports').length, 1)
+  await page.getByRole('button', {name: 'Inspect pipeline', exact: true}).click()
+  await page.waitForURL(origin + '/#pipelines?pipeline=tenant-onboarding')
+  await page.locator('#examples').waitFor({state: 'hidden'})
+  assert.equal(await page.locator('dialog[open]').count(), 0)
+  await page.context().close()
+
+  const mismatch = await openPage(browser, origin, problems, {width: 1024, height: 840}, {reportFixture: [{
+    pipeline: 'tenant-onboarding', mask: '0b' + '0'.repeat(30) + '11',
+    id: '00000000-0000-4000-a084-000000000001', missing: ['owner-access'], at: Date.now(),
+  }]})
+  await mismatch.page.goto(origin)
+  await mismatch.page.locator('#mode').click()
+  await mismatch.page.getByText('No matching demo report', {exact: true}).waitFor()
+  assert.equal(await mismatch.page.locator('#example-report').count(), 0)
+  await mismatch.page.context().close()
+
+  // Another process can serve this address while the tab is in the background.
+  const {page: switched} = await openPage(browser, origin, problems, {width: 1024, height: 840})
+  const demo = await loadState(switched, '15m', '', () => switched.goto(origin))
+  await switched.locator('#mode').click()
+  await switched.locator('#example-report').click()
+  await switched.locator('#detail[open]').waitFor()
+  await switched.route(/\/api\/state\?/, route => route.fulfill({
+    json: {...demo, demo: false, log: {enabled: false, partial: false, count: 0}},
+  }))
+  await switched.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await switched.locator('#mode').waitFor({state: 'hidden'})
+  assert.equal(await switched.locator('dialog[open]').count(), 0)
+  await switched.context().close()
+}
+
 async function main() {
   const work = mkdtempSync(join(tmpdir(), 'nomarch-ui-browser-'))
   let server, browser
@@ -1296,6 +1683,8 @@ async function main() {
     const origin = await listening(server)
     browser = await chromium.launch({headless: true})
     const problems = []
+    await checkExamples(browser, origin, problems)
+    console.log('All three demo examples, exact reports, maps, lookup, filters, focus and mobile navigation passed')
     const {page} = await openPage(browser, origin, problems, {width: 1440, height: 1000})
     const demo = await loadState(page, '15m', '', () => page.goto(origin))
     assert.equal(demo.demo, true)
@@ -1316,8 +1705,16 @@ async function main() {
         assert.ok(state.points.length && state.batchBars.length)
       } else {
         assert.deepEqual(state.points, [])
-        for (const field of ['intake', 'batchBars', 'barPeriod']) assert.equal(field in state, false)
+        for (const field of ['intake', 'batchBars']) assert.equal(field in state, false)
+        if (section === 'connection') {
+          assert.equal(state.barPeriod, 30000)
+          assert.ok(state.processBars.length >= 30 && state.processBars.length <= 31)
+          await page.getByRole('slider', {name: /average CPU usage/}).waitFor()
+          await page.getByRole('slider', {name: /resident memory/}).waitFor()
+        } else assert.equal('barPeriod' in state, false)
       }
+      assert.equal('processBars' in state, section === 'connection')
+      assert.equal('timings' in state, section === 'pipelines')
     }
     const chart = page.getByRole('slider')
     await chart.focus()
@@ -1368,6 +1765,10 @@ async function main() {
     await mobile.context().close()
     await checkBatches(browser, origin, problems, demo)
     console.log('Batch lifetime and interval means, sparse rates, idle rows, mobile sorting and deep links passed')
+    await checkTimings(browser, origin, problems, demo)
+    console.log('Batch time bands, threshold counts, idle intervals, keyboard and touch passed')
+    await checkReportVersions(browser, origin, problems, demo)
+    console.log('Report reuse, rolling expiration, restart, concurrent update and retry passed')
     await checkCombinations(browser, origin, problems, demo)
     await checkActivityBars(browser, origin, problems, demo)
     await checkBatchTouch(browser, origin, problems, demo)
@@ -1377,6 +1778,8 @@ async function main() {
     console.log('Server, file and mixed capacity sources, uncapped pipelines and calculator refresh passed')
     await checkLogging(browser, origin, problems, demo)
     console.log('Server and file logging settings, unconfirmed flags, refresh and lookup hints passed')
+    await checkProcessHistory(browser, origin, problems, demo)
+    console.log('Process averages, sampled memory, missing readings, chart focus, resize and touch passed')
     await checkTotals(browser, origin, problems, demo)
     console.log('Range and startup counts, gap warnings, unavailable intervals and mobile keyboard access passed')
     await checkSampleGaps(browser, origin, problems, demo)
@@ -1394,6 +1797,8 @@ async function main() {
     await quiet.getByRole('heading', {name: 'Since Nomarch started'}).waitFor()
     assert.equal(await quiet.locator('#grafana').getAttribute('href'), null)
     assert.equal(await quiet.locator('#grafana').isVisible(), false)
+    assert.equal(await quiet.locator('#mode').isVisible(), false)
+    assert(!hits.includes('/examples.css') && !hits.includes('/examples.js'))
     assert.equal(await quiet.locator('.totals dd').first().innerText(), '137')
     await quiet.locator('#chart-metric').selectOption('batches')
     await quiet.getByText('No processed batches', {exact: true}).waitFor()

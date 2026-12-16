@@ -28,11 +28,12 @@ type Report struct {
 type reportFile struct{ info os.FileInfo }
 
 type LogInfo struct {
-	Enabled bool   `json:"enabled"`
-	Lookup  bool   `json:"lookup,omitempty"`
-	Problem string `json:"problem,omitempty"`
-	Partial bool   `json:"partial"`
-	Count   int    `json:"count"`
+	Enabled  bool   `json:"enabled"`
+	Lookup   bool   `json:"lookup,omitempty"`
+	Problem  string `json:"problem,omitempty"`
+	Partial  bool   `json:"partial"`
+	Count    int    `json:"count"`
+	revision uint64 // version of the visible rows, copied under the same lock
 }
 
 const (
@@ -119,17 +120,16 @@ func reportFields(parts [][]byte) (Report, bool) {
 // Poll a local file in bounded reads. Keep a partial final line until the
 // writer finishes it. Rotation or truncation starts a fresh cursor.
 type ReportLog struct {
-	mu       sync.RWMutex
-	info     LogInfo
-	list     []Report
-	file     *os.File
-	source   *reportFile
-	revision uint64
-	anchor   []byte
-	offset   int64
-	partial  []byte
-	skip     bool
-	path     string
+	mu      sync.RWMutex
+	info    LogInfo
+	list    []Report
+	file    *os.File
+	source  *reportFile
+	anchor  []byte
+	offset  int64
+	partial []byte
+	skip    bool
+	path    string
 }
 
 func (l *ReportLog) infoSnapshot() LogInfo {
@@ -139,11 +139,26 @@ func (l *ReportLog) infoSnapshot() LogInfo {
 }
 
 func (l *ReportLog) recent() []Report {
+	_, rows := l.snapshot(0)
+	return rows
+}
+
+// Single-log rows are immutable. Every append advances the revision by
+// the number of rows inserted, even once the list is full. Send only the
+// new tail when the caller still has the rest. Zero requests a full list.
+func (l *ReportLog) snapshot(after uint64) (LogInfo, []Report) {
 	l.mu.RLock()
-	defer l.mu.RUnlock()
-	result := append([]Report{}, l.list...)
+	info := l.info
+	rows := l.list
+	if after > 0 && after < info.revision {
+		if added := info.revision - after; added < uint64(len(rows)) {
+			rows = rows[len(rows)-int(added):]
+		}
+	}
+	result := append([]Report{}, rows...)
+	l.mu.RUnlock()
 	slices.Reverse(result)
-	return result
+	return info, result
 }
 
 func (l *ReportLog) add(reports []Report) {
@@ -163,7 +178,7 @@ func (l *ReportLog) add(reports []Report) {
 		l.info.Partial = true
 	}
 	l.list = append(l.list, reports...)
-	l.revision++
+	l.info.revision += uint64(len(reports))
 	l.info.Count = len(l.list)
 }
 

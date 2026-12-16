@@ -1,0 +1,25 @@
+{
+  "version": "encore-v1",
+  "pipelines": [
+    {
+      "name": "encore-board",
+      "max_seconds_to_reach_end": 2,
+      "max_tracked_events": 100,
+      "services": [
+        {"name": "received", "required": true, "children": ["stored"]},
+        {"name": "stored", "required": true, "children": ["counted"]},
+        {"name": "counted", "required": true, "children": []}
+      ]
+    },
+    {
+      "name": "encore-end",
+      "max_seconds_to_reach_end": 2,
+      "max_tracked_events": 100,
+      "services": [
+        {"name": "received", "required": true, "children": ["stored"]},
+        {"name": "stored", "required": true, "children": ["counted"]},
+        {"name": "counted", "required": true, "children": []}
+      ]
+    }
+  ]
+}

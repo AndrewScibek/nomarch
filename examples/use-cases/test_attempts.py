@@ -73,9 +73,16 @@ class AttemptTests(unittest.TestCase):
                 for pipeline in config["pipelines"]:
                     with self.subTest(pipeline=pipeline["name"]):
                         requests.clear()
-                        lines = simulate.exercise(f"http://127.0.0.1:{server.server_port}", pipeline)
+                        labels = {}
+                        lines = simulate.exercise(f"http://127.0.0.1:{server.server_port}", pipeline, labels=labels)
                         first, second = (line.split()[2] for line in lines)
                         self.assertNotEqual(uuid.UUID(first), uuid.UUID(second))
+                        if pipeline["name"] == "tenant-onboarding":
+                            self.assertEqual(labels, {first: "Studio · owner", second: "Garden · viewer"})
+                        elif pipeline["name"] == "webhook-delivery":
+                            self.assertEqual(labels, {first: "alert-41 · one ticket after retry", second: "alert-42 · still queued"})
+                        else:
+                            self.assertFalse(labels)
                         seen = {s["name"]: [] for s in pipeline["services"]}
                         for path, content, payload in requests:
                             self.assertEqual((path, content), ("/events", "application/json"))
@@ -83,6 +90,9 @@ class AttemptTests(unittest.TestCase):
                             self.assertEqual(payload["pipeline"], pipeline["name"])
                             seen[payload["service"]].extend(payload["events"])
                         last = [s["name"] for s in pipeline["services"] if s["required"]][-1]
+                        self.assertEqual(simulate.summary(pipeline).split(),
+                                         [pipeline["name"], "1", "complete,", "1", "missing", last])
+                        self.assertIn(f'missing ["{last}"]', lines[1])
                         self.assertEqual(seen.pop(last), [first, first])
                         for ids in seen.values():
                             self.assertCountEqual(ids, [first, second])

@@ -15,6 +15,7 @@ env_logger = { version = "0.11", default-features = false, features = ["humantim
 jiff = { version = "1", default-features = false, features = ["std"] }
 crossbeam-channel = "0.5"
 futures-util = { version = "0.3", default-features = false }
+memchr = "2"
 hashbrown = { version = "0.17", default-features = false }
 uuid = { version = "1", features = ["serde"] }
 uuid-simd = "0.8"

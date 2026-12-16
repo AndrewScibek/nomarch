@@ -29,7 +29,7 @@ def create_ticket(db, attempt):
         )
 
 
-def exercise_webhook(base_url):
+def exercise_webhook(base_url, labels=None):
     queue = deque()
 
     def check_in(service, attempt):
@@ -60,4 +60,8 @@ def exercise_webhook(base_url):
         tickets = db.execute("SELECT attempt FROM tickets").fetchall()
         if tickets != [(first,)] or len(queue) != 1 or queue[0] == first:
             raise RuntimeError("expected one ticket and one unprocessed alert")
+        if labels is not None:
+            for delivery, event in db.execute("SELECT delivery, attempt FROM inbox"):
+                state = "still queued" if event in queue else "one ticket after retry"
+                labels[event] = f"{delivery} · {state}"
         return first, queue[0]

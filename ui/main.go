@@ -90,7 +90,7 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 	}
 }
 
-func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
+func (d *dashboard) state(w http.ResponseWriter, r *http.Request, session reportSession) {
 	query := r.URL.Query()
 	var window time.Duration
 	switch query.Get("range") {
@@ -105,12 +105,40 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := query.Get("view")
-	if view != "" && view != "full" && view != "summary" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Choose full or summary"})
+	selected := query.Get("pipeline")
+	timings := query.Get("timings")
+	if timings != "" && timings != "0" && timings != "1" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Choose timings=0 or timings=1"})
 		return
 	}
-	selected := query.Get("pipeline")
-	v := d.history.view(window, selected, d.config, view != "summary")
+	var v View
+	switch view {
+	case "", "full", "summary":
+		var entries []*sample
+		v, entries = d.history.snapshot(window, selected, d.config, view != "summary")
+		if timings == "1" && v.Summary.Seconds > 0 && len(v.Summary.hist) != 0 {
+			// All pipelines in a reading have the same validated bounds.
+			// Use the exact intervals and pooled counts behind the selected p95.
+			latest := entries[len(entries)-1]
+			bounds := latest.Pipelines[v.Pipelines[0].Name].Batch.Bounds
+			v.Timings = &BatchTimings{UpperSeconds: bounds, AtMost: v.Summary.hist}
+		}
+	case "process":
+		if timings == "1" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Batch timings require full or summary view"})
+			return
+		}
+		if selected != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Process history covers all pipelines"})
+			return
+		}
+		var entries []*sample
+		v, entries = d.history.snapshot(window, "", d.config, false)
+		v.addProcess(entries)
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Choose full, summary or process"})
+		return
+	}
 	if len(v.Pipelines) != 0 && v.Selected != selected {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Unknown pipeline"})
 		return
@@ -119,27 +147,28 @@ func (d *dashboard) state(w http.ResponseWriter, r *http.Request) {
 	v.Grafana = grafanaLink(d.grafana, &v)
 	v.Log = d.reports.infoSnapshot()
 	v.Log.Lookup = d.lookup
+	revision := v.Log.revision
 	if d.comparison != nil {
 		info, _ := d.comparison.snapshot()
 		v.Comparison = &info
+		revision = info.revision
+	}
+	if v.Log.Enabled {
+		session.mark(w, revision)
 	}
 	writeJSON(w, http.StatusOK, v)
 }
 
 func (d *dashboard) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/state", d.state)
+	session := newReportSession()
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
+		d.state(w, r, session)
+	})
 	if d.lookup {
 		mux.HandleFunc("GET /api/lookup", d.lookupHandler())
 	}
-	mux.HandleFunc("GET /api/reports", func(w http.ResponseWriter, _ *http.Request) {
-		if d.comparison != nil {
-			_, rows := d.comparison.snapshot()
-			writeJSON(w, http.StatusOK, rows)
-			return
-		}
-		writeJSON(w, http.StatusOK, d.reports.recent())
-	})
+	mux.HandleFunc("GET /api/reports", d.reportHandler(session))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "up"})
 	})
@@ -149,8 +178,12 @@ func (d *dashboard) routes() http.Handler {
 	}
 	static := http.FileServerFS(web)
 	mux.Handle("GET /{$}", static)
-	for _, path := range []string{"/app.js", "/chart.js", "/lookup.js", "/map.js", "/styles.css", "/favicon.svg"} {
+	for _, path := range []string{"/app.js", "/chart.js", "/lookup.js", "/map.js", "/reports.js", "/timings.js", "/styles.css", "/favicon.svg"} {
 		mux.Handle("GET "+path, static)
+	}
+	if d.demo {
+		mux.Handle("GET /examples.js", static)
+		mux.Handle("GET /examples.css", static)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

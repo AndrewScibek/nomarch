@@ -255,6 +255,8 @@ func TestDashboardEmbeddedAssets(t *testing.T) {
 		{"/", "text/html"},
 		{"/app.js", "javascript"},
 		{"/chart.js", "javascript"},
+		{"/timings.js", "javascript"},
+		{"/reports.js", "javascript"},
 		{"/map.js", "javascript"},
 		{"/styles.css", "text/css"},
 		{"/favicon.svg", "image/svg+xml"},
@@ -272,6 +274,25 @@ func TestDashboardEmbeddedAssets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestExampleAssetsOnlyInDemo(t *testing.T) {
+	for _, demo := range []bool{false, true} {
+		d := dashboard{demo: demo, history: &History{}, reports: &ReportLog{}}
+		handler := d.routes()
+		for path, contentType := range map[string]string{"/examples.css": "text/css", "/examples.js": "javascript"} {
+			rec := dashboardRequest(handler, http.MethodGet, path)
+			if !demo {
+				if rec.Code != http.StatusNotFound {
+					t.Errorf("live dashboard served %s with status %d", path, rec.Code)
+				}
+				continue
+			}
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), contentType) || rec.Body.Len() == 0 {
+				t.Errorf("missing demo asset %s, status %d", path, rec.Code)
+			}
+		}
 	}
 }
 
