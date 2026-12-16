@@ -4,6 +4,31 @@ These [examples](../docs/use-cases.md) pair a sender with a service
 that can check the work it actually did. They include test configurations,
 integration checks and [monitoring templates](monitoring).
 
+## Find an example
+
+From the repository root, use `make examples` or `python3 -B examples/find.py`
+to list the questions. Add a name or search terms to get a guide, an
+expected result and commands you can run. The [finder](find.py) needs
+only Python 3.9+. It prints instructions and leaves the choice of what to run up to you.
+
+```sh
+python3 -B examples/find.py webhook retries
+python3 -B examples/find.py --no-build gha
+python3 -B examples/find.py --dashboard k8s
+```
+
+| What you have | Where to start |
+| --- | --- |
+| A browser | [Design a check](../docs/check-builder/index.html), [compare six incidents](../docs/incidents/explore.html) or [change the time a poll displays its result](../docs/encore/index.html). Use **Download raw file** on GitHub, then open it locally. |
+| Python | [Read a concert log](../docs/encore/README.md#try-a-saved-log), [compare a Kubernetes Job list with a schedule](../docs/bike-map.md) or [check preview cleanup](../docs/preview-cleanup.md#check-saved-namespace-responses). The sample preview audit exits with 2 because one read was forbidden. |
+| Go | [Investigate 15 symptoms](../ui/docs/use-cases.md) in a dashboard with generated data. |
+| A Rust toolchain and Python | [Send check-ins to a temporary server](#start-here). Look up a specific example with `python3 -B examples/find.py tenant-onboarding`. |
+
+Use `--no-build` for the browser and Python options or `--dashboard` for
+runs with Nomarch UI. Each word narrows the results. `gha` means GitHub
+Actions and `k8s` means Kubernetes. An exact name such as `release-path`
+selects just that example. No matches gives exit status 1.
+
 ## Start here
 
 To try the rules in a browser, open the [offline check builder](../docs/check-builder/README.md).
@@ -154,6 +179,7 @@ python3 -B examples/use-cases/incidents.py repeated-hour podcast-mix --fixed
 | Directory or file | What it contains |
 | --- | --- |
 | [Duck race](duck-race) | Four-second configuration and a POSIX sender. |
+| [Concert poll](encore) | Saved JSON Lines capture, two display times and a replay by tap UUID. |
 | [Release notes](announcements) | Conditional delivery across Python, Node.js and Go. |
 | [Search upgrade](search-upgrade) | Paired search probes, saved result comparisons and a CI check. |
 | [Preview cleanup](preview-cleanup) | GitHub Actions job outcomes and a checker for saved namespace responses. |
@@ -178,6 +204,7 @@ Run `make test` for the repository test suite. To check the Python
 examples and monitoring files separately, run the following.
 
 ```sh
+python3 -B -m unittest discover -s examples -p test_find.py
 python3 -B -m unittest discover -s examples/use-cases
 python3 -B -m unittest discover -s examples/room-change
 python3 -B -m unittest discover -s examples/announcements
@@ -185,6 +212,7 @@ python3 -B -m unittest discover -s examples/bike-map
 python3 -B -m unittest discover -s examples/monitoring
 python3 -B -m unittest discover -s examples/search-upgrade
 python3 -B -m unittest discover -s examples/preview-cleanup
+python3 -B -m unittest discover -s examples/encore
 actionlint examples/use-cases/github-actions.yml examples/use-cases/github-shards.yml
 promtool check config examples/monitoring/prometheus.yml
 promtool check rules examples/monitoring/alerts.yml

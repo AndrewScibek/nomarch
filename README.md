@@ -18,6 +18,10 @@ reached its destination.
 
 ## Where would I use it?
 
+Run `make examples` to [find a use case](examples/README.md#find-an-example)
+from your checkout. Try `python3 -B examples/find.py --no-build gha`
+for GitHub Actions examples you can explore without a runner.
+
 - **[Design a check](docs/check-builder/README.md)** with 16 editable
   examples. Skip a service or send a check-in twice, inspect the predicted
   report and save your own configuration. The [builder](docs/check-builder/index.html)

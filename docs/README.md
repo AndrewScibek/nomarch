@@ -32,6 +32,11 @@ running Nomarch server.
 
 ## Run the examples
 
+[Search the examples](../examples/README.md#find-an-example) by symptom,
+platform or the tools you have installed. Try
+`python3 -B examples/find.py webhook retries` for both a redelivered
+webhook and a sender that restarts after committing a ticket.
+
 Build the server from the repository root with stable Rust. With
 Python 3.9+ and `sqlite3`, run all eight [application examples](../examples/README.md)
 against a disposable server on a free loopback port.
