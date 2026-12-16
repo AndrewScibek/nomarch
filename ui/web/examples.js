@@ -4,95 +4,21 @@ import {readReports} from './reports.js'
 const examples = [
   {
     pipeline: 'tenant-onboarding', title: 'Workspace signup', icon: 'check',
-    cases: [{
-      missing: ['owner-access'], seen: ['welcome-email'],
-      question: 'The welcome email arrived. Why can’t the owner invite anyone?',
-      next: 'Compare the workspace ID with the owner’s membership record. The mailer can succeed while the role assignment is still waiting.',
-    }],
-  },
-  {
-    pipeline: 'saas-export', title: 'Data export', icon: 'stack',
-    cases: [{
-      label: 'File stored', missing: ['downloadable'],
-      question: 'Why does the June download still show May’s data?',
-      next: 'Fetch the file through the customer’s download route. Compare its month and checksum with the object that the export worker stored.',
-    }, {
-      label: 'Storage unconfirmed', missing: ['stored', 'downloadable'],
-      question: 'The report rendered. Did it reach storage?',
-      next: 'Check the upload result and object key for this export. Both storage and download checks are missing, so start at the handoff to storage.',
-    }],
+    missing: ['owner-access'], seen: ['welcome-email'],
+    question: 'Why can’t the owner invite a teammate?',
+    next: 'The welcome email went out. Check the owner’s role in this workspace.',
   },
   {
     pipeline: 'webhook-delivery', title: 'Webhook delivery', icon: 'pulse',
-    cases: [{
-      missing: ['effect-committed'],
-      question: 'The broker accepted the webhook. Where is the support ticket?',
-      next: 'Look up the delivery ID in the ticket database. If the ticket exists, check the reporting worker before retrying the action.',
-    }],
+    missing: ['effect-committed'],
+    question: 'The webhook arrived. Where’s the ticket?',
+    next: 'Look up the delivery ID in the ticket database before retrying.',
   },
   {
-    pipeline: 'catalog-change', title: 'Product catalog', icon: 'find',
-    cases: [{
-      label: 'Search', missing: ['search-visible'],
-      question: 'Why does search still show the old product title?',
-      next: 'Compare the indexed revision with the published change. A delayed update may have arrived after a newer edit.',
-    }, {
-      label: 'Cache', missing: ['cache-invalidated'],
-      question: 'Search shows the new title. Why does the product page show the old one?',
-      next: 'Check which cache key the invalidation worker used. Include the storefront and language when comparing it with the page request.',
-    }],
-  },
-  {
-    pipeline: 'github-checks', title: 'GitHub Actions', icon: 'pipeline',
-    cases: [{
-      label: 'Python', missing: ['python-passed'],
-      question: 'Rust passed. Did the Python suite run?',
-      next: 'Find the Python job for this workflow attempt. Check the selected tests and whether the final reporting step ran.',
-    }, {
-      label: 'Rust', missing: ['rust-passed'],
-      question: 'The Python tests passed. What happened to the Rust job?',
-      next: 'Compare the planned jobs with the runners that picked them up. Check the build and test logs before assuming a test failed.',
-    }, {
-      label: 'Both suites', missing: ['rust-passed', 'python-passed'],
-      question: 'The workflow started. Why did neither suite report a pass?',
-      next: 'Check cancellation, shared setup and runner availability first. Two missing checks can have one upstream cause.',
-    }],
-  },
-  {
-    pipeline: 'release-candidate', title: 'Release package', icon: 'timer',
-    cases: [{
-      label: 'Published', missing: ['smoke-passed'],
-      question: 'The package was signed and published. Can customers use it?',
-      next: 'Download the published artifact and inspect its contents. A valid checksum can still describe a ZIP that lacks a required file.',
-    }, {
-      label: 'Publish unconfirmed', missing: ['published', 'smoke-passed'],
-      question: 'The build was signed. Can a tester fetch it?',
-      next: 'Check the registry for this build’s digest and the publisher’s response. A smoke test may still be waiting for the package.',
-    }],
-  },
-  {
-    pipeline: 'k8s-rollout', title: 'Kubernetes rollout', icon: 'server',
-    cases: [{
-      label: 'Ready', missing: ['route-verified'],
-      question: 'The Deployment is ready. Which build is serving traffic?',
-      next: 'Probe the route customers use and compare its version with the release. Open the report and look up its UUID to see tests and packaging.',
-    }, {
-      label: 'Readiness unconfirmed', missing: ['rollout-ready', 'route-verified'],
-      question: 'The change was applied. Why is the new version still missing?',
-      next: 'Inspect the rollout condition and the readiness checks on the new replicas. The route probe may never have started.',
-    }],
-  },
-  {
-    pipeline: 'scheduled-backup', title: 'Backup restore', icon: 'refresh',
-    cases: [{
-      label: 'Job completed', missing: ['restore-verified'],
-      question: 'The backup job succeeded. Did the attachments survive?',
-      next: 'Restore into a disposable destination. Check both the records and their attachments before relying on this backup.',
-    }, {
-      label: 'Job unconfirmed', missing: ['job-complete', 'restore-verified'],
-      question: 'The backup was due. Did a Job run for that time?',
-      next: 'Match the scheduled time to the Job history. Look for skipped or overlapping runs before investigating the restore.',
-    }],
+    pipeline: 'k8s-rollout', title: 'Release', icon: 'server',
+    missing: ['route-verified'],
+    question: 'Kubernetes is ready. Which build is live?',
+    next: 'Compare the public route’s build ID with the release. Look up this UUID to check tests and packaging.',
   },
 ]
 
@@ -150,19 +76,16 @@ export async function showExamples(host, source, signal, {el, button, icon, pill
   signal.throwIfAborted()
   const definitions = new Map(source.data.pipelines.map(row => [row.name, row.definition]))
   const sample = el('section', {class: 'example-sample', 'aria-live': 'polite', 'aria-atomic': 'true'})
-  const options = el('div', {class: 'example-options', role: 'group', 'aria-label': 'Compare reports'})
   const choices = el('select', {'aria-label': 'Choose an example'},
     examples.map(({pipeline, title}) => el('option', {value: pipeline}, title)))
   const menu = el('div', {class: 'example-menu', role: 'group', 'aria-label': 'Choose an example'})
-  const picked = new Map()
-  const scope = el('p', 'example-scope', 'All demo reports, regardless of filters.')
+  const scope = el('p', 'example-scope', 'Generated reports from the full demo history')
 
-  function show(example, index) {
-    picked.set(example, index)
-    Array.from(options.children).forEach((option, i) => option.setAttribute('aria-pressed', i === index))
-    const variant = example.cases[index]
+  function choose(example) {
+    Array.from(menu.children).forEach((option, i) => option.setAttribute('aria-pressed', examples[i] === example))
+    choices.value = example.pipeline
     const def = definitions.get(example.pipeline)
-    const report = match(rows, def, variant)
+    const report = match(rows, def, example)
     if (!report) {
       sample.replaceChildren(empty('No matching demo report',
         'Pick a different example or close this window and refresh the dashboard.'))
@@ -180,30 +103,22 @@ export async function showExamples(host, source, signal, {el, button, icon, pill
       }))
     const open = button('Open loss report', () => openReport(report), 'primary', 'arrow', 'example-report')
     sample.replaceChildren(
-      el('h3', '', variant.question),
+      el('h3', '', example.question),
       el('div', 'example-evidence',
         el('div', 'example-id', el('code', '', report.pipeline), el('span', '', 'Expired ' + time(report.at))), checks),
-      el('div', 'example-next', el('strong', '', 'What to check next'), el('p', '', variant.next)),
+      el('div', 'example-next', el('strong', '', 'What to check next'), el('p', '', example.next)),
       el('footer', '', el('span', 'muted', 'UUID ', el('code', '', report.id.slice(0, 8) + '…')), open))
-  }
-
-  function choose(example) {
-    Array.from(menu.children).forEach((option, i) => option.setAttribute('aria-pressed', examples[i] === example))
-    choices.value = example.pipeline
-    options.hidden = example.cases.length < 2
-    options.replaceChildren(...(options.hidden ? [] : example.cases.map(({label}, i) =>
-      button(label, () => show(example, i), 'example-option'))))
-    show(example, picked.get(example) || 0)
   }
 
   for (const example of examples) {
     menu.append(el('button', {type: 'button', onclick: () => choose(example)},
-      icon(example.icon), example.title, icon('right')))
+      icon(example.icon), example.title))
   }
   choices.onchange = () => choose(examples[choices.selectedIndex])
   host.className = 'example-layout'
   host.replaceChildren(
     el('div', 'example-chooser', menu, el('label', 'example-select', choices, icon('down')), scope),
-    el('div', 'example-info', options, sample))
-  choose(examples.find(item => item.pipeline === source.selected) || examples[0])
+    sample)
+  const pipeline = ['github-checks', 'release-candidate'].includes(source.selected) ? 'k8s-rollout' : source.selected
+  choose(examples.find(item => item.pipeline === pipeline) || examples[0])
 }

@@ -1,4 +1,4 @@
-.PHONY: build server dashboard bench test smoke demo incidents room-change announcements bike-map grafana-demo search-upgrade preview-cleanup encore examples
+.PHONY: build server dashboard bench test smoke demo examples signup webhook release-demo encore grafana-demo
 
 PYTHON ?= python3
 
@@ -19,45 +19,34 @@ test:
 	cd ui && go test ./...
 	$(PYTHON) -B -m unittest discover -s scripts
 	$(PYTHON) -B -m unittest discover -s bench/scripts
-	$(PYTHON) -B -m unittest discover -s examples -p test_find.py
 	$(PYTHON) -B -m unittest discover -s examples/use-cases
-	$(PYTHON) -B -m unittest discover -s examples/room-change
-	$(PYTHON) -B -m unittest discover -s examples/announcements
-	$(PYTHON) -B -m unittest discover -s examples/bike-map
 	$(PYTHON) -B -m unittest discover -s examples/monitoring
-	$(PYTHON) -B -m unittest discover -s examples/search-upgrade
-	$(PYTHON) -B -m unittest discover -s examples/preview-cleanup
 	$(PYTHON) -B -m unittest discover -s examples/encore
 
 smoke: build
 	$(PYTHON) -B ui/checks/live.py
 
-examples:
-	@$(PYTHON) -B examples/find.py
-
 demo: build
 	$(PYTHON) -B ui/checks/live.py --keep-open
 
-incidents: build
-	$(PYTHON) -B ui/checks/live.py --incidents --keep-open
+examples:
+	@printf '%s\n' \
+	  'make signup        Which workspace is missing its owner?' \
+	  'make webhook       Did the retry open a second ticket?' \
+	  'make release-demo  Which build reached the Kubernetes route?' \
+	  'make encore        Why did the lead change after voting closed?'
 
-room-change: build
-	$(PYTHON) -B examples/room-change/run.py
+signup: build
+	$(PYTHON) -B ui/checks/live.py --keep-open tenant-onboarding
 
-announcements: server
-	$(PYTHON) -B examples/announcements/run.py
+webhook: build
+	$(PYTHON) -B ui/checks/live.py --keep-open webhook-delivery
 
-bike-map: server
-	$(PYTHON) -B examples/bike-map/run.py
+release-demo: build
+	$(PYTHON) -B ui/checks/release.py --keep-open
 
 grafana-demo: build
 	$(PYTHON) -B examples/monitoring/release_demo.py --keep-open
-
-search-upgrade: build
-	$(PYTHON) -B examples/search-upgrade/replay.py --keep-open
-
-preview-cleanup: build
-	$(PYTHON) -B examples/preview-cleanup/run.py --keep-open
 
 encore: build
 	$(PYTHON) -B examples/encore/replay.py --keep-open

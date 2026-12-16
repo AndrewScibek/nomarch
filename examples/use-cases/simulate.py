@@ -21,13 +21,21 @@ WINDOW = 2
 SCRAPE_SECONDS = 15
 
 
+def last_required(pipeline):
+    return max(i for i, step in enumerate(pipeline["services"]) if step["required"])
+
+
+def summary(pipeline):
+    missing = pipeline["services"][last_required(pipeline)]["name"]
+    return f"{pipeline['name']:<19} 1 complete, 1 missing {missing}"
+
+
 def exercise(base_url, pipeline):
     # A makes it through. B misses one required step, even if every optional
     # step succeeds. Repeating A at the last step keeps the totals identical.
     name = pipeline["name"]
     services = pipeline["services"]
-    required = [i for i, service in enumerate(services) if service["required"]]
-    last = required[-1]
+    last = last_required(pipeline)
     if name == "tenant-onboarding":
         from tenant_onboarding import exercise_signup
         a, b = exercise_signup(base_url)
@@ -100,7 +108,7 @@ def report_lines(log):
     return re.findall(r"^.*? (event id .*)$", log.read_text(), re.MULTILINE)
 
 
-def run(binary, config, directory, monitor_seconds):
+def run(binary, config, directory, monitor_seconds, reports=False):
     # Keep the short smoke test on an OS-assigned port. The monitoring
     # example needs a stable scrape address and a window long enough to see.
     port = 18081 if monitor_seconds else 0
@@ -134,10 +142,13 @@ def run(binary, config, directory, monitor_seconds):
     actual = report_lines(log)
     if sorted(actual) != sorted(expected):
         raise RuntimeError(f"Expected {expected}\nReceived {actual}")
-    if not monitor_seconds:
+    if reports:
         for line in actual:
             print(line)
-    print(f"Verified {len(actual)} reports across {len(config['pipelines'])} pipeline(s).")
+    elif not monitor_seconds:
+        for pipeline in config["pipelines"]:
+            print(summary(pipeline))
+    print(f"Verified {len(actual)} reports.")
 
 
 def main():
@@ -145,6 +156,7 @@ def main():
     names = [p["name"] for p in config["pipelines"]]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
+    parser.add_argument("--reports", action="store_true", help="Print the full reports with UUIDs and masks")
     parser.add_argument("--monitor-seconds", type=int, default=0, metavar="SECONDS",
                         help="Repeat on 127.0.0.1:18081 for the Prometheus example")
     parser.add_argument("pipelines", nargs="*", help="Default is all of " + ", ".join(names))
@@ -161,7 +173,7 @@ def main():
         parser.error(f"missing {binary}, build the server at the repository root with 'cargo build --release --locked' or pass --binary")
     try:
         with tempfile.TemporaryDirectory() as work:
-            run(binary, config, Path(work), args.monitor_seconds)
+            run(binary, config, Path(work), args.monitor_seconds, args.reports)
     except KeyboardInterrupt:
         parser.exit(130, "Stopped the example.\n")
 

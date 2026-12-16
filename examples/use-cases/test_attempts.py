@@ -83,6 +83,9 @@ class AttemptTests(unittest.TestCase):
                             self.assertEqual(payload["pipeline"], pipeline["name"])
                             seen[payload["service"]].extend(payload["events"])
                         last = [s["name"] for s in pipeline["services"] if s["required"]][-1]
+                        self.assertEqual(simulate.summary(pipeline).split(),
+                                         [pipeline["name"], "1", "complete,", "1", "missing", last])
+                        self.assertIn(f'missing ["{last}"]', lines[1])
                         self.assertEqual(seen.pop(last), [first, first])
                         for ids in seen.values():
                             self.assertCountEqual(ids, [first, second])

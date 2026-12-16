@@ -1551,14 +1551,9 @@ async function checkGrafana(browser, binary, work, problems) {
 
 async function checkExamples(browser, origin, problems) {
   const cases = [
-    ['tenant-onboarding', ['owner-access']],
-    ['saas-export', ['downloadable', 'stored,downloadable']],
-    ['webhook-delivery', ['effect-committed']],
-    ['catalog-change', ['search-visible', 'cache-invalidated']],
-    ['github-checks', ['python-passed', 'rust-passed', 'rust-passed,python-passed']],
-    ['release-candidate', ['smoke-passed', 'published,smoke-passed']],
-    ['k8s-rollout', ['route-verified', 'rollout-ready,route-verified']],
-    ['scheduled-backup', ['restore-verified', 'job-complete,restore-verified']],
+    ['tenant-onboarding', 'owner-access'],
+    ['webhook-delivery', 'effect-committed'],
+    ['k8s-rollout', 'route-verified'],
   ]
   for (const mobile of [false, true]) {
     const viewport = mobile ? {width: 320, height: 760} : {width: 1440, height: 960}
@@ -1582,56 +1577,47 @@ async function checkExamples(browser, origin, problems) {
     const menu = picker.locator('.example-menu button')
     assert.equal(await menu.count(), cases.length)
     const initialButtons = await menu.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().y))
-    for (const [i, [pipeline, variants]] of cases.entries()) {
+    for (const [i, [pipeline, missing]] of cases.entries()) {
       if (mobile) await picker.locator('select').selectOption(pipeline)
       else await menu.nth(i).press('Enter')
-      const options = picker.locator('.example-option')
-      assert.equal(await options.count(), variants.length === 1 ? 0 : variants.length)
-      for (const [j, missing] of variants.entries()) {
-        if (variants.length > 1) {
-          if (mobile) await options.nth(j).tap()
-          else await options.nth(j).press('Enter')
-          assert.equal(await options.nth(j).getAttribute('aria-pressed'), 'true')
-        }
-        const row = reports.find(r => r.pipeline === pipeline && r.missing.join(',') === missing)
-        assert(row, 'No generated example for ' + pipeline + ' ' + missing)
-        assert.equal(await picker.locator('.example-id code').innerText(), pipeline)
-        assert.deepEqual(await picker.locator('.absent code').allTextContents(), row.missing)
-        const statuses = await picker.locator('.example-checks .pill').allTextContents()
-        statuses.forEach((text, bit) => assert.equal(text === 'Seen', row.mask.at(-bit - 1) === '1'))
-        assert(await picker.locator('.example-next p').innerText())
-        assert.equal(await picker.locator('footer code').textContent(), row.id.slice(0, 8) + '…')
-        assert.equal(await picker.evaluate(el => [...el.querySelectorAll('#examples-body, .example-layout')]
-          .every(n => n.scrollWidth <= n.clientWidth + 1)), true)
-        assert.deepEqual(await picker.boundingBox(), startBounds)
-        if (!mobile) assert.deepEqual(await menu.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().y)), initialButtons)
-        const open = picker.locator('#example-report')
-        if (mobile) {
-          const targets = picker.locator('button:visible, select:visible')
-          assert.equal(await targets.evaluateAll(buttons => buttons.every(b => {
-            const {width, height} = b.getBoundingClientRect()
-            return width >= 44 && height >= 44
-          })), true, 'Small touch target in ' + pipeline)
-        }
-        if (mobile) await open.tap()
-        else await open.press('Enter')
-        const detail = page.locator('#detail[open]')
-        assert.equal(await detail.locator('#eventID').textContent(), row.id)
-        assert.equal(await detail.locator('.mask').textContent(), row.mask)
-        if (pipeline === 'k8s-rollout' && j === 0) {
-          await detail.locator('#map-report').click()
-          assert.equal(await page.locator('#service-map[open] code').textContent(), row.id)
-          await page.keyboard.press('Escape')
-          await detail.locator('#lookup-report').click()
-          await page.locator('#lookup[open] .lookup-list').waitFor()
-          assert.equal(await page.locator('#lookup-id').inputValue(), row.id)
-          assert.equal(await page.locator('.lookup-list li').count(), 3)
-          await page.keyboard.press('Escape')
-        }
-        await page.keyboard.press('Escape')
-        assert.equal(await page.evaluate(() => document.activeElement.id), 'example-report')
-        assert.equal(page.url(), start)
+      const row = reports.find(r => r.pipeline === pipeline && r.missing.join(',') === missing)
+      assert(row, 'No generated example for ' + pipeline + ' ' + missing)
+      assert.equal(await picker.locator('.example-id code').innerText(), pipeline)
+      assert.deepEqual(await picker.locator('.absent code').allTextContents(), row.missing)
+      const statuses = await picker.locator('.example-checks .pill').allTextContents()
+      statuses.forEach((text, bit) => assert.equal(text === 'Seen', row.mask.at(-bit - 1) === '1'))
+      assert(await picker.locator('.example-next p').innerText())
+      assert.equal(await picker.locator('footer code').textContent(), row.id.slice(0, 8) + '…')
+      assert.equal(await picker.evaluate(el => [...el.querySelectorAll('#examples-body, .example-layout')]
+        .every(n => n.scrollWidth <= n.clientWidth + 1)), true)
+      assert.deepEqual(await picker.boundingBox(), startBounds)
+      if (!mobile) assert.deepEqual(await menu.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().y)), initialButtons)
+      const open = picker.locator('#example-report')
+      if (mobile) {
+        const targets = picker.locator('button:visible, select:visible')
+        assert.equal(await targets.evaluateAll(buttons => buttons.every(b => {
+          const {width, height} = b.getBoundingClientRect()
+          return width >= 44 && height >= 44
+        })), true, 'Small touch target in ' + pipeline)
       }
+      if (mobile) await open.tap()
+      else await open.press('Enter')
+      const detail = page.locator('#detail[open]')
+      assert.equal(await detail.locator('#eventID').textContent(), row.id)
+      assert.equal(await detail.locator('.mask').textContent(), row.mask)
+      if (pipeline === 'k8s-rollout') {
+        await detail.locator('#map-report').click()
+        assert.equal(await page.locator('#service-map[open] code').textContent(), row.id)
+        await page.keyboard.press('Escape')
+        await detail.locator('#lookup-report').click()
+        await page.locator('#lookup[open] .lookup-list').waitFor()
+        assert.equal(await page.locator('#lookup-id').inputValue(), row.id)
+        assert.equal(await page.locator('.lookup-list li').count(), 3)
+        await page.keyboard.press('Escape')
+      }
+      await page.keyboard.press('Escape')
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'example-report')
+      assert.equal(page.url(), start)
     }
     await page.keyboard.press('Escape')
     assert.equal(await page.evaluate(() => document.activeElement.id), 'mode')
@@ -1698,7 +1684,7 @@ async function main() {
     browser = await chromium.launch({headless: true})
     const problems = []
     await checkExamples(browser, origin, problems)
-    console.log('All 15 demo examples, exact reports, maps, lookup, filters, focus and mobile navigation passed')
+    console.log('All three demo examples, exact reports, maps, lookup, filters, focus and mobile navigation passed')
     const {page} = await openPage(browser, origin, problems, {width: 1440, height: 1000})
     const demo = await loadState(page, '15m', '', () => page.goto(origin))
     assert.equal(demo.demo, true)

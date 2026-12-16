@@ -1,24 +1,18 @@
 /* Loaded only when someone opens the examples in -demo mode. */
-#examples {width:min(886px,94vw);height:644px;max-height:92vh;max-height:92dvh}
+#examples {width:min(650px,94vw);height:619px;max-height:92vh;max-height:92dvh}
 #examples[open] {display:flex;flex-direction:column}
 #examples .dialog-header {flex:none}
 #examples-body {overflow:auto;flex:1}
 #examples h2 {font-size:18px}
-.example-layout {display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100%}
-.example-chooser {background:var(--subtle);border-right:1px solid var(--border);display:flex;flex-direction:column;justify-content:space-between}
-.example-menu {padding:15px 12px;display:grid;gap:4px}
-.example-menu button {min-height:44px;justify-content:flex-start;gap:11px;padding:8px 11px;text-align:left;font-size:14px;font-weight:540;border-radius:8px}
-.example-menu button .icon:last-child {margin-left:auto;width:15px;visibility:hidden}
-.example-menu button:hover,.example-option:hover {background:var(--hover)}
-.example-menu button[aria-pressed=true] {color:var(--accent);background:var(--accent-bg);font-weight:650}
-.example-menu button[aria-pressed=true] .icon:last-child {visibility:visible}
+.example-layout {display:flex;flex-direction:column;min-height:100%}
+.example-chooser {padding:17px 24px 0}
+.example-menu {display:grid;grid-template-columns:1.15fr 1.15fr .85fr;gap:4px;border:1px solid var(--border);border-radius:11px;padding:4px;background:var(--subtle)}
+.example-menu button {min-height:40px;gap:8px;padding:6px;font-size:14px;font-weight:540;border-radius:7px}
+.example-menu button:hover {background:var(--hover)}
+.example-menu button[aria-pressed=true] {color:var(--accent);background:var(--panel);font-weight:650;box-shadow:0 1px 3px #1223331f,0 0 0 1px var(--border)}
 .example-select {display:none}
-.example-scope {font-size:12px;color:var(--muted);margin:4px 23px 22px}
-.example-info {display:flex;flex-direction:column;gap:17px;padding:23px 28px 26px}
-.example-options {display:flex;gap:4px;flex-wrap:wrap;align-self:start;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--subtle)}
-.example-option {color:var(--muted);min-height:31px;border-radius:6px;font-size:13px;padding:5px 11px;font-weight:580}
-.example-option[aria-pressed=true] {background:var(--panel);box-shadow:0 1px 3px #1223331f,0 0 0 1px var(--border);color:var(--accent)}
-.example-sample {display:flex;flex-direction:column;gap:19px;flex:1}
+.example-scope {font-size:12px;color:var(--muted);margin:9px 0 0}
+.example-sample {display:flex;flex-direction:column;gap:17px;flex:1;padding:20px 24px 24px}
 .example-sample h3 {font-size:21px;line-height:1.32;letter-spacing:-.45px;font-weight:650;text-wrap:balance}
 .example-evidence {border:1px solid var(--border);border-radius:11px;overflow:hidden}
 .example-id {background:var(--subtle);display:flex;gap:4px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:var(--muted);font-size:12px;padding:10px 14px}
@@ -35,20 +29,15 @@
 .example-next p {color:var(--muted);margin-top:3px}
 .example-sample footer {display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:auto}
 .example-sample footer .primary {margin-left:auto}
-@media(max-width:740px) {
-  #examples {height:740px;max-height:94vh;max-height:94dvh}
-  .example-layout {display:flex;flex-direction:column}
-  .example-chooser {border:0;border-bottom:1px solid var(--border);padding:14px 16px;gap:9px}
+@media(max-width:630px) {
+  #examples {height:645px;max-height:94vh;max-height:94dvh}
+  .example-chooser {padding:14px 16px 0}
   .example-menu {display:none}
   .example-select {display:flex;align-items:center;position:relative}
   .example-select select {font-weight:600;padding:8px 30px 8px 12px;appearance:none;width:100%;border:1px solid var(--border);border-radius:8px;background:var(--panel);min-height:42px}
   .example-select .icon {position:absolute;right:12px;pointer-events:none}
-  .example-scope {margin:0}
-  .example-info {flex:1;gap:13px;padding:15px 16px 20px}
-  .example-sample {gap:15px}
+  .example-sample {gap:14px;padding:15px 16px 20px}
   .example-sample h3 {font-size:18px}
-  .example-options {align-self:stretch}
-  .example-option {min-height:36px;font-size:12px;flex:auto;padding:4px 6px}
   .example-id {padding:9px 10px}
   .example-checks li {gap:6px;padding:9px 10px;flex-wrap:wrap}
   .example-checks .muted {font-size:11px}
@@ -63,7 +52,7 @@
   .example-scope {font-size:11.5px}
 }
 @media (pointer:coarse) {
-  .example-option,.example-select select,.example-sample footer .primary {min-height:44px}
+  .example-menu button,.example-select select,.example-sample footer .primary {min-height:44px}
   .example-select select {font-size:16px}
   #close-examples {width:44px;height:44px}
 }
