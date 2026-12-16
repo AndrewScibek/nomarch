@@ -38,6 +38,7 @@ reached its destination.
 | “Seven tests passed. Did the export tests even run?” | [Compare a GitHub Actions plan with the test IDs that passed](docs/incidents/ci-shards.md). |
 | “All the Pods are ready. Why do we still serve old settings?” | [Check the file and the running application](docs/incidents/config-reload.md) for each replica. |
 | “Four Jobs succeeded. Why is the bike map stale?” | [Compare scheduled times with the maps each Job produced](docs/bike-map.md). |
+| “Cleanup passed. Where did the reopened PR's preview go?” | [Compare the GitHub Actions result with the Kubernetes namespace UID](docs/preview-cleanup.md). |
 | “The release is green. Why do I still see yesterday's site?” | [Follow one release](docs/release-path.md) from GitHub Actions through packaging to the version served by Kubernetes. |
 
 [Reproduce an incident and try the fix](docs/incidents/README.md),

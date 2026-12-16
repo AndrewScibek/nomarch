@@ -64,6 +64,13 @@ and the same losses through Grafana's data source. For an automatic exit
 after verification, run `make build` followed by
 `python3 -B examples/monitoring/release_demo.py`.
 
+## Check a preview after its pull request closes
+
+[`make preview-cleanup`](../docs/preview-cleanup.md) compares six
+GitHub Actions job outcomes with six saved Kubernetes responses.
+The [read-only checker](../docs/preview-cleanup.md#check-saved-namespace-responses)
+also works with Python alone. Neither command contacts a cluster.
+
 ## Check scheduled updates
 
 Run `make bike-map` with stable Rust, Python 3.9+ and Make. The
@@ -137,6 +144,7 @@ python3 -B examples/use-cases/incidents.py repeated-hour podcast-mix --fixed
 | [Duck race](duck-race) | Four-second configuration and a POSIX sender. |
 | [Release notes](announcements) | Conditional delivery across Python, Node.js and Go. |
 | [Search upgrade](search-upgrade) | Paired search probes, saved result comparisons and a CI check. |
+| [Preview cleanup](preview-cleanup) | GitHub Actions job outcomes and a checker for saved namespace responses. |
 | [Bike map](bike-map) | Scheduled updates, saved Kubernetes Jobs and HTTP freshness checks. |
 | [Room change](room-change) | A browser schedule and two live conference displays. |
 | [Application scenarios](use-cases) | SaaS signups and downloads, microservices, CI/CD, GitHub Actions, Kubernetes, backups, analytics and media. |
@@ -164,6 +172,7 @@ python3 -B -m unittest discover -s examples/announcements
 python3 -B -m unittest discover -s examples/bike-map
 python3 -B -m unittest discover -s examples/monitoring
 python3 -B -m unittest discover -s examples/search-upgrade
+python3 -B -m unittest discover -s examples/preview-cleanup
 actionlint examples/use-cases/github-actions.yml examples/use-cases/github-shards.yml
 promtool check config examples/monitoring/prometheus.yml
 promtool check rules examples/monitoring/alerts.yml

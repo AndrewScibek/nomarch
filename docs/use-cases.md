@@ -266,6 +266,10 @@ leave the total number of passing checks unchanged.
 
 ## CI/CD
 
+[Compare cleanup with the resulting cluster state](preview-cleanup.md)
+when a pull request closes. The replay separates a canceled job, a
+terminating namespace and a missing replacement.
+
 [Follow four attempts to ship v42](release-path.md) from GitHub Actions
 through a published ZIP to a Kubernetes route. The example uses one UUID
 per attempt so you can tell which release reached each stage.

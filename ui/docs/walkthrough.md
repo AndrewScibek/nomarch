@@ -186,6 +186,15 @@ The displayed rates fall as the window includes more idle time. The mean
 stays at three until the traffic moves out of range. Press Ctrl+C to stop
 both processes and remove their temporary files.
 
+## Find a missing preview
+
+Try [`make preview-cleanup`](../../docs/preview-cleanup.md) from the
+repository root. Under **Loss reports**, select `name-as-planned` in
+**Services**. Three rows match. Switch to **Combinations** and select
+`name-as-planned` by itself to find the one case where the observer
+confirmed that the old namespace was gone and the replacement was
+missing. Press Ctrl+C in the terminal when finished.
+
 ## Compare two search versions
 
 Run [`make search-upgrade`](../../docs/search-upgrade.md) from the
