@@ -40,7 +40,13 @@ def download_server(objects, links, content_type="application/octet-stream"):
         def log_message(self, *args):
             pass
 
-    with HTTPServer(("127.0.0.1", 0), Download) as server:
+    with serve(Download) as port:
+        yield port
+
+
+@contextmanager
+def serve(handler):
+    with HTTPServer(("127.0.0.1", 0), handler) as server:
         worker = Thread(target=server.serve_forever, args=(0.05,))
         worker.start()
         try:
