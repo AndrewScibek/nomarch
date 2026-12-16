@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import course_search as courses
+import paired
 import replay
 
 
@@ -40,7 +41,7 @@ class SearchUpgradeTests(unittest.TestCase):
     def test_intentional_empty_results_are_different_from_no_reply(self):
         with patch.object(courses, "fetch", return_value=None):
             probes = replay.compare(courses.capture())
-        self.assertEqual(replay.mask(probes["empty"]["candidate"]), f"{1:#034b}")
+        self.assertEqual(replay.observations(probes)["empty"]["search-candidate"], {"planned"})
         self.assertEqual(replay.missing(replay.checks([], None)), ["answered", "expected-present", "no-extras"])
         self.assertEqual(replay.missing(replay.checks([], [])), [])
         self.assertEqual(replay.missing(replay.checks([], ["stray"])), ["no-extras"])
@@ -58,8 +59,9 @@ class SearchUpgradeTests(unittest.TestCase):
     def test_the_same_uuid_reaches_each_side_without_titles_or_result_ids(self):
         sample = {"expected": {"topic": ["secret-title"]},
                   "current": {"topic": ["secret-title"]}, "candidate": {"topic": []}}
-        with patch.object(replay, "report") as request:
-            replay.send("http://example.invalid", replay.compare(sample), {"topic": "event"})
+        cases = replay.observations(replay.compare(sample))
+        with patch.object(paired, "report") as request:
+            paired.send("http://example.invalid", paired.layout(replay.CONFIG, cases), cases, {"topic": "event"})
         calls = [(c.args[1], c.args[2], c.args[3]) for c in request.call_args_list]
         self.assertEqual(calls,
                          [("search-current", step, ["event"]) for step in replay.STEPS] +

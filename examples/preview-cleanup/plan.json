@@ -1,0 +1,30 @@
+{
+  "cluster": "workshop",
+  "not_before": "2026-04-02T12:05:00Z",
+  "previews": {
+    "review-71": {
+      "retire_uid": "4931bfaf-952e-5c7e-94ac-eff71a200318",
+      "replacement_uid": null
+    },
+    "review-72": {
+      "retire_uid": "d9098616-c7cc-5c81-8460-1a3c71ea0388",
+      "replacement_uid": null
+    },
+    "review-73": {
+      "retire_uid": "7200eab2-f589-5849-86a2-9e063992356c",
+      "replacement_uid": null
+    },
+    "review-74": {
+      "retire_uid": "6101d5c1-72fc-56be-ba46-f20e484c2b96",
+      "replacement_uid": "e8bca050-02ba-5dc9-a359-c5f9901352d2"
+    },
+    "review-75": {
+      "retire_uid": "f8ae8567-53c0-5acd-9f88-3b0467688edc",
+      "replacement_uid": "16a5dba3-b291-5895-9e0e-9ed9228b8edf"
+    },
+    "review-76": {
+      "retire_uid": "fe18c291-6417-5bf7-8006-860e31ed44f2",
+      "replacement_uid": null
+    }
+  }
+}

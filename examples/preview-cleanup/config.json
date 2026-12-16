@@ -1,0 +1,25 @@
+{
+  "version": "preview-cleanup-v1",
+  "pipelines": [
+    {
+      "name": "preview-workflow",
+      "max_seconds_to_reach_end": 2,
+      "max_tracked_events": 100,
+      "services": [
+        {"name": "close-seen", "required": true, "children": ["job-succeeded"]},
+        {"name": "job-succeeded", "required": true, "children": []}
+      ]
+    },
+    {
+      "name": "preview-state",
+      "max_seconds_to_reach_end": 2,
+      "max_tracked_events": 100,
+      "services": [
+        {"name": "close-seen", "required": true, "children": ["observed"]},
+        {"name": "observed", "required": true, "children": ["old-uid-gone", "name-as-planned"]},
+        {"name": "old-uid-gone", "required": true, "children": []},
+        {"name": "name-as-planned", "required": true, "children": []}
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-.PHONY: build server dashboard bench test smoke demo incidents room-change announcements bike-map grafana-demo search-upgrade
+.PHONY: build server dashboard bench test smoke demo incidents room-change announcements bike-map grafana-demo search-upgrade preview-cleanup
 
 PYTHON ?= python3
 
@@ -25,6 +25,7 @@ test:
 	$(PYTHON) -B -m unittest discover -s examples/bike-map
 	$(PYTHON) -B -m unittest discover -s examples/monitoring
 	$(PYTHON) -B -m unittest discover -s examples/search-upgrade
+	$(PYTHON) -B -m unittest discover -s examples/preview-cleanup
 
 smoke: build
 	$(PYTHON) -B ui/checks/live.py
@@ -49,3 +50,6 @@ grafana-demo: build
 
 search-upgrade: build
 	$(PYTHON) -B examples/search-upgrade/replay.py --keep-open
+
+preview-cleanup: build
+	$(PYTHON) -B examples/preview-cleanup/run.py --keep-open

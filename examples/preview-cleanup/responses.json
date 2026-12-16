@@ -1,0 +1,96 @@
+{
+  "cluster": "workshop",
+  "observed_at": "2026-04-02T12:06:00Z",
+  "responses": {
+    "review-71": {
+      "http": 404,
+      "body": {
+        "apiVersion": "v1",
+        "kind": "Status",
+        "status": "Failure",
+        "code": 404,
+        "reason": "NotFound",
+        "details": {
+          "kind": "namespaces",
+          "name": "review-71"
+        }
+      }
+    },
+    "review-72": {
+      "http": 200,
+      "body": {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {
+          "name": "review-72",
+          "uid": "d9098616-c7cc-5c81-8460-1a3c71ea0388",
+          "deletionTimestamp": "2026-04-02T12:01:00Z"
+        },
+        "status": {
+          "phase": "Terminating"
+        },
+        "spec": {
+          "finalizers": [
+            "kubernetes"
+          ]
+        }
+      }
+    },
+    "review-73": {
+      "http": 404,
+      "body": {
+        "apiVersion": "v1",
+        "kind": "Status",
+        "status": "Failure",
+        "code": 404,
+        "reason": "NotFound",
+        "details": {
+          "kind": "namespaces",
+          "name": "review-73"
+        }
+      }
+    },
+    "review-74": {
+      "http": 200,
+      "body": {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {
+          "name": "review-74",
+          "uid": "e8bca050-02ba-5dc9-a359-c5f9901352d2"
+        },
+        "status": {
+          "phase": "Active"
+        }
+      }
+    },
+    "review-75": {
+      "http": 404,
+      "body": {
+        "apiVersion": "v1",
+        "kind": "Status",
+        "status": "Failure",
+        "code": 404,
+        "reason": "NotFound",
+        "details": {
+          "kind": "namespaces",
+          "name": "review-75"
+        }
+      }
+    },
+    "review-76": {
+      "http": 403,
+      "body": {
+        "apiVersion": "v1",
+        "kind": "Status",
+        "status": "Failure",
+        "code": 403,
+        "reason": "Forbidden",
+        "details": {
+          "kind": "namespaces",
+          "name": "review-76"
+        }
+      }
+    }
+  }
+}
